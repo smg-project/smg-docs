@@ -322,11 +322,11 @@ curl http://localhost:30000/v1/chat/completions \
 With `return_prompt_text: true`, the response carries the prompt the chat template
 rendered for this request — with the special tokens and the generation prefix the
 template wrote — in a top-level `prompt_text` field next to `choices` and `usage`. On a
-stream it rides on the first chunk that opens a choice and on no other, so a stream with
-several choices still carries it once.
+stream it appears exactly once, on the first chunk that opens a choice; a stream with
+several choices does not repeat it.
 
-On gRPC and ZMQ workers, where it renders the chat template itself, SMG returns the
-prompt only for a request that sends the worker no media. When media travels to the worker
+On gRPC and ZMQ workers, where SMG renders the chat template itself, the prompt is
+returned only for a request that sends the worker no media. When media travels to the worker
 with the prompt, and on gpt-oss (Harmony) models, the answer carries no `prompt_text` —
 the key is absent, not `null`. What counts is what reaches the worker: an image that a
 text-only model's template turns into a text note in the prompt sends no media, so that
@@ -336,10 +336,10 @@ On HTTP workers SMG does not fill the field: `return_prompt_text` is forwarded t
 worker, and the response is relayed as the worker wrote it, so whether that answer
 carries `prompt_text` is up to the worker.
 
-`prompt_text` is the rendered text, not the token IDs the model received. Encoding the
-string anew need not give those IDs back: where a message's text is encoded into the
-prompt as plain text, text that spells a special token becomes that token when the whole
-string is encoded again.
+`prompt_text` is the rendered text, not the token IDs the model received, and re-encoding
+the string does not necessarily reproduce those IDs: where a message's text is encoded
+into the prompt as plain text, text that spells a special token becomes that special
+token when the whole string is tokenized again.
 
 #### Usage
 

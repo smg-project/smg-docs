@@ -326,11 +326,16 @@ stream it appears exactly once, on the first chunk that opens a choice; a stream
 several choices does not repeat it.
 
 On gRPC and ZMQ workers, where SMG renders the chat template itself, the prompt is
-returned only for a request that sends the worker no media. When media travels to the worker
-with the prompt, and on gpt-oss (Harmony) models, the answer carries no `prompt_text` —
-the key is absent, not `null`. What counts is what reaches the worker: an image that a
-text-only model's template turns into a text note in the prompt sends no media, so that
-answer carries the rendered prompt, note included.
+returned only for a request that sends no media. When the request's media reaches the
+workers in any form — with the prompt, as media references, or through
+[EPD](../../concepts/routing/pd-disaggregation.md#epd-encode-prefill-decode) encode
+workers — the answer carries no `prompt_text`; the key is absent, not `null`. What counts
+is what is sent: an image that a text-only model's template turns into a text note in the
+prompt sends no media, so that answer carries the rendered prompt, note included.
+
+In the regular and PD modes a separate Harmony pipeline serves gpt-oss (Harmony) chat
+requests, and those answers carry no `prompt_text` either. EPD has no Harmony pipeline,
+so a gpt-oss chat request under EPD follows the media rule like any other.
 
 On HTTP workers SMG does not fill the field: `return_prompt_text` is forwarded to the
 worker, and the response is relayed as the worker wrote it, so whether that answer

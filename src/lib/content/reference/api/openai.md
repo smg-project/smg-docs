@@ -330,10 +330,10 @@ returned only for a request that sends no media. When the request's media reache
 workers in any form — with the prompt, as
 [media references](../../concepts/architecture/multimodal.md#where-media-is-processed), or
 through [EPD](../../concepts/routing/pd-disaggregation.md#epd-encode-prefill-decode)
-encode workers — the answer carries no `prompt_text`; the key is absent, not `null`. What
-counts is what is sent: when a text-only model's template turns an image into a text note
-in the prompt, the request sends no media, so that answer carries the rendered prompt,
-note included.
+encode workers — the answer carries no `prompt_text`; the key is absent, not `null`. The
+rule follows what is sent to the workers, not what the request contains: when a text-only
+model's template turns an image into a text note in the prompt, no media is sent, so that
+answer carries the rendered prompt, note included.
 
 In the regular and PD modes a separate Harmony pipeline serves gpt-oss (Harmony) chat
 requests, and those answers carry no `prompt_text` either. EPD has no Harmony pipeline,

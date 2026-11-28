@@ -1834,7 +1834,7 @@ A gateway publishes the family only when it runs a policy engine: on the classic
 
 All three series are published at zero from the first scrape, before any fault, so `absent()` alerts stay quiet and `increase()` catches the first one. The counts are read from the engine at each scrape, not on any request's path, and each scrape sets a series to the engine's count as read, so a series never falls.
 
-The engine counts for its whole life, under every policy document: putting a new document in force does not reset the counts. Unlike the shadow counts, nothing counted between the last scrape and a document replacement goes unpublished.
+The engine counts for its whole life, under every policy document: putting a new document in force does not reset the counts. Unlike the shadow counts, these series lose nothing to a document replacement — what the engine counted after the last scrape is published whole at the next.
 
 ```promql
 # Policy engine faults per second, by kind

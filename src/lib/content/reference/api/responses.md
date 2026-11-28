@@ -301,11 +301,11 @@ gRPC and HTTP workers receive a rewritten request instead:
   wrapper for plain function and custom tools — is unwrapped: its members become
   top-level tools, and a `tool_choice` or a call item in the input targeting the
   `functions` namespace is rewritten to the bare name, whether the target was sent by
-  the client or replayed from stored history. When the request's own `tools` already declare a
-  `functions` namespace, inline `functions` members are merged into it instead, and a
-  bare `tool_choice` name that matches a member but no top-level tool gains the
-  namespace. Any other namespace (`collaboration`, `clock`, ...) is kept as a namespace
-  tool.
+  the client or replayed from stored history. When the request's own `tools` already
+  declare a `functions` namespace, inline `functions` members are merged into it
+  instead, and a bare `tool_choice` name that matches a member but no top-level tool
+  gains the namespace. Any other namespace (`collaboration`, `clock`, ...) is kept as a
+  namespace tool.
 - A plaintext `agent_message` becomes a `user` message in its place, keeping its `id`
   when it has one. The message carries a single `input_text` part: `Sender:` and
   `Recipient:` lines, then the text of the item's parts. The payload is not elevated to a

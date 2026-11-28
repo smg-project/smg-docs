@@ -308,11 +308,11 @@ gRPC and HTTP workers receive a rewritten request instead:
   namespace tool.
 - A plaintext `agent_message` becomes a `user` message in its place, keeping its `id`
   when it has one. The message carries a single `input_text` part: `Sender:` and
-  `Recipient:` lines, then the text of the item's parts. The payload is not elevated to a
-  system or developer instruction, and the item's
-  `internal_chat_message_metadata_passthrough` is not carried over. An `agent_message`
-  carrying an `encrypted_content` part is refused with `400` `unsupported_content_part`
-  rather than forwarded without the part.
+  `Recipient:` lines naming the item's `author` and `recipient`, then the text of the
+  item's parts. The payload is not elevated to a system or developer instruction, and
+  the item's `internal_chat_message_metadata_passthrough` is not carried over. An
+  `agent_message` carrying an `encrypted_content` part is refused with `400`
+  `unsupported_content_part` rather than forwarded without the part.
 
 On these workers a request whose input holds only `additional_tools` items is refused
 with `400` `input_items_empty`: once the declarations are lifted, nothing is left to

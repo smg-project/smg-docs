@@ -299,8 +299,9 @@ gRPC and HTTP workers receive a rewritten request instead:
   more than once, the latest declaration wins; same-named namespaces merge, their
   same-named members replaced the same way. The `functions` namespace — Codex's default
   wrapper for plain function and custom tools — is unwrapped: its members become
-  top-level tools, and a `tool_choice` or replayed call item targeting the `functions`
-  namespace is rewritten to the bare name. When the request's own `tools` already declare a
+  top-level tools, and a `tool_choice` or a call item in the input targeting the
+  `functions` namespace — whether sent by the client or replayed from stored history — is
+  rewritten to the bare name. When the request's own `tools` already declare a
   `functions` namespace, inline `functions` members are merged into it instead, and a
   bare `tool_choice` name that matches a member but no top-level tool gains the
   namespace. Any other namespace (`collaboration`, `clock`, ...) is kept as a namespace

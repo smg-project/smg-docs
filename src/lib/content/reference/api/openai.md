@@ -325,8 +325,8 @@ template wrote — in a top-level `prompt_text` field next to `choices` and `usa
 stream it rides on the first chunk that opens a choice and on no other, so a stream with
 several choices still carries it once.
 
-SMG returns the prompt on gRPC and ZMQ workers, where it renders the chat template itself,
-and only for a request that sends the worker no media. When media travels to the worker
+On gRPC and ZMQ workers, where it renders the chat template itself, SMG returns the
+prompt only for a request that sends the worker no media. When media travels to the worker
 with the prompt, and on gpt-oss (Harmony) models, the answer carries no `prompt_text` —
 the key is absent, not `null`. What counts is what reaches the worker: an image that a
 text-only model's template turns into a text note in the prompt sends no media, so that
@@ -488,8 +488,8 @@ POST /v1/completions
 
 Completions takes the same [extension fields](#extension-fields) as Chat Completions except
 the chat-only ones (`continue_final_message`, `separate_reasoning`, `stream_reasoning`,
-`chat_template_kwargs`, `return_prompt_text`), plus a `json_schema` string constraint. On gRPC workers each
-prompt in an array is its own engine request.
+`chat_template_kwargs`, `return_prompt_text`), plus a `json_schema` string constraint.
+On gRPC workers each prompt in an array is its own engine request.
 
 A prompt can arrive already tokenized: an array of token IDs (unsigned 32-bit integers,
 such as those [`/v1/tokenize`](extensions.md#protected-utility-endpoints) returns), or an

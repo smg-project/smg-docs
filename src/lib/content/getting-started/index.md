@@ -680,7 +680,7 @@ A minimal `values.yaml` either lists workers or discovers them:
 
     Under `kubernetes`, the gateway watches pods with the `selector` label in the release namespace. Set `router.discovery.kubernetes.namespace` to watch another namespace — the chart creates its `Role` and `RoleBinding` there, so the gateway can read those pods without extra grants — or `clusterWide: true` to watch all namespaces with a `ClusterRole`.
 
-    `router.serviceDiscovery` is the legacy spelling of `provider: kubernetes`, and `router.discovery.kubernetes` takes its settings; set one spelling or the other — the chart refuses the two together.
+    `router.serviceDiscovery` is the legacy spelling of `provider: kubernetes`, and `router.discovery.kubernetes` takes the `serviceDiscovery` settings; set one spelling or the other — the chart refuses the two together.
 
     [Service Discovery](../concepts/architecture/service-discovery.md) explains how the Kubernetes, file, and Slurm providers register and remove workers; the [configuration reference](../reference/configuration.md#file-consul-and-slurm-providers) covers the Consul provider and documents the flags these values render.
 

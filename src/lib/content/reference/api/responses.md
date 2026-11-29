@@ -193,8 +193,9 @@ These fields survive storage. Whether the items are stored with a response or as
 conversation items, a `function_call` keeps its `call_id`, `caller`, `name`,
 `namespace`, `arguments`, and `output` (a call item may carry its own result), and a
 `function_call_output` keeps its `call_id`, `caller`, `name`, `namespace`, and
-`output`. The conversation item routes serve the fields back, and they are still on
-the items a continuation through `previous_response_id` or `conversation` replays.
+`output`. [List Conversation Items](#list-conversation-items) and
+[Get Conversation Item](#get-conversation-item) serve the fields back, and the items a
+continuation through `previous_response_id` or `conversation` replays still carry them.
 
 **Tool results without a new message:**
 

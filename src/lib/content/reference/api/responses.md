@@ -183,18 +183,18 @@ order; a result with any other part, such as an image or a file, is refused with
 receive the array unchanged.
 
 Beyond `call_id` and `output`, a `function_call_output` may name the tool it answers
-with `name` and `namespace`, and both items take an optional `caller` object recording
-who issued the call: `{"type": "direct"}` for a call the model made itself, or
-`{"type": "program", "caller_id": "..."}` for one issued from the code of a
-Programmatic Tool Calling program (see [Tool Configuration](#tool-configuration)).
+with `name` and `namespace`. Both the `function_call` and the `function_call_output`
+take an optional `caller` object recording who issued the call: `{"type": "direct"}`
+for a call the model made itself, or `{"type": "program", "caller_id": "..."}` for one
+issued from the code of a Programmatic Tool Calling program (see
+[Tool Configuration](#tool-configuration)).
 
-These keys survive storage. Whether the items are stored with a response or as
+These fields survive storage. Whether the items are stored with a response or as
 conversation items, a `function_call` keeps its `call_id`, `caller`, `name`,
-`namespace`, `arguments`, and `output` (a call item may carry its own result, and the
-round trip keeps it), and a `function_call_output` keeps its `call_id`, `caller`,
-`name`, `namespace`, and `output`. The conversation item routes serve the fields back,
-and they are still on the items a continuation through `previous_response_id` or
-`conversation` replays.
+`namespace`, `arguments`, and `output` (a call item may carry its own result), and a
+`function_call_output` keeps its `call_id`, `caller`, `name`, `namespace`, and
+`output`. The conversation item routes serve the fields back, and they are still on
+the items a continuation through `previous_response_id` or `conversation` replays.
 
 **Tool results without a new message:**
 
@@ -248,9 +248,10 @@ whole output: the message's text opens with a header line naming the tool —
 when only the `name` or only the `namespace` is set, bare `[tool_output]` with neither —
 followed by the output text. An array output keeps all its parts, with the header
 carried in a text part at the front. An output whose `call_id` is an empty string is
-rewritten the same way. Storage keeps the item as it was sent, so a continuation
-replays the original `function_call_output`, rewritten again for the worker that
-serves it.
+rewritten the same way.
+
+Storage keeps the item as it was sent, so a continuation replays the original
+`function_call_output`, rewritten again for the worker that serves it.
 
 **Tool search and programmatic tool calling items:**
 
@@ -259,7 +260,7 @@ produce: `tool_search_call`, `tool_search_output` (the tool definitions the sear
 returned, under `tools`), `web_search_call`, `program` (the code of a Programmatic Tool
 Calling turn), and `program_output`. The tools of a `tool_search_output` count as
 declared tools: a `tool_choice` may name a function discovered there. A tool call a
-program issued, and its result, record the program in the `caller` key of their
+program issued, and its result, record the program in the `caller` field of their
 `function_call` and `function_call_output` items (see the function call replay above).
 
 External providers receive all five item kinds unchanged, and SMG's stored history

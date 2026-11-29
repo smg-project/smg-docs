@@ -217,12 +217,11 @@ response's `function_call` by sending back only the matching `function_call_outp
 the earlier turns held by `previous_response_id` or `conversation`. A `store: false`
 request that replays the history, as in the previous example, likewise needs no new user
 message after the tool result. On gpt-oss (Harmony) models each result that carries a
-`call_id` must match a `function_call` earlier in the resolved input — the history
-loaded from `previous_response_id` or `conversation`, then the items the request itself
-sends — and an unmatched result is rejected with `400` `harmony_build_failed`
-(`No function call found for call_id: ...`). A result without a `call_id` is not held
-to this rule: it is rewritten into a user message before the prompt is built (see
-below).
+non-empty `call_id` must match a `function_call` earlier in the resolved input — the
+history loaded from `previous_response_id` or `conversation`, then the items the request
+itself sends — and an unmatched result is rejected with `400` `harmony_build_failed`
+(`No function call found for call_id: ...`). A result without one is not held to this
+rule: it is rewritten into a user message before the prompt is built (see below).
 
 **Tool results without a `call_id`:**
 

@@ -133,6 +133,7 @@ SMG also accepts these SGLang-style extensions on Chat Completions:
 | `lora_path` | string | LoRA adapter to apply |
 | `sampling_seed` | integer | Seed for deterministic sampling |
 | `return_hidden_states` | boolean | Return the model's hidden states (default `false`; a `null` reads as the default) |
+| `return_prompt_text` | boolean | Return the prompt as rendered for the model in a top-level `prompt_text` field on the response (default `false`; a `null` reads as the default). See [Prompt Text](#prompt-text) |
 | `rid` | string | Request ID forwarded to the backend |
 
 Fields SMG does not model are kept and forwarded unchanged to HTTP workers, and so are
@@ -316,6 +317,37 @@ curl http://localhost:30000/v1/chat/completions \
 }
 ```
 
+#### Prompt Text
+
+With `return_prompt_text: true`, the response carries the prompt the chat template
+rendered for this request — with the special tokens and the generation prefix the
+template wrote — in a top-level `prompt_text` field next to `choices` and `usage`. On a
+stream it appears exactly once, on the first chunk that opens a choice; a stream with
+several choices does not repeat it.
+
+On gRPC and ZMQ workers, where SMG renders the chat template itself, the prompt is
+returned only for a request that sends no media. When the request's media reaches the
+workers in any form — with the prompt, as
+[media references](../../concepts/architecture/multimodal.md#where-media-is-processed), or
+through [EPD](../../concepts/routing/pd-disaggregation.md#epd-encode-prefill-decode)
+encode workers — the answer carries no `prompt_text`; the key is absent, not `null`. The
+rule follows what is sent to the workers, not what the request contains: when a text-only
+model's template turns an image into a text note in the prompt, no media is sent, so that
+answer carries the rendered prompt, note included.
+
+In the regular and PD modes a separate Harmony pipeline serves gpt-oss (Harmony) chat
+requests, and those answers carry no `prompt_text` either. EPD has no Harmony pipeline,
+so a gpt-oss chat request under EPD follows the media rule like any other.
+
+On HTTP workers SMG does not fill the field: `return_prompt_text` is forwarded to the
+worker, and the response is relayed as the worker wrote it, so whether that answer
+carries `prompt_text` is up to the worker.
+
+`prompt_text` is the rendered text, not the token IDs the model received, and re-encoding
+the string does not necessarily reproduce those IDs: where a message's text is encoded
+into the prompt as plain text, text that spells a special token becomes that special
+token when the whole string is tokenized again.
+
 #### Usage
 
 | Field | Description |
@@ -463,8 +495,8 @@ POST /v1/completions
 
 Completions takes the same [extension fields](#extension-fields) as Chat Completions except
 the chat-only ones (`continue_final_message`, `separate_reasoning`, `stream_reasoning`,
-`chat_template_kwargs`), plus a `json_schema` string constraint. On gRPC workers each
-prompt in an array is its own engine request.
+`chat_template_kwargs`, `return_prompt_text`), plus a `json_schema` string constraint.
+On gRPC workers each prompt in an array is its own engine request.
 
 A prompt can arrive already tokenized: an array of token IDs (unsigned 32-bit integers,
 such as those [`/v1/tokenize`](extensions.md#protected-utility-endpoints) returns), or an

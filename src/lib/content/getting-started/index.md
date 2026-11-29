@@ -678,9 +678,11 @@ A minimal `values.yaml` either lists workers or discovers them:
     - `slurm` needs `router.discovery.slurm.port`, at least one job name (`jobNames`, or a disaggregated fleet's role job names), and a `global.image.tag` ending in `-slurm`, the image variant that carries the Slurm clients.
     - `consul` needs the service name in `router.discovery.consul.service`.
 
-    [Service Discovery](../concepts/architecture/service-discovery.md) explains how the Kubernetes, file, and Slurm providers register and remove workers; the [configuration reference](../reference/configuration.md#file-consul-and-slurm-providers) covers the Consul provider and documents the flags these values render.
+    Under `kubernetes`, the gateway watches pods with the `selector` label in the release namespace. Set `router.discovery.kubernetes.namespace` to watch another namespace — the chart creates its `Role` and `RoleBinding` there, so the gateway can read those pods without extra grants — or `clusterWide: true` to watch all namespaces with a `ClusterRole`.
 
-    Under `kubernetes`, the gateway watches pods with this label in the release namespace. Set `router.discovery.kubernetes.namespace` to watch another namespace — the chart creates its `Role` and `RoleBinding` there, so the gateway can read those pods without extra grants — or `clusterWide: true` to watch all namespaces with a `ClusterRole`. `router.serviceDiscovery` is the legacy spelling of `provider: kubernetes`, and `router.discovery.kubernetes` takes its settings; set one spelling or the other — the chart refuses the two together.
+    `router.serviceDiscovery` is the legacy spelling of `provider: kubernetes`, and `router.discovery.kubernetes` takes its settings; set one spelling or the other — the chart refuses the two together.
+
+    [Service Discovery](../concepts/architecture/service-discovery.md) explains how the Kubernetes, file, and Slurm providers register and remove workers; the [configuration reference](../reference/configuration.md#file-consul-and-slurm-providers) covers the Consul provider and documents the flags these values render.
 
 The chart creates these resources (names assume the release is called `smg`):
 
@@ -694,7 +696,7 @@ The chart creates these resources (names assume the release is called `smg`):
 | `Secret` `smg-history` holding the history store's connection URL, or `smg-secrets` holding the Oracle credentials | `history.backend` is `postgres` or `redis` with `url` set, or `oracle` with `dsn`, `user`, or `password` set, and no `existingSecret` replaces it |
 | `Secret` `smg-auth` holding the shared API key the inference routes require, mounted into the router pod as the file the gateway reads with `--api-key-file` (never in the pod's arguments) | `auth.apiKey` is set and no `auth.existingSecret` replaces it |
 | `Secret` `smg-control-plane` holding the control-plane API keys, mounted into the router pod as the file the gateway reads | `auth.controlPlane.apiKeys` is set and no `auth.controlPlane.existingSecret` replaces it |
-| `Role` and `RoleBinding` allowing `get`, `list`, and `watch` on pods, created in the namespace Kubernetes discovery watches (the release's unless its `namespace` setting names another) | `router.discovery.provider: kubernetes` or `router.serviceDiscovery.enabled`, `router.mesh.enabled` without `peerUrls`, or `rbac.create`; a `ClusterRole` and `ClusterRoleBinding` when discovery is cluster-wide (`clusterWide`) |
+| `Role` and `RoleBinding` allowing `get`, `list`, and `watch` on pods, created in the namespace Kubernetes discovery watches (the release's unless its `namespace` setting names another) | `router.discovery.provider: kubernetes` (or the legacy `router.serviceDiscovery.enabled`), `router.mesh.enabled` without `peerUrls`, or `rbac.create`; a `ClusterRole` and `ClusterRoleBinding` when discovery is cluster-wide (`clusterWide`) |
 | `ServiceMonitor` | `router.metrics.serviceMonitor.enabled` (needs the Prometheus Operator CRDs) |
 | `PrometheusRule` `smg-router` with the chart's [alerting rules](monitoring.md#alerting-rules) | `prometheusRule.enabled` (needs the Prometheus Operator CRDs) |
 | `Ingress`, `HorizontalPodAutoscaler`, `PodDisruptionBudget`, Grafana dashboard `ConfigMap` | `router.ingress.enabled`, `router.autoscaling.enabled`, `router.podDisruptionBudget.enabled`, `grafana.dashboard.enabled` |

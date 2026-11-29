@@ -213,7 +213,7 @@ A failed call does not fail the request. SMG sends the error back to the model a
 
 ## Approval
 
-Every MCP call passes through SMG's approval check before it runs. By default the check is policy-only: SMG decides without asking the client, under the built-in default policy that allows every tool. The `policy` section of the configuration file is not applied.
+Every MCP call passes through SMG's approval check before it runs. By default the check is policy-only: SMG decides whether the call runs without asking the client, and the default policy allows every tool.
 
 `require_approval` on an `mcp` tool marks calls as needing approval:
 
@@ -229,7 +229,7 @@ What happens to a call that needs approval depends on the path:
 - **Streaming request to an OpenAI-compatible provider, and any request (streaming or not) on gRPC or ZMQ workers with a regular (non-Harmony) model.** The call is held: the tool does not run, no `mcp_approval_request` is produced, and the call appears as an `mcp_call` with `status: "failed"` and the error `Tool requires approval (not supported in this context)`. The model gets that error as the tool result, the loop carries on, and the response completes normally — a stream still ends with `response.completed`. To receive the `mcp_approval_request` item, send the request non-streamed to an OpenAI-compatible provider.
 - **gpt-oss (Harmony) models and the Messages API.** `require_approval` is not applied; every call is decided by policy.
 
-SMG does not currently act on an `mcp_approval_response` input item, so a paused call cannot be approved through SMG.
+SMG does not act on an `mcp_approval_response` input item, so a paused call cannot be approved through SMG.
 
 ---
 

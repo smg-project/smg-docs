@@ -447,6 +447,8 @@ Worker endpoints report errors as `{"error": "<message>", "code": "<CODE>"}`, no
 | `409` | `WORKER_DISCOVERY_OWNED` | `PUT`, or `PATCH` that includes `labels`, of a worker that [service discovery](../../concepts/architecture/service-discovery.md) registered, whatever else the body carries. The message names the owning provider: change the worker at its discovery source. |
 | `500` | `INTERNAL_SERVER_ERROR` | The job queue is unavailable or full. |
 
+Where the message names a worker by its URL, `WORKER_ALREADY_EXISTS`, `WORKER_DISCOVERY_OWNED`, and `PROVIDER_NOT_COMPILED` write it in the [masked form](#list-workers) that `GET /workers` returns, so these refusals repeat no registered credential. A `POST` refused with `WORKER_CREATE_IN_PROGRESS` can instead echo the URL as the request sent it.
+
 A body that does not parse never reaches these checks. The gateway answers with a plain-text body: `415` when `Content-Type: application/json` is missing, `400` for malformed JSON, and `422` (`Failed to deserialize the JSON body into the target type: ...`) for a missing `url`, a wrong type, or an unknown value such as `"worker_type": "prefil"`.
 
 Other problems surface in the background job, after the `202`:
@@ -523,6 +525,8 @@ Each worker object carries its spec fields (never `api_key`) plus:
 | `pd_pairing` | Prefill and decode workers only: the key used to pair them for KV transfer, either the explicit `pairing_protocol` or `runtime/transport/layout`. |
 | `engine_load` | The engine's last polled load report (per-DP-rank queue and KV-cache figures). Absent until the load monitor has polled the worker. |
 
+A registered URL may carry a credential, so a read shows each worker's address as the gateway's log lines print it: anything in the URL's `user:password@` part is masked whole, and a query or fragment is cut. A worker registered as `http://user:secret@gpu1:8000` is listed as `http://***@gpu1:8000`; an address with none of these parts is returned byte for byte as registered, like the one in the example above. The rule covers `url` and, on data-parallel workers, `dp_base_url`; the rank suffix the gateway appends under `--dp-aware` (`...@0`, `...@1`) stays after the masked address. See [Worker Address Masking](../../getting-started/logging.md#worker-address-masking).
+
 ---
 
 ### Get Worker
@@ -531,7 +535,7 @@ Each worker object carries its spec fields (never `api_key`) plus:
 GET /workers/{worker_id}
 ```
 
-Returns one worker in the same shape as a `GET /workers` entry. While a job for the worker is queued or running, or for about five minutes after one fails, the response also carries `job_status`. A job that succeeds clears it.
+Returns one worker in the same shape as a `GET /workers` entry, its addresses in the same [masked form](#list-workers). While a job for the worker is queued or running, or for about five minutes after one fails, the response also carries `job_status`. A job that succeeds clears it.
 
 While `POST /workers` is still registering the worker, the response is a placeholder: only `id`, `url`, `status`, and `job_status` are meaningful, and the other fields hold defaults.
 
@@ -563,7 +567,7 @@ While `POST /workers` is still registering the worker, the response is a placeho
 | `job_status` field | Description |
 |--------------------|-------------|
 | `job_type` | `AddWorker` (create or replace), `UpdateWorker`, `RefreshWorkerLabels` (the gateway [re-reading the worker's engine labels](../../concepts/reliability/health-checks.md#labels-follow-the-engine) as it comes into service), or `RemoveWorker`. |
-| `worker_url` | URL of the worker the job targets. |
+| `worker_url` | URL of the worker the job targets, in the same [masked form](#list-workers) as `url`. |
 | `status` | `pending` (queued), `processing`, or `failed`. |
 | `message` | Error text when `status` is `failed`; otherwise `null`. |
 | `timestamp` | Unix time, in seconds, of the last status change. |
@@ -623,7 +627,7 @@ PUT /workers/{worker_id}
 
 Replaces the worker's spec and re-runs the full registration workflow (probe, engine detection, metadata discovery) under the same ID. The body is a complete [worker spec](#worker-spec). Fields you omit take their defaults rather than keeping their current values, so resend any `labels`, `overload`, or other settings you want to keep.
 
-The `url` must equal the worker's current URL; to move a worker, `DELETE` it and `POST` the new URL. `PUT` is refused with `400` when the gateway runs with `--dp-aware`, because one spec expands to one worker per data-parallel rank; use `DELETE` and `POST` there too. If the worker is deleted or replaced again before the job runs, the job fails rather than overwrite the newer state.
+The `url` must equal the worker's URL exactly as it was registered: a URL that carried a credential, query, or fragment reads back [masked](#list-workers), and a `PUT` of that shortened form is refused as a mismatch (the `400` message repeats neither URL). To move a worker, `DELETE` it and `POST` the new URL. `PUT` is refused with `400` when the gateway runs with `--dp-aware`, because one spec expands to one worker per data-parallel rank; use `DELETE` and `POST` there too. If the worker is deleted or replaced again before the job runs, the job fails rather than overwrite the newer state.
 
 A worker that [service discovery](../../concepts/architecture/service-discovery.md) registered takes its whole spec from its discovery source: a `PUT` of it is refused with `409` (`WORKER_DISCOVERY_OWNED`), even when the body is the worker's own spec sent back unchanged, and the message names the owning provider. Change the worker at the discovery source instead.
 

@@ -244,10 +244,10 @@ example).
 does for tool calls the client ran on its own — is accepted; the `name` and `namespace`
 it carries identify the tool. External providers receive the item unchanged. gRPC and
 HTTP workers receive a `user` message in its place that keeps the tool identity and the
-whole output: the message's text opens with a header line naming the tool —
-`[tool_output agent.open_page]` here, `[tool_output open_page]` or `[tool_output agent]`
-when only the `name` or only the `namespace` is set, bare `[tool_output]` with neither —
-followed by the output text. An array output keeps all its parts, with the header
+whole output. The message's text opens with a header line naming the tool, followed by
+the output text: `[tool_output agent.open_page]` here, `[tool_output open_page]` or
+`[tool_output agent]` when only the `name` or only the `namespace` is set, and bare
+`[tool_output]` with neither. An array output keeps all its parts, with the header
 carried in a text part at the front. An output whose `call_id` is an empty string is
 rewritten the same way.
 
@@ -260,9 +260,9 @@ The input also takes the items that tool search and Programmatic Tool Calling
 produce: `tool_search_call`, `tool_search_output` (the tool definitions the search
 returned, under `tools`), `web_search_call`, `program` (the code of a Programmatic Tool
 Calling turn), and `program_output`. The tools of a `tool_search_output` count as
-declared tools: a `tool_choice` may name a function discovered there. A tool call a
-program issued, and its result, record the program in the `caller` field of the
-`function_call` and `function_call_output` items (see the function call replay above).
+declared tools: a `tool_choice` may name a function discovered there. A `function_call`
+a program issued, and its `function_call_output`, record the program in their `caller`
+fields (see the function call replay above).
 
 External providers receive all five item kinds unchanged, and SMG's stored history
 replays them: items of these types in a stored response or conversation reach the

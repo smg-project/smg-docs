@@ -293,7 +293,7 @@ Audio transcriptions never stream to the worker unread — the router always par
 
 Separately from these retries, the HTTP router resends a request once, immediately, when the send failed before the worker produced any response, most often because the backend had already closed the pooled connection. The resend uses no backoff and no retry attempt, happens even with `--disable-retries`, and is counted in `smg_router_upstream_send_retries_total`. Timeouts, streamed bodies, and upstream bodies of 1 MiB or more are not resent. See [Resending Pre-Response Failures](../performance/request-streaming.md#resending-pre-response-failures).
 
-Audio transcriptions get the same one resend, with held audio standing in for a buffered body. When the audio fits in `--max-buffered-request-bytes`, the router keeps it until the worker produces a response head; a send that fails before any response builds the multipart form again from the held audio and resends it to the same worker. Larger audio is sent once, with no resend. If the resend fails too, the attempt fails, and the retries above move the request to another worker when attempts remain.
+Audio transcriptions get the same single resend, with held audio standing in for a buffered body. When the audio fits in `--max-buffered-request-bytes`, the router keeps it until the worker produces a response head; a send that fails before any response builds the multipart form again from the held audio and resends it to the same worker. Larger audio is sent once, with no resend. If the resend fails too, the attempt fails, and the retries above move the request to another worker when attempts remain.
 
 ---
 

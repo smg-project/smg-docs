@@ -187,12 +187,14 @@ with `name` and `namespace`, and both items take an optional `caller` object rec
 who issued the call: `{"type": "direct"}` for a call the model made itself, or
 `{"type": "program", "caller_id": "..."}` for one issued from the code of a
 Programmatic Tool Calling program (see [Tool Configuration](#tool-configuration)).
-These keys stay with the items through storage: whether the items are stored with a
-response or as conversation items, a `function_call` keeps its `call_id`, `caller`,
-`name`, `namespace`, and `arguments`, and a `function_call_output` its `call_id`,
-`caller`, `name`, `namespace`, and `output`. The conversation item routes serve the
-fields back, and they are still on the items a continuation through
-`previous_response_id` or `conversation` replays.
+
+These keys survive storage. Whether the items are stored with a response or as
+conversation items, a `function_call` keeps its `call_id`, `caller`, `name`,
+`namespace`, `arguments`, and `output` (a call item may carry its own result, and the
+round trip keeps it), and a `function_call_output` keeps its `call_id`, `caller`,
+`name`, `namespace`, and `output`. The conversation item routes serve the fields back,
+and they are still on the items a continuation through `previous_response_id` or
+`conversation` replays.
 
 **Tool results without a new message:**
 
@@ -238,8 +240,8 @@ below).
 ```
 
 `call_id` is optional on a `function_call_output`. A result sent without one — as Codex
-does for tool calls the client ran on its own — is accepted, identified by the `name`
-and `namespace` it carries. External providers receive the item unchanged. gRPC and
+does for tool calls the client ran on its own — is accepted; the `name` and `namespace`
+it carries identify the tool. External providers receive the item unchanged. gRPC and
 HTTP workers receive a `user` message in its place that keeps the tool identity and the
 whole output: the message's text opens with a header line naming the tool —
 `[tool_output agent.open_page]` here, `[tool_output open_page]` or `[tool_output agent]`

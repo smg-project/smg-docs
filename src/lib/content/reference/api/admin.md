@@ -443,11 +443,11 @@ Worker endpoints report errors as `{"error": "<message>", "code": "<CODE>"}`, no
 | `400` | `PROVIDER_NOT_COMPILED` | The spec targets a provider whose router is not compiled into this build. |
 | `404` | `WORKER_NOT_FOUND` | No worker has this ID. |
 | `409` | `WORKER_ALREADY_EXISTS` | `POST` for a URL that is already registered. The message names the existing ID. |
-| `409` | `WORKER_CREATE_IN_PROGRESS` | `POST` for a URL whose registration is still running. The message names the ID to poll. |
+| `409` | `WORKER_CREATE_IN_PROGRESS` | `POST` for a URL whose registration is still running, or `PATCH` of a worker whose registration is still running. The message names the ID to poll. |
 | `409` | `WORKER_DISCOVERY_OWNED` | `PUT`, or `PATCH` that includes `labels`, of a worker that [service discovery](../../concepts/architecture/service-discovery.md) registered, whatever else the body carries. The message names the owning provider: change the worker at its discovery source. |
 | `500` | `INTERNAL_SERVER_ERROR` | The job queue is unavailable or full. |
 
-Where the message names a worker by its URL, `WORKER_ALREADY_EXISTS`, `WORKER_DISCOVERY_OWNED`, and `PROVIDER_NOT_COMPILED` write it in the [masked form](#list-workers) that `GET /workers` returns, so these refusals repeat no registered credential. A `POST` refused with `WORKER_CREATE_IN_PROGRESS` can instead echo the URL as the request sent it.
+Where the message names a worker by its URL, `WORKER_ALREADY_EXISTS`, `WORKER_DISCOVERY_OWNED`, `PROVIDER_NOT_COMPILED`, and a `PATCH` refused with `WORKER_CREATE_IN_PROGRESS` write it in the [masked form](#list-workers) that `GET /workers` returns, so these refusals repeat no credential. A `POST` refused with `WORKER_CREATE_IN_PROGRESS` can instead echo the URL as the request sent it.
 
 A body that does not parse never reaches these checks. The gateway answers with a plain-text body: `415` when `Content-Type: application/json` is missing, `400` for malformed JSON, and `422` (`Failed to deserialize the JSON body into the target type: ...`) for a missing `url`, a wrong type, or an unknown value such as `"worker_type": "prefil"`.
 
@@ -535,7 +535,7 @@ A registered URL may carry a credential, so a read shows each worker's address a
 GET /workers/{worker_id}
 ```
 
-Returns one worker in the same shape as a `GET /workers` entry, its addresses in the same [masked form](#list-workers). While a job for the worker is queued or running, or for about five minutes after one fails, the response also carries `job_status`. A job that succeeds clears it.
+Returns one worker in the same shape as a `GET /workers` entry, with its addresses in the same [masked form](#list-workers). While a job for the worker is queued or running, or for about five minutes after one fails, the response also carries `job_status`. A job that succeeds clears it.
 
 While `POST /workers` is still registering the worker, the response is a placeholder: only `id`, `url`, `status`, and `job_status` are meaningful, and the other fields hold defaults.
 

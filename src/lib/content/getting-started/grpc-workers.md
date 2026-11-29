@@ -170,7 +170,9 @@ A vLLM gRPC launch — `python -m vllm.entrypoints.grpc_server`, `vllm serve --g
 | `--max-num-seqs 32 --max-num-batched-tokens 300` | 64 | 300 |
 | `--max-num-seqs 32`, step size unset | 64 | 512 |
 | `--max-num-seqs 32 --max-num-batched-tokens 48` | 48 | the engine's |
-| `--max-num-seqs 256` or more, or unset | 512, up to 1024 on one platform | the engine's |
+| `--max-num-seqs 256` | 512 | the engine's |
+| `--max-num-seqs` above 256 | 512, or twice the window up to 1024 on one platform | the engine's |
+| `--max-num-seqs` unset | 512 or 1024 by platform (the engine's window defaults) | the engine's |
 | `--max-num-seqs` unset, `--max-num-batched-tokens 16384`, `SMG_VLLM_CUDAGRAPH_CAPTURE_CAP=2048` | 512 or 1024 by platform | 2048 |
 
 The engine's settings are kept as given, its default untouched, under any of: an explicit `--max-cudagraph-capture-size` or `--cudagraph-capture-sizes` (or the same keys of `--compilation-config`); `--enforce-eager` or a `cudagraph_mode` of `NONE` (no graphs); a `--speculative-config` (the engine's default adds the uniform-decode sizes an explicit cap drops).
@@ -185,7 +187,7 @@ The engine's settings are kept as given, its default untouched, under any of: an
 
 Any other value fails the launch at startup with a usage error naming the variable.
 
-A ceiling above 512 applies only where it does not lower the engine's default on any platform — the launch cannot tell the platform whose default ceiling is 1024 apart from the others. With `--max-num-seqs` unset or set to 512 or more, a ceiling of 1024 or more applies; for a window between 257 and 511, a ceiling of at least twice the window (on the capture grid) applies; a smaller ceiling is kept out, and the logged line says why.
+A ceiling above 512 applies only where it does not lower the engine's default on any platform — the launch cannot tell the platform whose default ceiling is 1024 apart from the others. With `--max-num-seqs` unset or set to 512 or more, a ceiling of 1024 or more applies; for a window between 257 and 511, a ceiling of at least twice the window (on the capture grid) applies; a smaller ceiling is kept out, and the logged line says why. A `--max-num-batched-tokens` between 512 and those marks lowers the bar to the step itself (the engine clamps that platform's default to its admission step): a ceiling whose grid-rounded value reaches the step applies, and the derived cap is then the step.
 
 Each captured size costs capture time at start and graph memory per rank: the engine captures 11 sizes at a cap of 64, 51 at 512, 83 at 1024, 147 at 2048. A higher ceiling lets larger mixed prefill-and-decode steps replay graphs instead of running eagerly; whether that pays depends on the recipe's running window and workload, so the launch keeps its default ceiling at the engine's own 512 and leaves anything higher to the operator.
 

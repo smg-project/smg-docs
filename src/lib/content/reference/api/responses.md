@@ -180,8 +180,19 @@ A `function_call_output.output` is a string or an array of content parts, and an
 result is allowed. gRPC workers concatenate the `input_text` and `output_text` parts in
 order; a result with any other part, such as an image or a file, is refused with `400`
 `unsupported_content_part` (`harmony_build_failed` on gpt-oss models). HTTP workers
-receive the array unchanged. A replayed `function_call` keeps its `namespace` when it
-has one.
+receive the array unchanged.
+
+Beyond `call_id` and `output`, a `function_call_output` may name the tool it answers
+with `name` and `namespace`, and both items take an optional `caller` object recording
+who issued the call: `{"type": "direct"}` for a call the model made itself, or
+`{"type": "program", "caller_id": "..."}` for one issued from the code of a
+Programmatic Tool Calling program (see [Tool Configuration](#tool-configuration)).
+These keys stay with the items through storage: whether the items are stored with a
+response or as conversation items, a `function_call` keeps its `call_id`, `caller`,
+`name`, `namespace`, and `arguments`, and a `function_call_output` its `call_id`,
+`caller`, `name`, `namespace`, and `output`. The conversation item routes serve the
+fields back, and they are still on the items a continuation through
+`previous_response_id` or `conversation` replays.
 
 **Tool results without a new message:**
 
@@ -202,11 +213,42 @@ A continuation needs no message items: in the standard agentic loop the client a
 response's `function_call` by sending back only the matching `function_call_output`, with
 the earlier turns held by `previous_response_id` or `conversation`. A `store: false`
 request that replays the history, as in the previous example, likewise needs no new user
-message after the tool result. On gpt-oss (Harmony) models each result's `call_id` must
-match a `function_call` earlier in the resolved input — the history loaded from
-`previous_response_id` or `conversation`, then the items the request itself sends — and
-an unmatched result is rejected with `400` `harmony_build_failed`
-(`No function call found for call_id: ...`).
+message after the tool result. On gpt-oss (Harmony) models each result that carries a
+`call_id` must match a `function_call` earlier in the resolved input — the history
+loaded from `previous_response_id` or `conversation`, then the items the request itself
+sends — and an unmatched result is rejected with `400` `harmony_build_failed`
+(`No function call found for call_id: ...`). A result without a `call_id` is not held
+to this rule: it is rewritten into a user message before the prompt is built (see
+below).
+
+**Tool results without a `call_id`:**
+
+```json
+{
+  "input": [
+    {"type": "message", "role": "user", "content": "Open the page."},
+    {
+      "type": "function_call_output",
+      "name": "open_page",
+      "namespace": "agent",
+      "output": "{\"page_id\": null}"
+    }
+  ]
+}
+```
+
+`call_id` is optional on a `function_call_output`. A result sent without one — as Codex
+does for tool calls the client ran on its own — is accepted, identified by the `name`
+and `namespace` it carries. External providers receive the item unchanged. gRPC and
+HTTP workers receive a `user` message in its place that keeps the tool identity and the
+whole output: the message's text opens with a header line naming the tool —
+`[tool_output agent.open_page]` here, `[tool_output open_page]` or `[tool_output agent]`
+when only the `name` or only the `namespace` is set, bare `[tool_output]` with neither —
+followed by the output text. An array output keeps all its parts, with the header
+carried in a text part at the front. An output whose `call_id` is an empty string is
+rewritten the same way. Storage keeps the item as it was sent, so a continuation
+replays the original `function_call_output`, rewritten again for the worker that
+serves it.
 
 **Tool search and programmatic tool calling items:**
 
@@ -214,7 +256,9 @@ The input also takes the items that tool search and Programmatic Tool Calling
 produce: `tool_search_call`, `tool_search_output` (the tool definitions the search
 returned, under `tools`), `web_search_call`, `program` (the code of a Programmatic Tool
 Calling turn), and `program_output`. The tools of a `tool_search_output` count as
-declared tools: a `tool_choice` may name a function discovered there.
+declared tools: a `tool_choice` may name a function discovered there. A tool call a
+program issued, and its result, record the program in the `caller` key of their
+`function_call` and `function_call_output` items (see the function call replay above).
 
 External providers receive all five item kinds unchanged, and SMG's stored history
 replays them: items of these types in a stored response or conversation reach the

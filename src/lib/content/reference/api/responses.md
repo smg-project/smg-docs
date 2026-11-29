@@ -182,12 +182,12 @@ order; a result with any other part, such as an image or a file, is refused with
 `unsupported_content_part` (`harmony_build_failed` on gpt-oss models). HTTP workers
 receive the array unchanged.
 
-Beyond `call_id` and `output`, a `function_call_output` may name the tool it answers
-with `name` and `namespace`. Both the `function_call` and the `function_call_output`
-take an optional `caller` object recording who issued the call: `{"type": "direct"}`
-for a call the model made itself, or `{"type": "program", "caller_id": "..."}` for one
-issued from the code of a Programmatic Tool Calling program (see
-[Tool Configuration](#tool-configuration)).
+Beyond `call_id` and `output`, a `function_call_output` may carry `name` and
+`namespace`, naming the tool that produced it. Both the `function_call` and the
+`function_call_output` take an optional `caller` object recording who issued the call:
+`{"type": "direct"}` for a call the model made itself, or
+`{"type": "program", "caller_id": "..."}` for one issued from the code of a Programmatic
+Tool Calling program (see [Tool Configuration](#tool-configuration)).
 
 These fields survive storage. Whether the items are stored with a response or as
 conversation items, a `function_call` keeps its `call_id`, `caller`, `name`,
@@ -221,7 +221,8 @@ non-empty `call_id` must match a `function_call` earlier in the resolved input â
 history loaded from `previous_response_id` or `conversation`, then the items the request
 itself sends â€” and an unmatched result is rejected with `400` `harmony_build_failed`
 (`No function call found for call_id: ...`). A result without one is not held to this
-rule: it is rewritten into a user message before the prompt is built (see below).
+rule: it is rewritten into a user message before the prompt is built (see the next
+example).
 
 **Tool results without a `call_id`:**
 
@@ -260,7 +261,7 @@ produce: `tool_search_call`, `tool_search_output` (the tool definitions the sear
 returned, under `tools`), `web_search_call`, `program` (the code of a Programmatic Tool
 Calling turn), and `program_output`. The tools of a `tool_search_output` count as
 declared tools: a `tool_choice` may name a function discovered there. A tool call a
-program issued, and its result, record the program in the `caller` field of their
+program issued, and its result, record the program in the `caller` field of the
 `function_call` and `function_call_output` items (see the function call replay above).
 
 External providers receive all five item kinds unchanged, and SMG's stored history

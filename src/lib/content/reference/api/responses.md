@@ -242,14 +242,15 @@ example).
 
 `call_id` is optional on a `function_call_output`. A result sent without one — as Codex
 does for tool calls the client ran on its own — is accepted; the `name` and `namespace`
-it carries identify the tool. External providers receive the item unchanged. gRPC and
-HTTP workers receive a `user` message in its place that keeps the tool identity and the
-whole output. The message's text opens with a header line naming the tool, followed by
-the output text: `[tool_output agent.open_page]` here, `[tool_output open_page]` or
-`[tool_output agent]` when only the `name` or only the `namespace` is set, and bare
-`[tool_output]` with neither. An array output keeps all its parts, with the header
-carried in a text part at the front. An output whose `call_id` is an empty string is
-rewritten the same way.
+it carries identify the tool. External providers receive the item unchanged.
+
+gRPC and HTTP workers receive a `user` message in its place that keeps the tool identity
+and the whole output. The message's text opens with a header line naming the tool,
+followed by the output text: `[tool_output agent.open_page]` here,
+`[tool_output open_page]` or `[tool_output agent]` when only the `name` or only the
+`namespace` is set, and bare `[tool_output]` with neither. An array output keeps all its
+parts, with the header carried in a text part at the front. An output whose `call_id` is
+an empty string is rewritten the same way.
 
 Storage keeps the item as it was sent, so a continuation replays the original
 `function_call_output`, rewritten again for the worker that serves it.

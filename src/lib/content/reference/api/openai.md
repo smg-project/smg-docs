@@ -72,7 +72,9 @@ those routes are open; with only `--tenant-api-key` configured, every admin requ
 is rejected with `401`.
 
 The model routes — `GET /v1/models` and `GET /v1/models/{model}` — are public and answer
-without a key (see [List Models](#list-models) and [Retrieve Model](#retrieve-model)).
+without a key (see [List Models](#list-models) and [Retrieve Model](#retrieve-model));
+only the list's [`include_external=true` opt-in](#external-inventory) requires a
+gateway key.
 
 ---
 
@@ -761,7 +763,7 @@ ID, followed by one entry per alias (`--model-alias` names and model-card `alias
 entries), so every name a client may send is one it can discover. An alias is listed under
 the model the registry resolves it to and nowhere else: an alias two workers' cards declare
 appears once, and a name that is also a registered model's ID is never listed as an alias.
-`created` is always `0` and `owned_by` is `self_hosted`.
+`created` is always `0`, and a self-hosted entry's `owned_by` is `self_hosted`.
 
 When no self-hosted worker serves any model, the endpoint returns `503` in the gateway's
 JSON [error envelope](#error-format) with the code `no_models_available`.
@@ -787,6 +789,45 @@ Messages shape instead: a single page with `has_more` (always `false`), `first_i
 display name is known), and `created_at` (`1970-01-01T00:00:00Z`, the counterpart of
 `created: 0`). Errors then come in the Messages envelope (top-level `type: "error"` and a
 `request_id`). The same header selects the shape on [Retrieve Model](#retrieve-model).
+
+#### External Inventory
+
+`include_external=true` on the query adds the models of the registered
+[external workers](../../getting-started/external-providers.md) to the list, without
+asking any provider:
+
+```bash
+curl "http://localhost:30000/v1/models?include_external=true" \
+  -H "Authorization: Bearer <gateway key>"
+```
+
+The opt-in requires a gateway key (`--api-key` or `--tenant-api-key`), sent as
+`Authorization: Bearer` or `x-api-key`. Any other request — one carrying a caller's own
+provider key, or no credential at all — gets `403` with the code
+`external_inventory_requires_gateway_key`; the opt-in never triggers the BYOK fan-out
+above.
+
+The external entries are each worker's model cards as registration wrote them — the
+models [discovered while registering the worker](../../getting-started/external-providers.md#at-registration)
+— never a model list later refreshed with a caller's key. External model aliases are not
+listed, and [Retrieve Model](#retrieve-model) is outside the opt-in. The combined list is
+in ID order, and a self-hosted card or alias wins an ID collision with an external card.
+
+On an external entry, `owned_by` is the provider the model card names. A card that names
+no provider is listed under its worker's — the `provider` the worker's spec declares,
+else the provider recognized from its URL host — and shows `self_hosted` when the worker
+has neither.
+
+The opt-in also works in the Anthropic Messages shape, which lists the same combined
+inventory; Messages entries carry no owner field.
+
+`include_external` takes `true` or `false` (absent means `false`), at most once. Any
+other value, or the parameter given twice, answers `400` `invalid_query_parameter`.
+
+A gateway with no registered worker at all still answers `503` `no_models_available`.
+With at least one worker registered, the opt-in list answers `200` even when there is no
+model card to list (`"data": []`) — unlike the default list, which answers `503` whenever
+the self-hosted inventory is empty.
 
 ---
 
@@ -1093,6 +1134,7 @@ itself produced the error.
 | 400 | `integer_above_max_value`, `decimal_below_min_value`, `string_above_max_length`, `empty_array`, ... | A field is outside its documented bounds; the code names the kind of value and the bound crossed, `param` the field |
 | 400 | The rule's code | A cross-field rule (`stream_options_requires_stream` for `stream_options` without `stream`, `top_logprobs_requires_logprobs`, `tool_choice_function_not_found` for a `tool_choice` naming a missing tool, `json_schema_schema_not_object` for a non-object `json_schema`, ...) or a [provider-profile](#provider-profiles) rule failed |
 | 400 | `json_parse_error` | The `Content-Type: application/json` header is missing, or the body failed to parse for a reason outside the set above |
+| 400 | `invalid_query_parameter` | `GET /v1/models`: `include_external` given more than once, or with a value other than `true` or `false` (see [External Inventory](#external-inventory)) |
 | 400 | `context_length_exceeded` | gRPC: the longest prompt is longer than the context window the selected worker advertises (the tighter leg governs in PD, and each prompt of a batched completion counts on its own). Workers that advertise no window are not checked |
 | 400 | `invalid_prompt_token` | gRPC: a completion's token-ID prompt holds an ID that is not a token of the model. The message names the position and value (`prompt[2] = ...`, or `prompt[1][1] = ...` in a batch); an invalid ID that only the decode catches is reported as a failed decode instead. Refused before any worker is called |
 | 400 | `unsupported_content_part` | gRPC: a content part SMG cannot render |
@@ -1100,6 +1142,7 @@ itself produced the error.
 | 400 | `multimodal_not_supported` | gRPC: the selected engine does not accept one of the request's input modalities |
 | Engine-mapped | `start_generation_failed`, `prefill_worker_failed_to_start`, `decode_worker_failed_to_start` | gRPC: the engine did not start generation. The status follows the engine's gRPC status, for example invalid argument → `400` (not retried and not counted against the circuit breaker), resource exhausted → `429`, unavailable → `503`, deadline exceeded → `504`, internal → `500` |
 | 401 | — | Missing or unknown API key (empty body) |
+| 403 | `external_inventory_requires_gateway_key` | `GET /v1/models?include_external=true` without a gateway key (see [External Inventory](#external-inventory)) |
 | 404 | `model_not_found` | No worker serves the model |
 | 408 | `request_body_stalled` | HTTP router: a streamed request body stalled for `--stream-body-stall-timeout-secs` |
 | 413 | `request_body_too_large` | The request body exceeds `--max-payload-size`, however it arrives: a declared `Content-Length` over the limit (refused before routing), a buffered or chunked body that crosses it while being read, or a streamed body that grows past it mid-upload |
@@ -1107,7 +1150,7 @@ itself produced the error.
 | 500 | `internal_error` and stage-specific codes | A failure inside SMG; the code names the failing step |
 | 502 | `upstream_response_too_large` | A worker's non-streaming response exceeded `--max-payload-size` |
 | 503 | `no_available_workers` | Workers serve the model, but every one is unhealthy or has an open circuit breaker, or the routing policy selects none of them (HTTP and gRPC paths) |
-| 503 | `no_models_available` | `GET /v1/models`: no self-hosted worker serves any model (see [List Models](#list-models)) |
+| 503 | `no_models_available` | `GET /v1/models`: no self-hosted worker serves any model; under `include_external=true`, no worker registered at all (see [List Models](#list-models)) |
 | 503 | `worker_overload_protection_shed`, `admission_queue_timeout`, `scheduler_queue_timeout`, `scheduler_preempted` | Overload and admission sheds; see [Rate Limiting](#rate-limiting) |
 | 504 | `call_upstream_timeout` | The gateway's request timeout expired: `--request-timeout-secs` (or the worker's own `timeout_secs`) on an HTTP worker, `--grpc-request-timeout-secs` on a gRPC worker. That 504 is [never retried](../../concepts/reliability/retries.md#never-retried): the timeout bounds how long the request may take, so SMG does not replay it on another worker. In regular HTTP mode the same status and code also answer a connect timeout, or a worker connection the OS gives up on — the worker's failure, which SMG does retry, so the client sees that 504 only after retries run out. When the request timeout cuts a stream that has already started, the same code arrives in the [error event that ends the stream](#streaming-response) |
 

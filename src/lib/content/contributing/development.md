@@ -190,8 +190,8 @@ CI lints both of these builds in addition to the default one (see [Linting and F
 smg/
 ├── model_gateway/              # The gateway: package `smg`, binaries `smg` and `amg`
 │   ├── src/
-│   │   ├── main.rs             # CLI parsing and startup
-│   │   ├── cli/                # Flag value parsers, secrets resolution, and flag-to-config assembly
+│   │   ├── main.rs             # Binary entry; delegates to the library's `smg::main_from_args`
+│   │   ├── cli/                # The command line: argument definitions, `main_from_args`, flag value parsers, secrets resolution, and flag-to-config assembly
 │   │   ├── lib.rs              # Library root
 │   │   ├── server.rs           # Startup and its phases, the route table, listeners, graceful shutdown
 │   │   ├── server/             # Listener limits and TLS; health.rs: liveness and readiness
@@ -607,13 +607,13 @@ Routing policies implement the `LoadBalancingPolicy` trait from `model_gateway/s
 | 2 | `model_gateway/src/policies/mod.rs` | `mod <name>;` and a `pub use` |
 | 3 | `model_gateway/src/config/types.rs` | A `PolicyConfig` variant with its serialized name and options |
 | 4 | `model_gateway/src/policies/factory.rs` | Construct it in `PolicyFactory::create_from_config` and `create_by_name` |
-| 5 | `model_gateway/src/main.rs` | Add the name to the `--policy` value list (and to `--prefill-policy`/`--decode-policy` if it applies to PD) |
+| 5 | `model_gateway/src/cli/mod.rs` | Add the name to the `--policy` value list (and to `--prefill-policy`/`--decode-policy` if it applies to PD) |
 | 6 | `model_gateway/src/cli/configure.rs` | Map it in `parse_policy` |
 | 7 | `bindings/python/src/lib.rs`, `bindings/python/src/smg/router.py`, `bindings/python/src/smg/router_args.py` | Mirror it in `PolicyType` and its config conversion, the `policy_from_str` map, and the CLI choices, then run `make python-dev` |
 | 8 | `model_gateway/tests/routing/` | An integration test through the router |
 | 9 | smg-docs | The [configuration reference](../reference/configuration.md) and [load balancing](../concepts/routing/load-balancing.md) pages |
 
-The trait requires `select_worker`, `name`, and `as_any`. The other methods (`on_request_complete`, `needs_request_text`, `update_loads`, `needs_backend_loads`, `remove_worker`, and `reset`) have no-op defaults that stateful or load-aware policies override. An illustrative skeleton:
+The trait requires `select_worker`, `name`, and `as_any`; every other method has a default. The state hooks (`on_request_complete`, `set_load_receiver`, `remove_worker`, `reconcile_in_flight`, and `reset`) default to no-ops, and the capability predicates (`needs_request_text`, `needs_backend_loads`, `needs_kv_events`, `balances_load_against_affinity`, `routes_by_session_key`, and `honors_routing_key`) answer `false`. `hears_request_complete` answers `true`, and `select_worker_bounded` and `needs_request_text_with_tokens` delegate to `select_worker` and `needs_request_text`. A stateful or load-aware policy overrides the ones it uses. An illustrative skeleton:
 
 ```rust
 // model_gateway/src/policies/my_policy.rs (illustrative)
@@ -646,7 +646,7 @@ impl LoadBalancingPolicy for MyPolicy {
 }
 ```
 
-Config changes are the number one source of bugs: a new option has to reach the CLI arguments in `main.rs`, `config/types.rs`, both conversion paths in `cli/configure.rs`, the Python bindings, and the Go SDK.
+Config changes are the number one source of bugs: a new option has to reach the CLI arguments in `cli/mod.rs`, `config/types.rs`, both conversion paths in `cli/configure.rs`, the Python bindings, and the Go SDK.
 
 ---
 

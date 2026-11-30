@@ -613,7 +613,7 @@ Routing policies implement the `LoadBalancingPolicy` trait from `model_gateway/s
 | 8 | `model_gateway/tests/routing/` | An integration test through the router |
 | 9 | smg-docs | The [configuration reference](../reference/configuration.md) and [load balancing](../concepts/routing/load-balancing.md) pages |
 
-The trait requires `select_worker`, `name`, and `as_any`; every other method has a default. The state hooks (`on_request_complete`, `set_load_receiver`, `remove_worker`, `reconcile_in_flight`, and `reset`) default to no-ops, and the capability predicates (`needs_request_text`, `needs_backend_loads`, `needs_kv_events`, `balances_load_against_affinity`, `routes_by_session_key`, and `honors_routing_key`) answer `false`. `hears_request_complete` answers `true`, and `select_worker_bounded` and `needs_request_text_with_tokens` fall back to `select_worker` and `needs_request_text`. A stateful or load-aware policy overrides the ones it uses. An illustrative skeleton:
+The trait requires `select_worker`, `name`, and `as_any`; every other method has a default. The state hooks (`on_request_complete`, `set_load_receiver`, `remove_worker`, `reconcile_in_flight`, and `reset`) default to no-ops, and the capability predicates (`needs_request_text`, `needs_backend_loads`, `needs_kv_events`, `balances_load_against_affinity`, `routes_by_session_key`, and `honors_routing_key`) answer `false`. `hears_request_complete` answers `true`, and `select_worker_bounded` and `needs_request_text_with_tokens` delegate to `select_worker` and `needs_request_text`. A stateful or load-aware policy overrides the ones it uses. An illustrative skeleton:
 
 ```rust
 // model_gateway/src/policies/my_policy.rs (illustrative)

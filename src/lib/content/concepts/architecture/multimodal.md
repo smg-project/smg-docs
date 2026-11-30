@@ -128,7 +128,7 @@ On a launcher that offers the flag, a value read from the matching variable logs
 | `--mm-max-item-bytes` | `SMG_VLLM_MM_MAX_ITEM_BYTES` | 32 MiB | Cap on one inline `data:` payload |
 | `--mm-fetch-timeout-ms` | `SMG_VLLM_MM_FETCH_TIMEOUT_MS` | `10000` | Download budget per image or audio URL (`smg` processor only); must be positive |
 | `--mm-video-fetch-timeout-ms` | `SMG_VLLM_MM_VIDEO_FETCH_TIMEOUT_MS` | `30000` | Download budget per video URL (`smg` processor only); must be positive |
-| `--mm-turbojpeg` | `SMG_VLLM_MM_TURBOJPEG` | `prefer` | What SMG's own pipeline (`smg` processor only) does when the worker's process cannot load libjpeg-turbo: `prefer` decodes JPEGs with the pure-Rust fallback, `require` refuses to start (see [SMG's Pipeline on the Rust Servicer](#smgs-pipeline-on-the-rust-servicer)) |
+| `--mm-turbojpeg` | `SMG_VLLM_MM_TURBOJPEG` | `prefer` | What SMG's own pipeline (`smg` processor only) does when the worker's process cannot load libjpeg-turbo: `prefer` decodes JPEGs with the pure-Rust fallback, `require` refuses to start the worker (see [SMG's Pipeline on the Rust Servicer](#smgs-pipeline-on-the-rust-servicer)) |
 | `--mm-redis-url` | `SMG_VLLM_MM_REDIS_URL` | `redis://127.0.0.1:6379/0` | Sidecar Redis (`redis` mode) |
 | `--mm-sidecar-timeout-ms` | `SMG_VLLM_MM_SIDECAR_TIMEOUT_MS` | `30000` | How long the worker waits for a sidecar result |
 | `--mm-sidecar-max-queue` | `SMG_VLLM_MM_SIDECAR_MAX_QUEUE` | `256` | Fail fast once this many jobs are queued for the sidecar |

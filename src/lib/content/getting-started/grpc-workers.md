@@ -127,7 +127,7 @@ A worker whose health stays `NOT_SERVING` for a while after the engine loaded is
 Engines select and compile kernels lazily: the first scheduler step at a token count the engine has not seen pays a kernel search or a compile of up to several seconds, and every request in flight during that step waits with it. The warm-up visits those token counts before the worker reports `SERVING`; without it, the first traffic ramp pays them — on every worker of a fleet at once when the workers start together. The pass covers, in order:
 
 - a **decode staircase**: as many concurrent requests as the running window holds, each asking for one more output token than the last, so every running-batch size runs once;
-- a **prefill ladder**: one request per 128-token prompt-length class up to the engine's admission step (its chunk size or prefill token budget), plus the kernel tuners' bucket grid, the engine's graph-capture sizes, and lengths one above each bucket;
+- a **prefill ladder**: one request per 128-token prompt-length class up to the engine's admission step (its chunk size or prefill token budget), plus the kernel tuners' bucket grid, the engine's graph-capture sizes (which a vLLM launch may have raised — see [vLLM CUDA-Graph Capture Cap](#vllm-cuda-graph-capture-cap)), and lengths one above each bucket;
 - a **second pass** over the bucket grid, whose logged timings show what the first pass paid;
 - on a language-only SGLang worker on the Rust path, the **media leg**: one request carrying one image through the encoders — the engine's own minimal warm-up image, sent as a data URL with the prompt the model's chat template renders around it — because no text request reaches the scheduler's media path, whose first use costs a fresh worker a few seconds. A chat template that renders no image placeholder leaves the leg out (a logged line says why), and the leg runs at the `fast` level too;
 - on a TokenSpeed engine of more than one process, the **chunk remainders**: every remaining prompt length up to the chunk size, because on this engine a prompt length's first use during serving can deadlock the forward pass under a collective still in flight. A one-process engine has no peer to wait on and keeps to the length classes, like the other engines. The remainders run last, in an order whose every prefix spreads evenly over the range, so a budget cut leaves even coverage rather than a missing tail. `SMG_TOKENSPEED_SERVICER_WARMUP_REMAINDERS` overrides whether they are planned (see below).
@@ -157,6 +157,41 @@ Whether the `full` level plans TokenSpeed's chunk remainders has its own knob, `
 `on` and `off` take the usual boolean spellings (`1`, `true`, `yes`; `0`, `false`, `no`, `none`). Unlike the warm-up knob above, a value this knob does not take fails startup on the Python servicer as on the Rust path — one error naming the variable and exit code 2, before the engine launches — whatever the warm-up level, and on a disaggregation role too, though that role plans no warm-up.
 
 Under data parallelism, a vLLM worker — and, on the Rust path, an SGLang worker — runs the staircase once per rank and every prefill shape on every rank at once, each request pinned to its rank, so the log's step count is per rank. The Python SGLang servicer sends no rank pin (the engine's own load balancing places each request), and a TokenSpeed worker routes each warm-up request to the least-loaded rank on both paths; either way each prefill shape warms one rank, the other ranks pay its first-time cost on their first request of that shape, and a logged warning says so.
+
+### vLLM CUDA-Graph Capture Cap
+
+vLLM replays a captured CUDA graph for a scheduler step that fits one of its capture sizes and runs a larger step eagerly, kernel by kernel from Python. The engine's own default for the largest captured size is twice `--max-num-seqs`, at most 512 (1024 on one newer GPU platform) — it covers the decode-only steps and little else. With a window of 32 the default is 64 tokens, so a step that admits a prefill chunk beside the running decodes is above it and runs eagerly, every such step, for as long as the engine runs; a model whose eager step is expensive (a sparse-attention or MoE model, hundreds of kernel launches per rank) spends that time on the host.
+
+A vLLM gRPC launch — `python -m vllm.entrypoints.grpc_server`, `vllm serve --grpc`, and the `vllm serve --headless` ranks of a multi-node engine, on both servicer implementations — therefore derives the cap from what the scheduler can admit per step when the operator set no cap of their own: `--max-num-batched-tokens` (left unset, the engine's own step-size defaults are 2048 or more, so the ceiling applies), at most a ceiling of 512. The derived cap applies only where it raises the engine's default, and the decision is logged once at start (`CUDA-graph capture cap: ...`). The value is the step size itself or a value of the engine's capture grid (1, 2, 4, multiples of 8 to 248, multiples of 16 from 256), so the engine takes it as given. An HTTP `vllm serve` is not this package's launch and keeps the engine's own defaults.
+
+| Settings | Engine default | Launch default |
+|---|---|---|
+| `--max-num-seqs 32 --max-num-batched-tokens 16384` | 64 | 512 |
+| `--max-num-seqs 32 --max-num-batched-tokens 300` | 64 | 300 |
+| `--max-num-seqs 32`, step size unset | 64 | 512 |
+| `--max-num-seqs 32 --max-num-batched-tokens 48` | 48 | the engine's |
+| `--max-num-seqs 256` | 512 | the engine's |
+| `--max-num-seqs` above 256 | 512, or twice the window up to 1024 on one platform | the engine's |
+| `--max-num-seqs` unset | 512 or 1024 by platform (the engine's window defaults) | the engine's |
+| `--max-num-seqs` unset, `--max-num-batched-tokens 16384`, `SMG_VLLM_CUDAGRAPH_CAPTURE_CAP=2048` | 512 or 1024 by platform | 2048 |
+
+The engine's settings are kept as given, its default untouched, under any of: an explicit `--max-cudagraph-capture-size` or `--cudagraph-capture-sizes` (or the same keys of `--compilation-config`); `--enforce-eager` or a `cudagraph_mode` of `NONE` (no graphs); a `--speculative-config` (the engine's default adds the uniform-decode sizes an explicit cap drops).
+
+`SMG_VLLM_CUDAGRAPH_CAPTURE_CAP` in the worker's environment tunes the derivation:
+
+| Value | Effect |
+|-------|--------|
+| `auto` | The default: the derivation above, with the ceiling at 512 — the engine's own default ceiling, so the launch never spends more on graphs than the engine chooses for itself at a large window |
+| `engine` | The opt-out: the engine's own defaults everywhere, as if the derivation did not run |
+| A number (`2048`) | The ceiling in place of 512, rounded down to the capture grid; the derived cap is still at most `--max-num-batched-tokens` |
+
+Any other value fails the launch at startup with a usage error naming the variable.
+
+A ceiling above 512 applies only where it does not lower the engine's default on any platform — the launch cannot tell the platform whose default ceiling is 1024 apart from the others. With `--max-num-seqs` unset or set to 512 or more, a ceiling of 1024 or more applies; for a window between 257 and 511, a ceiling of at least twice the window (on the capture grid) applies; a smaller ceiling is kept out, and the logged line says why. A `--max-num-batched-tokens` between 512 and those marks lowers the bar to the step itself (the engine clamps that platform's default to its admission step): a ceiling whose grid-rounded value reaches the step applies, and the derived cap is then the step.
+
+Each captured size costs capture time at start and graph memory per rank: the engine captures 11 sizes at a cap of 64, 51 at 512, 83 at 1024, 147 at 2048. A higher ceiling lets larger mixed prefill-and-decode steps replay graphs instead of running eagerly; whether that pays depends on the recipe's running window and workload, so the launch keeps its default ceiling at the engine's own 512 and leaves anything higher to the operator.
+
+On a multi-node engine, each rank derives the cap on its own from the same engine flags, so a ceiling must reach the environment of every rank's process — the leader and every `--headless` worker pod; set on one pod only, it leaves the ranks with different capture lists. The engine's own `--max-cudagraph-capture-size N` travels with the command line to every rank instead, and the derivation keeps it as given.
 
 ### Rust vLLM Servicer
 

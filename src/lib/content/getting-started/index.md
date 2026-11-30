@@ -665,13 +665,24 @@ A minimal `values.yaml` either lists workers or discovers them:
     ```yaml
     router:
       policy: cache_aware
-      serviceDiscovery:
-        enabled: true
-        selector: "app=sglang-worker"
-        port: 8000
+      discovery:
+        provider: kubernetes
+        kubernetes:
+          selector: "app=sglang-worker"
+          port: 8000
     ```
 
-    The gateway watches pods with this label in the release namespace. Set `router.serviceDiscovery.namespace` to watch another namespace (the chart's `Role` grants access only in the release namespace, so grant pod access in the other namespace yourself), or `router.serviceDiscovery.clusterWide: true` to watch all of them.
+    `router.discovery.provider` selects where the gateway finds its workers at runtime: `kubernetes` (worker pods found by label through the Kubernetes API), `file` (workers listed in a JSON manifest the gateway rereads when it changes), `slurm` (workers on the nodes of running Slurm jobs), or `consul` (instances of a Consul service with passing health checks). Each provider's settings sit under its own key:
+
+    - `file` needs its manifest: an existing ConfigMap named in `router.discovery.file.configMap.name`, or a `path` already in the pod.
+    - `slurm` needs `router.discovery.slurm.port`, at least one job name (`jobNames`, or a disaggregated fleet's role job names), and a `global.image.tag` ending in `-slurm`, the image variant that carries the Slurm clients.
+    - `consul` needs the service name in `router.discovery.consul.service`.
+
+    Under `kubernetes`, the gateway watches pods with the `selector` label in the release namespace. Set `router.discovery.kubernetes.namespace` to watch another namespace — the chart creates its `Role` and `RoleBinding` there, so the gateway can read those pods without extra grants — or `clusterWide: true` to watch all namespaces with a `ClusterRole`.
+
+    `router.serviceDiscovery` is the legacy spelling of `provider: kubernetes`, and `router.discovery.kubernetes` takes the `serviceDiscovery` settings; set one spelling or the other — the chart refuses the two together.
+
+    [Service Discovery](../concepts/architecture/service-discovery.md) explains how the Kubernetes, file, and Slurm providers register and remove workers; the [configuration reference](../reference/configuration.md#file-consul-and-slurm-providers) covers the Consul provider and documents the flags these values render.
 
 The chart creates these resources (names assume the release is called `smg`):
 
@@ -683,9 +694,11 @@ The chart creates these resources (names assume the release is called `smg`):
 | `ServiceAccount` `smg` | `serviceAccount.create` (default `true`) |
 | `Secret` `smg-hf-token`, passed to the router and workers as `HF_TOKEN` | `huggingface.token` is set |
 | `Secret` `smg-history` holding the history store's connection URL, or `smg-secrets` holding the Oracle credentials | `history.backend` is `postgres` or `redis` with `url` set, or `oracle` with `dsn`, `user`, or `password` set, and no `existingSecret` replaces it |
+| `Secret` `smg-auth` holding the shared API key the inference routes require, mounted into the router pod as the file the gateway reads with `--api-key-file`; the key itself is never in the pod's arguments | `auth.apiKey` is set and no `auth.existingSecret` replaces it |
 | `Secret` `smg-control-plane` holding the control-plane API keys, mounted into the router pod as the file the gateway reads | `auth.controlPlane.apiKeys` is set and no `auth.controlPlane.existingSecret` replaces it |
-| `Role` and `RoleBinding` allowing `get`, `list`, and `watch` on pods | `router.serviceDiscovery.enabled`, `router.mesh.enabled`, or `rbac.create`; a `ClusterRole` and `ClusterRoleBinding` with `router.serviceDiscovery.clusterWide` |
+| `Role` and `RoleBinding` allowing `get`, `list`, and `watch` on pods, created in the namespace Kubernetes discovery watches (the release's unless its `namespace` setting names another) | `router.discovery.provider: kubernetes` (or the legacy `router.serviceDiscovery.enabled`), `router.mesh.enabled` without `peerUrls`, or `rbac.create`; a `ClusterRole` and `ClusterRoleBinding` when discovery is cluster-wide (`clusterWide`) |
 | `ServiceMonitor` | `router.metrics.serviceMonitor.enabled` (needs the Prometheus Operator CRDs) |
+| `PrometheusRule` `smg-router` with the chart's [alerting rules](monitoring.md#alerting-rules) | `prometheusRule.enabled` (needs the Prometheus Operator CRDs) |
 | `Ingress`, `HorizontalPodAutoscaler`, `PodDisruptionBudget`, Grafana dashboard `ConfigMap` | `router.ingress.enabled`, `router.autoscaling.enabled`, `router.podDisruptionBudget.enabled`, `grafana.dashboard.enabled` |
 | `Deployment` and `Service` for an engine worker | One per `workers[]` entry |
 | `Deployment` and `Service` `smg-grand-central` running the standalone Grand Central controller | `grandCentral.enabled`; the document in `grandCentral.spec` adds a `ConfigMap`; `grandCentral.election.enabled` adds a `Lease`, a `ServiceAccount`, and a `Role` and `RoleBinding` on that one Lease; `grandCentral.podDisruptionBudget.enabled` adds a `PodDisruptionBudget`; `router.metrics.serviceMonitor.enabled` adds a `ServiceMonitor` on the controller's `metrics` port |

@@ -234,7 +234,7 @@ Every MCP call passes through SMG's approval check before it runs. By default th
 | Object form with an `always` filter | Calls to the tools the filter's `tool_names` lists. A filter without `tool_names` covers every tool the entry exposes; so does one that sets `read_only`, even alongside `tool_names`, because SMG cannot evaluate `read_only` yet. The `never` filter exempts nothing: a tool named under both filters still needs approval. |
 | `"never"`, an object form without an `always` filter, or no `require_approval` at all | None. |
 
-`require_approval` is read from each `mcp` entry on its own. When [one server is bound under two labels](#one-server-under-two-labels), a call needs approval if any entry that admits the tool requires approval for it, even when the tool's calls carry another entry's label. An entry that requires no approval does not exempt a tool another entry covers: the stricter entry wins.
+`require_approval` is read from each `mcp` entry on its own. When [one server is bound under two labels](#one-server-under-two-labels), a call needs approval if any entry that admits the tool requires approval for it, even when the call carries another entry's label. An entry that requires no approval does not exempt a tool another entry covers: the stricter entry wins.
 
 What happens to a call that needs approval depends on the path:
 

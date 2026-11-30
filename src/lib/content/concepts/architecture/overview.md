@@ -197,7 +197,7 @@ The third-party path routes to external LLM providers through a unified interfac
 
 ### Model Discovery
 
-When an external worker is registered with an API key, the gateway reads the provider's `/v1/models` to learn which models to route there; without a key, the worker accepts any model. `GET /v1/models` leaves provider models out unless the caller sends its own provider key, in which case SMG asks the providers' `/v1/models` with that key. See [Model Discovery](../../getting-started/external-providers.md#model-discovery).
+When an external worker is registered with an API key, the gateway reads the provider's `/v1/models` to learn which models to route there; without a key, the worker accepts any model. `GET /v1/models` leaves provider models out by default: with a caller's own provider key, SMG asks the providers' `/v1/models` with that key; with a gateway key and `include_external=true`, it lists the external workers' registered models without asking any provider. See [Model Discovery](../../getting-started/external-providers.md#model-discovery).
 
 ### Supported Providers
 

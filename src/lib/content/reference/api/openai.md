@@ -761,7 +761,7 @@ ID, followed by one entry per alias (`--model-alias` names and model-card `alias
 entries), so every name a client may send is one it can discover. An alias is listed under
 the model the registry resolves it to and nowhere else: an alias two workers' cards declare
 appears once, and a name that is also a registered model's ID is never listed as an alias.
-`created` is always `0` and `owned_by` is `self_hosted`.
+`created` is always `0`, and a self-hosted entry's `owned_by` is `self_hosted`.
 
 When no self-hosted worker serves any model, the endpoint returns `503` in the gateway's
 JSON [error envelope](#error-format) with the code `no_models_available`.
@@ -787,6 +787,45 @@ Messages shape instead: a single page with `has_more` (always `false`), `first_i
 display name is known), and `created_at` (`1970-01-01T00:00:00Z`, the counterpart of
 `created: 0`). Errors then come in the Messages envelope (top-level `type: "error"` and a
 `request_id`). The same header selects the shape on [Retrieve Model](#retrieve-model).
+
+#### External Inventory
+
+`include_external=true` on the query adds the models of the registered
+[external workers](../../getting-started/external-providers.md) to the list, without
+asking any provider:
+
+```bash
+curl "http://localhost:30000/v1/models?include_external=true" \
+  -H "Authorization: Bearer <gateway key>"
+```
+
+The opt-in requires a gateway key (`--api-key` or a `--tenant-api-key` key), sent as
+`Authorization: Bearer` or `x-api-key`. Any other request — one carrying a caller's own
+provider key, or no credential at all — gets `403` with the code
+`external_inventory_requires_gateway_key`; the opt-in never triggers the BYOK fan-out
+above.
+
+The external entries are each worker's model cards as registration wrote them — the
+models [discovered while registering the worker](../../getting-started/external-providers.md#at-registration)
+— never a model list later refreshed with a caller's key. External model aliases are not
+listed, and [Retrieve Model](#retrieve-model) is outside the opt-in. The combined list is
+in ID order, and a self-hosted card or alias wins an ID collision with an external card.
+
+On an external entry, `owned_by` is the provider the model card names. A card that names
+no provider is listed under its worker's — the `provider` the worker's spec declares,
+else the provider recognized from its URL host — and stays `self_hosted` when the worker
+has neither.
+
+The opt-in also works in the Anthropic Messages shape, which lists the same combined
+inventory; Messages entries carry no owner field.
+
+`include_external` takes `true` or `false` (absent means `false`), at most once. Any
+other value, or the parameter given twice, answers `400` `invalid_query_parameter`.
+
+A gateway with no registered worker at all still answers `503` `no_models_available`.
+With at least one worker registered, the opt-in list answers `200` even when there is no
+model card to list (`"data": []`) — unlike the default list, which answers `503` whenever
+the self-hosted inventory is empty.
 
 ---
 

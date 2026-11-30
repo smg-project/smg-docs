@@ -81,7 +81,7 @@ The settle window is carved out of the grace period, so the whole sequence stays
 
 ### When the Grace Period Runs Out
 
-A request that is still waiting for its response when the drain gives up is answered rather than cut off: it receives a `503` in the same error format as any other error on its route, with the error code `server_shutting_down`, and it appears in the access log and HTTP metrics like any other response. SMG gives up the drain shortly before the grace period ends so these responses can reach clients before the remaining connections close; the whole shutdown still finishes within the grace period. A handler that produces its answer in time always wins — the `503` only replaces a response that never came.
+A request that is still waiting for its response when the drain gives up is answered rather than cut off: it receives a `503` in the same error format as any other error on its route, with the error code `server_shutting_down`, and it appears in the access log and HTTP metrics like any other response. SMG gives up the drain shortly before the grace period ends so these responses can reach clients before the remaining connections close; the whole shutdown still finishes within the grace period. The handler is always checked first, and an answer it has ready always wins — the `503` only replaces a response that never came.
 
 Streaming responses that have already started are not touched: once the response head is out, the stream keeps running, and a stream still open at the end of the grace period is cut when the connections close. Size the grace period to cover your longest streams (see [Sizing the Grace Period](#sizing-the-grace-period)).
 

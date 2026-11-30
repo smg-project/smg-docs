@@ -104,8 +104,8 @@ Only the worker's own `500` is definitive. The `502` the gateway returns when th
 |---------|----------------|
 | HTTP workers: JSON requests with a buffered body (regular and PD mode) | Yes. Each retry selects a worker again, or a prefill/decode pair in PD mode |
 | HTTP workers: JSON requests with a streamed body | No. One attempt; see [Retries and Request Bodies](#retries-and-request-bodies) |
-| HTTP workers: audio transcriptions | No |
-| gRPC and ZMQ workers: Chat Completions, Completions, `/generate`, Messages | Yes. The request is prepared once (tokenization, tenant rate limiting); each retry selects workers again and re-sends the prepared request |
+| HTTP workers: audio transcriptions | Yes, when the audio fits in `--max-buffered-request-bytes`: the router holds the audio to rebuild the multipart form, and each retry selects a worker again. Larger audio gets a single attempt |
+| gRPC and ZMQ workers: Chat Completions, Completions, `/generate`, Messages, audio transcriptions | Yes. The request is prepared once (tokenization, tenant rate limiting); each retry selects workers again and re-sends the prepared request. Transcription audio larger than `--max-buffered-request-bytes` gets a single attempt |
 | gRPC and ZMQ workers: Responses, Embeddings, Classify | No |
 | External providers: OpenAI Chat Completions, Gemini Interactions | Yes. OpenAI Chat Completions retries against the same provider endpoint |
 
@@ -167,6 +167,7 @@ Some responses carry a retryable status but go straight back to the client, beca
 - **Tenant rate-limit denials**: `429` with `tenant_rate_limit_exceeded`. On every router that enforces the limit, a tenant's budget is reserved once per request, before dispatch, so a denial is returned with its `Retry-After`, and retry attempts never reserve again. See [Tenant Rate Limiting](tenant-rate-limiting.md).
 - **Admission rejections**: `429` `admission_queue_full` and `503` `admission_queue_timeout` come from the admission layer in front of the router and never reach the retry loop. See [Rate Limiting](rate-limiting.md).
 - **Request timeouts**: `504` when the request's own timeout (`--request-timeout-secs`, or the worker's `timeout_secs`) runs out. The timeout bounds how long the request may take, so a replay on another worker could only hold the client through a second timeout. A `504` from a connect timeout, or from a worker connection the OS gives up on, is the worker's failure, not the request's bound, and is retried.
+- **Empty transcriptions**: `500` with `empty_transcription_response`, when a transcription served by a gRPC or ZMQ worker decodes to no transcript text (a whitespace-only transcript counts as empty). The engine answered the request in full and the gateway rejects the empty transcript, so retrying on another worker would only transcribe the same audio again for the same answer.
 - A few other gateway errors that another attempt cannot fix are marked terminal the same way.
 
 ---
@@ -286,9 +287,13 @@ The HTTP router can only retry a request whose body it buffered. For each reques
 
 Raise `--max-buffered-request-bytes` to keep larger requests retryable, at the cost of router memory. `smg_router_request_body_path_total{reason="retry_forfeited"}` counts requests that gave up their retries to stream. See [Request Streaming and Upstream Connections](../performance/request-streaming.md#how-the-router-decides) for the full decision.
 
+Audio transcriptions never stream to the worker unread — the router always parses the multipart form — but the same bound decides their retries. Audio that fits in `--max-buffered-request-bytes` keeps the request retryable; larger audio gets a single attempt, not counted in `retry_forfeited` (see [Where Retries Apply](#where-retries-apply)).
+
 ### Pre-Response Resends
 
 Separately from these retries, the HTTP router resends a request once, immediately, when the send failed before the worker produced any response, most often because the backend had already closed the pooled connection. The resend uses no backoff and no retry attempt, happens even with `--disable-retries`, and is counted in `smg_router_upstream_send_retries_total`. Timeouts, streamed bodies, and upstream bodies of 1 MiB or more are not resent. See [Resending Pre-Response Failures](../performance/request-streaming.md#resending-pre-response-failures).
+
+Audio transcriptions get the same single resend, with held audio standing in for a buffered body. When the audio fits in `--max-buffered-request-bytes`, the router keeps it until the worker produces a response head; a send that fails before any response builds the multipart form again from the held audio and resends it to the same worker. Larger audio is sent once, with no resend. If the resend fails too, the attempt fails, and the retries above move the request to another worker when attempts remain.
 
 ---
 

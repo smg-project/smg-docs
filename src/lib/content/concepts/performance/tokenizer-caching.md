@@ -274,7 +274,8 @@ left out as well, each with a warning naming the `special: false` token.
 On a `vocab.json` plus `merges.txt` load there is no `tokenizer.json`, so
 `added_tokens_decoder` is the only source of added tokens and the loader is
 strict: an entry that does not parse, or a token that cannot land on its
-declared ID, fails the load.
+declared ID, fails the load. An entry without text is skipped with a
+warning on this path too.
 
 #### `--tokenizer-path`
 

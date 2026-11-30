@@ -1959,7 +1959,7 @@ smg_cache_tree_tokens
 
 ### Sticky Session and Manual Policy Metrics
 
-The `manual` policy and sticky sessions (`--routing-key-override`) share these metrics. See [Sticky Sessions](../concepts/routing/sticky-sessions.md). Under [Grand Central](../concepts/routing/load-balancing.md#grand-central), [`smg_manual_policy_cache_entries`](#smg_manual_policy_cache_entries) is still written, but reports the policy engine's session table — see its entry.
+The `manual` policy and sticky sessions (`--routing-key-override`) share these metrics. See [Sticky Sessions](../concepts/routing/sticky-sessions.md). Under [Grand Central](../concepts/routing/load-balancing.md#grand-central), [`smg_manual_policy_cache_entries`](#smg_manual_policy_cache_entries) is still written, but shows the size of the policy engine's session table — see its entry.
 
 #### `smg_manual_policy_branch_total`
 
@@ -1986,9 +1986,9 @@ Entries in the routing-key map of the `manual` policy, or of the sticky-session 
 |------|--------|
 | Gauge | None |
 
-Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--grand-central on`), the gauge instead shows the size of the policy engine's session table: the keys the table holds, each recorded when a sessions rule read the key to decide a request, whether or not the request was placed. Any binding's sessions rule feeds the table — the `manual` preset carries one, `--routing-key-override` becomes one under most other policies, and a supplied document can name its own — so the `manual` in the gauge's name is historical there. A gateway running the engine creates no classic `manual` policy or sticky-session map, so nothing else updates the gauge.
+Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--grand-central on`), the gauge instead shows the size of the policy engine's session table: the keys the table holds, each recorded when a sessions rule reads the key to decide a request, whether or not the request is placed. Any binding's sessions rule feeds the table — the `manual` preset carries one, `--routing-key-override` becomes one under most other policies, and a supplied document can name its own — so the `manual` in the gauge's name is historical there. A gateway running the engine creates no classic `manual` policy or sticky-session map, so nothing else updates the gauge.
 
-One table holds every model's keys: a routing key counts once per model, and once per side of a pair the rule covers. The table is full at 4,194,304 keys — one shared cap, where each classic `manual` policy's cache has that cap of its own — and a full table records no new key; such requests are placed without a pin until keys leave the table. Applying a document with no sessions rule does not clear the table: keys recorded under an earlier document's rule stay until they leave, and the gauge keeps showing them.
+One table holds every model's keys: the same routing key can count once for each model, and once for each side of a pair the rule covers. The table is full at 4,194,304 keys — one shared cap, where each classic `manual` policy's cache has that cap of its own. A full table records no new key, and requests of unrecorded keys are placed without a pin until keys leave the table. Applying a document with no sessions rule does not clear the table: keys recorded under an earlier document's rule stay until they leave, and the gauge keeps showing them.
 
 The count is read from the engine at each scrape, not on any request's path, and the gauge is set to that reading. It is published from the first scrape, at `0` while the table holds no key — including under a document with no sessions rule. With Grand Central off, scrapes leave the gauge alone: the `manual` policy or sticky-session map updates it as described above.
 

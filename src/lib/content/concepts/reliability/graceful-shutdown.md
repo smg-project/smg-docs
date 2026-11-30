@@ -74,10 +74,16 @@ With graceful shutdown:
 2. **Readiness flips to draining** — `/readiness` starts returning `503` with reason `"draining"`, on the main port and on the [dedicated probe port](#dedicated-probe-port), while `/health` and `/liveness` stay `200`. Load balancers de-list the gateway without restarting it.
 3. **Settle window** — the listener keeps accepting connections for `--shutdown-settle-secs` (default 5 seconds, capped at half the grace period), so requests still routed to the gateway while load balancers and EndpointSlices catch up are served instead of refused. A gateway in a [mesh](../architecture/high-availability.md) also announces its leave during this window: it broadcasts `LEAVING` to its live peers, so they stop probing it and stop importing its workers instead of discovering the loss through failed probes. The leave is bounded by the settle window and does not extend the shutdown.
 4. **Stop accepting new connections** — `axum_server`'s handle stops the TCP accept loop; new connections are refused at the socket level rather than receiving a `503` response.
-5. **Drain in-flight requests** — existing requests, including streaming responses, continue while SMG waits for them for the rest of the grace period. When that runs out, SMG shuts down with any remaining requests still in flight.
+5. **Drain in-flight requests** — existing requests, including streaming responses, continue while SMG waits for them for the rest of the grace period. A request still waiting for its response when that runs out is answered `503` with error code `server_shutting_down` ([details below](#when-the-grace-period-runs-out)); a stream still open is cut when the connections close.
 6. **Clean exit** — once all requests complete (or the grace period expires), background components are cleaned up (worker and mesh discovery tasks, the MCP orchestrator) and the process exits.
 
 The settle window is carved out of the grace period, so the whole sequence stays within `--shutdown-grace-period-secs`. At the defaults — a 180-second grace period and a 5-second settle window — in-flight requests get up to 175 seconds. Setting `--shutdown-settle-secs 0` skips the window; a mesh member still announces its leave before new connections are gated, with the leave bounded by the grace period instead.
+
+### When the Grace Period Runs Out
+
+A request that is still waiting for its response when the drain gives up is answered rather than cut off: it receives a `503` in the same error format as any other error on its route, with the error code `server_shutting_down`, and the response appears in the access log and HTTP metrics like any other response. SMG gives up the drain shortly before the grace period ends so these responses can reach clients before the remaining connections close; the whole shutdown still finishes within the grace period. A handler that produces its answer in time always wins — the `503` only replaces a response that never came.
+
+Streaming responses that have already started are not touched: once the response head is out, the stream keeps running, and a stream still open at the end of the grace period is cut when the connections close. Size the grace period to cover your longest streams (see [Sizing the Grace Period](#sizing-the-grace-period)).
 
 ---
 
@@ -323,7 +329,8 @@ INFO Keeping listener open during load-balancer propagation window settle_secs=5
 # Drain completes within the grace period
 INFO All in-flight requests drained
 
-# Or the grace period expires with requests still running
+# Or the drain gives up with requests still running; those still waiting
+# for a response are answered 503 server_shutting_down
 WARN Drain timed out, forcing shutdown with requests still in-flight remaining=2 timeout_secs=175
 
 # Component teardown

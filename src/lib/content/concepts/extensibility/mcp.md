@@ -16,7 +16,7 @@ The Model Context Protocol (MCP) gives models access to external tools such as s
 
 ### :material-tools: Gateway-Side Tool Loop
 
-SMG runs each MCP call and calls the model again, so the client gets the final answer plus a record of every call.
+SMG runs each MCP call and feeds the results back, so the client gets the final answer plus a record of every call.
 
 </div>
 
@@ -68,7 +68,7 @@ No other path runs MCP tools. Chat Completions has no MCP loop, SMG forwards `/v
 2. **Expose tools.** SMG adds each server's tools to the model request as function tools, after `allowed_tools` filtering, aliases, and name de-duplication. The order is stable across identical requests as long as the servers' listings stay the same: servers appear in the order the request names their `mcp` tools, followed by any servers added for [built-in tools](#built-in-tools-and-response-formats); within each server, tools appear in the order the server listed them. A server's `mcp_list_tools` item lists its tools in that same order. Two `mcp` tools that name the same `server_url` bind one server under two labels; see [One Server Under Two Labels](#one-server-under-two-labels).
 3. **Generate.** The model runs, and SMG parses its tool calls.
 4. **Execute.** Calls to MCP tools pass the [approval](#approval) check and run on their server under the [per-call timeout](#per-call-timeout). On gRPC workers, calls to the client's own function tools go back to the client.
-5. **Loop.** SMG appends the calls and their results to the conversation and calls the model again, until the model answers without tool calls or a [limit](#tool-loop-limits) stops the loop.
+5. **Loop.** SMG appends the calls and their results to the conversation and calls the model again, until the model answers without tool calls or a [limit](#tool-loop-limits) stops the loop. A turn that asks for several tools runs them all before the model is called again; on a streamed request to an OpenAI-compatible provider, SMG runs each call as its arguments complete and reads the rest of the turn from the same upstream stream (see [Streamed Turns on the OpenAI-compatible Provider](#streamed-turns-on-the-openai-compatible-provider)).
 6. **Respond.** In the Responses API, `mcp_list_tools` and `mcp_call` items (or hosted-tool items such as `web_search_call`) come before the model's answer in `output`. In the Messages API, executed calls appear as `mcp_tool_use` and `mcp_tool_result` blocks.
 
 On gRPC workers, a follow-up Responses request can send a previous response's MCP items back in `input`. A stored `mcp_call` replays to the model as the assistant's tool call and, if it ran, its result or error; stored `mcp_list_tools` and `mcp_approval_request` items are accepted and skipped. An `mcp_approval_response` item is the only MCP item `input` rejects: the request fails with `Unsupported input item type`.
@@ -149,10 +149,26 @@ The other paths also budget MCP calls, but enforce the limit differently:
 | Path | Limit | When the limit is reached |
 |------|-------|---------------------------|
 | gRPC workers, gpt-oss (Harmony) models | `max_tool_calls` MCP calls (at most 10), and at most 10 model turns | The batch that would exceed the budget is not executed. The response ends with `status: "failed"` and `error.code` `max_tool_calls_exceeded`; a stream ends with a `response.failed` event carrying the same error. More than 10 turns end the request with an error. |
-| OpenAI-compatible provider | `max_tool_calls` MCP calls (at most 10) | The response completes with `incomplete_details.reason` `max_tool_calls`. Each call that did not run appears in its own output format with `status: "failed"`: an `mcp_call` whose `error` says `Not executed - response stopped due to limit`, or, for a tool with a hosted [response format](#built-in-tools-and-response-formats), its hosted item such as `web_search_call`. In a stream, each not-run `mcp_call` closes under `response.mcp_call.failed` followed by its `response.output_item.done`; a not-run hosted item closes with its `response.output_item.done` alone. The stream still ends normally with `response.completed` carrying the same response record. |
+| OpenAI-compatible provider | `max_tool_calls` MCP calls (at most 10) | The response completes with `incomplete_details.reason` `max_tool_calls`. Each call that did not run appears in its own output format with `status: "failed"`: an `mcp_call` whose `error` says `Not executed - response stopped due to limit`, or, for a tool with a hosted [response format](#built-in-tools-and-response-formats), its hosted item such as `web_search_call`. In a stream, each not-run `mcp_call` closes under `response.mcp_call.failed` followed by its `response.output_item.done`; a not-run hosted item closes with its `response.output_item.done` alone. The stop ends the model turn where it stands: anything the turn's stream still held open closes the way a [cut turn](#streamed-turns-on-the-openai-compatible-provider) closes it, and each item keeps the output index the stream gave it. The stream still ends normally with `response.completed` carrying the same response record. |
 | Messages API (Anthropic provider) | At most 10 rounds of tool calls | Non-streaming requests fail with `502` and code `mcp_max_iterations`. Streaming responses end with an `error` event. |
 
 On the OpenAI-compatible provider and in the Messages API, SMG runs every tool call in the loop through MCP, so a call to one of the client's own function tools comes back to the model as a failed tool call. Mix client function tools with MCP tools only on gRPC workers.
+
+---
+
+## Streamed Turns on the OpenAI-compatible Provider
+
+On a streamed request to an OpenAI-compatible provider, one model turn is one upstream round trip, however many tools it calls. As soon as a call's arguments are complete, SMG runs the call and then reads the rest of the turn from the same upstream stream — it does not go back to the model between calls, only after the turn ends. While a call runs, SMG reads ahead up to 8 MiB of the turn's stream; at that bound the rest of the turn waits unread until the call finishes, and SMG logs a warning (once per request).
+
+Once one of the turn's calls has run, the turn's stream ending early cuts the turn, not the request — whether the stream breaks, ends with `response.incomplete`, `response.failed`, or an `error` event instead of `response.completed` (SMG does not forward that terminal; the loop writes the request's own), or ends with no terminal event at all. SMG closes what the cut left open and the response carries on:
+
+- A call the turn announced but never completed closes as not executed, with `status: "failed"` and the error `Not executed - the upstream stream ended before this call was complete`. An `mcp_call` closes under a `response.mcp_call.failed` event followed by its `response.output_item.done`; a call with a hosted [response format](#built-in-tools-and-response-formats) closes with its `response.output_item.done` alone.
+- A half-open message or reasoning item closes with the content streamed so far and `status: "incomplete"`; a half-open hosted tool call closes with `status: "failed"`.
+- SMG then calls the model again with the calls that ran and their results, and the loop continues.
+
+A stream that breaks before any of the turn's calls has run still ends the request: the client's stream ends with an `error` event.
+
+Reaching the [tool-call limit](#other-paths) mid-turn ends the turn the same way: the calls past the limit close as not executed with `Not executed - response stopped due to limit`, and anything the stream still held open closes as a cut turn's items do. Whichever way the turn ends, the final response lists its items in the order the stream numbered them: each item keeps the output index the client read for it.
 
 ---
 
@@ -216,8 +232,8 @@ A failed call does not fail the request. SMG sends the error back to the model a
 
 - `error` follows OpenAI's `mcp_call.error` schema: `mcp_protocol_error` and `http_error` (each with `code` and `message`), or `mcp_tool_execution_error` (with `content`). SMG emits `mcp_tool_execution_error`.
 - A legacy item whose `error` is a plain string, such as one stored by an older SMG, still parses, with its `error` converted to `mcp_tool_execution_error`.
-- In streaming mode, a failed `mcp_call` closes under a `response.mcp_call.failed` event instead of `response.mcp_call.completed`, followed by its `response.output_item.done` with the failed item. This happens on gRPC workers for regular (non-Harmony) models, and on the OpenAI-compatible provider for every failed `mcp_call`, including a call the [tool-call limit](#other-paths) kept from running. On gRPC workers the event carries an `error` field with the plain message, an SMG extension; the provider's event has no `error` field — the failure details are on the item.
-- Hosted-tool items such as `web_search_call` end as `completed` whenever the call ran, even when it failed; the failure details are in their content. The exception is a call that did not run because the OpenAI-compatible provider's [tool-call limit](#other-paths) stopped the loop before it: its hosted item has `status: "failed"`.
+- In streaming mode, a failed `mcp_call` closes under a `response.mcp_call.failed` event instead of `response.mcp_call.completed`, followed by its `response.output_item.done` with the failed item. This happens on gRPC workers for regular (non-Harmony) models, and on the OpenAI-compatible provider for every failed `mcp_call`, including a call that did not run because the [tool-call limit](#other-paths) stopped the loop or because [its turn's stream was cut](#streamed-turns-on-the-openai-compatible-provider) before the call was complete. On gRPC workers the event carries an `error` field with the plain message, an SMG extension; the provider's event has no `error` field — the failure details are on the item.
+- Hosted-tool items such as `web_search_call` end as `completed` whenever the call ran, even when it failed; the failure details are in their content. The exception is a call that did not run on the OpenAI-compatible provider because the [tool-call limit](#other-paths) stopped the loop before it or [its turn's stream was cut](#streamed-turns-on-the-openai-compatible-provider) before the call was complete: its hosted item has `status: "failed"`.
 - On the OpenAI-compatible provider, non-streaming responses currently report a failed call as a `completed` `mcp_call` with the error text in `output`.
 
 ---

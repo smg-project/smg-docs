@@ -801,7 +801,7 @@ curl "http://localhost:30000/v1/models?include_external=true" \
   -H "Authorization: Bearer <gateway key>"
 ```
 
-The opt-in requires a gateway key (`--api-key` or a `--tenant-api-key` key), sent as
+The opt-in requires a gateway key (`--api-key` or `--tenant-api-key`), sent as
 `Authorization: Bearer` or `x-api-key`. Any other request — one carrying a caller's own
 provider key, or no credential at all — gets `403` with the code
 `external_inventory_requires_gateway_key`; the opt-in never triggers the BYOK fan-out
@@ -815,7 +815,7 @@ in ID order, and a self-hosted card or alias wins an ID collision with an extern
 
 On an external entry, `owned_by` is the provider the model card names. A card that names
 no provider is listed under its worker's — the `provider` the worker's spec declares,
-else the provider recognized from its URL host — and stays `self_hosted` when the worker
+else the provider recognized from its URL host — and shows `self_hosted` when the worker
 has neither.
 
 The opt-in also works in the Anthropic Messages shape, which lists the same combined
@@ -1134,6 +1134,7 @@ itself produced the error.
 | 400 | `integer_above_max_value`, `decimal_below_min_value`, `string_above_max_length`, `empty_array`, ... | A field is outside its documented bounds; the code names the kind of value and the bound crossed, `param` the field |
 | 400 | The rule's code | A cross-field rule (`stream_options_requires_stream` for `stream_options` without `stream`, `top_logprobs_requires_logprobs`, `tool_choice_function_not_found` for a `tool_choice` naming a missing tool, `json_schema_schema_not_object` for a non-object `json_schema`, ...) or a [provider-profile](#provider-profiles) rule failed |
 | 400 | `json_parse_error` | The `Content-Type: application/json` header is missing, or the body failed to parse for a reason outside the set above |
+| 400 | `invalid_query_parameter` | `GET /v1/models`: `include_external` given more than once, or with a value other than `true` or `false` (see [External Inventory](#external-inventory)) |
 | 400 | `context_length_exceeded` | gRPC: the longest prompt is longer than the context window the selected worker advertises (the tighter leg governs in PD, and each prompt of a batched completion counts on its own). Workers that advertise no window are not checked |
 | 400 | `invalid_prompt_token` | gRPC: a completion's token-ID prompt holds an ID that is not a token of the model. The message names the position and value (`prompt[2] = ...`, or `prompt[1][1] = ...` in a batch); an invalid ID that only the decode catches is reported as a failed decode instead. Refused before any worker is called |
 | 400 | `unsupported_content_part` | gRPC: a content part SMG cannot render |
@@ -1141,6 +1142,7 @@ itself produced the error.
 | 400 | `multimodal_not_supported` | gRPC: the selected engine does not accept one of the request's input modalities |
 | Engine-mapped | `start_generation_failed`, `prefill_worker_failed_to_start`, `decode_worker_failed_to_start` | gRPC: the engine did not start generation. The status follows the engine's gRPC status, for example invalid argument → `400` (not retried and not counted against the circuit breaker), resource exhausted → `429`, unavailable → `503`, deadline exceeded → `504`, internal → `500` |
 | 401 | — | Missing or unknown API key (empty body) |
+| 403 | `external_inventory_requires_gateway_key` | `GET /v1/models?include_external=true` without a gateway key (see [External Inventory](#external-inventory)) |
 | 404 | `model_not_found` | No worker serves the model |
 | 408 | `request_body_stalled` | HTTP router: a streamed request body stalled for `--stream-body-stall-timeout-secs` |
 | 413 | `request_body_too_large` | The request body exceeds `--max-payload-size`, however it arrives: a declared `Content-Length` over the limit (refused before routing), a buffered or chunked body that crosses it while being read, or a streamed body that grows past it mid-upload |

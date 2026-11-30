@@ -386,7 +386,7 @@ sum by (error_type) (rate(smg_router_request_errors_total[5m]))
 
 ### `smg_router_ttft_seconds`
 
-Time to first token, recorded for streaming responses on the gRPC router. The clock starts at the answering attempt's RPC dispatch; for `backend_type="pd"` that is the prefill dispatch of the pair, so the value includes the prefill and KV-transfer time. For an encode-prefill-decode request whose encode worker pushes its embeddings, the clock starts after the encode call, at the prefill dispatch. [`smg_pd_ttft_seconds`](#smg_pd_ttft_seconds) measures the same span with the pair's `runtime` label, and the [PD disaggregation metrics](#pd-disaggregation-metrics) break the span into phases.
+Time to first token, recorded for streaming responses on the gRPC router. The clock starts at the answering attempt's RPC dispatch; for `backend_type="pd"` that is the prefill dispatch of the pair, so the value includes the prefill and KV-transfer time. For an encode-prefill-decode request whose encode worker pushes its embeddings, the clock starts after the encode call, at the prefill dispatch. [`smg_pd_ttft_seconds`](#smg_pd_ttft_seconds) measures the same span with the pair's `runtime` label, and the [PD disaggregation metrics](#pd-disaggregation-metrics) break the span into phases. The gateway's wait ahead of that dispatch, from the request's entry at the edge, is [`smg_router_dispatch_wait_seconds`](#smg_router_dispatch_wait_seconds).
 
 A collected (non-streaming) answer records no first token. Neither does a streamed Responses answer on the Harmony (gpt-oss) pipeline: when it runs through a prefill-decode pair, its first token lands only in [`smg_pd_ttft_seconds`](#smg_pd_ttft_seconds) and [`smg_pd_decode_ttft_seconds`](#smg_pd_decode_ttft_seconds).
 
@@ -397,6 +397,40 @@ A collected (non-streaming) answer records no first token. Neither does a stream
 ```promql
 # P50 TTFT by model
 histogram_quantile(0.5, sum by (model, le) (rate(smg_router_ttft_seconds_bucket[5m])))
+```
+
+---
+
+### `smg_router_dispatch_wait_seconds`
+
+The gateway's wait ahead of dispatch: from the request's entry at the edge to the answering attempt's RPC dispatch, the instant the [`smg_router_ttft_seconds`](#smg_router_ttft_seconds) clock starts. For `backend_type="pd"` that dispatch is the prefill dispatch of the pair; for an encode-prefill-decode request whose encode worker pushes its embeddings, it is the prefill dispatch after the encode call, so the encode call is inside the wait. Everything the gateway does before the dispatch is inside the sample: the read of the request body, authentication, the wait for an admission permit, the run of the WASM modules, parsing, tokenizing, templating, worker selection, and a refused attempt's wait and its retry backoff.
+
+Recorded once per answer on the gRPC router, streamed or collected, under the same labels as `smg_router_ttft_seconds`. For a streamed answer the two add up to the time to first token from the request's receipt. A collected (non-streaming) answer records a dispatch wait but no first token, so this family's count includes the collected answers and is not the count of `smg_router_ttft_seconds`. A Responses answer on the Harmony (gpt-oss) pipeline records no dispatch wait, streamed or collected. Neither does a background Responses request that is not streamed: its generations run in a background task, detached from the request that created them.
+
+A Responses tool loop records one dispatch wait per turn, streamed or collected: the first turn's from the request's entry, a later turn's from that turn's start, so the generations and tool calls before the turn are not in its wait. For a later streamed turn the dispatch wait and the TTFT therefore add up to the time to first token from the turn's start, not from the request's entry.
+
+| Type | Labels |
+|------|--------|
+| Histogram | `router_type`, `backend_type`, `model`, `endpoint` |
+
+```promql
+# P95 gateway wait before dispatch, by model
+histogram_quantile(0.95, sum by (model, le) (rate(smg_router_dispatch_wait_seconds_bucket[5m])))
+```
+
+---
+
+### `smg_router_dispatch_wait_after_body_seconds`
+
+The dispatch wait without the upload of the request body: the observation of [`smg_router_dispatch_wait_seconds`](#smg_router_dispatch_wait_seconds) — recorded wherever that family is, under the same labels and buckets — less the time the read of the body waited for the client. Everything else the gateway does ahead of the dispatch is in both families, on either side of the body read; the body's upload is in `smg_router_dispatch_wait_seconds` alone. A generation whose body arrived in one piece, or that read no body (a later turn of a Responses tool loop), records the same value in both families. A multipart upload (an audio transcription's file) is measured like any other body.
+
+| Type | Labels |
+|------|--------|
+| Histogram | `router_type`, `backend_type`, `model`, `endpoint` |
+
+```promql
+# Time spent waiting on client uploads, as a share of the dispatch wait
+1 - sum(rate(smg_router_dispatch_wait_after_body_seconds_sum[5m])) / sum(rate(smg_router_dispatch_wait_seconds_sum[5m]))
 ```
 
 ---
@@ -2094,7 +2128,7 @@ The following names do not exist in SMG and never appear on `/metrics`. Remove t
 
 ## Histogram Buckets
 
-Default buckets (29 buckets from 1 ms to 7200 s) apply to every histogram whose name ends in `duration_seconds`, `ttft_seconds`, or `tpot_seconds`:
+Default buckets (29 buckets from 1 ms to 7200 s) apply to every histogram whose name ends in `duration_seconds`, `ttft_seconds`, or `tpot_seconds`, and to `smg_router_dispatch_wait_seconds` and `smg_router_dispatch_wait_after_body_seconds`:
 
 ```
 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0,

@@ -114,12 +114,12 @@ A dynamic server comes from the request: `server_url` on a Responses `mcp` tool,
 
 ### One Server Under Two Labels
 
-Two (or more) of a request's `mcp` entries can name the same `server_url` under different labels. Each entry binds the server under its own label with its own `allowed_tools`, and entries with the same `authorization` and `headers` share one pooled connection. A static server cannot be bound twice, because it is referenced by its name alone.
+Two or more of a request's `mcp` entries can name the same `server_url` under different labels. Each entry binds the server under its own label with its own `allowed_tools`, and entries with the same `authorization` and `headers` share one pooled connection. A static server cannot be bound twice, because it is referenced by its name alone.
 
 - **One `mcp_list_tools` item per label.** The response lists the server once per label. Each item carries only the tools that label's `allowed_tools` admits; an entry without `allowed_tools` lists every tool the server exposes.
 - **The model sees the union.** Each tool the server exposes goes to the model once — not once per label — when at least one of the entries admits it, and an entry without `allowed_tools` admits them all.
 - **Calls carry the first admitting label.** The `server_label` on a tool's `mcp_call` items is the first label in the request whose entry admits the tool.
-- **Any admitting label's approval gates the call.** A call needs approval when any entry that admits the tool requires approval for it, even when the call carries another entry's label. See [Approval](#approval).
+- **Any admitting label's approval gates the call.** A call needs approval if any entry that admits the tool requires approval for it, even when the call carries another entry's label. See [Approval](#approval).
 
 Keep the credentials identical on the entries: two different credentials for the same URL create two pooled connections, and calls to the URL then fail closed (see [Ambiguous Pooled Connections](#ambiguous-pooled-connections)).
 
@@ -234,7 +234,7 @@ Every MCP call passes through SMG's approval check before it runs. By default th
 | Object form with an `always` filter | Calls to the tools the filter's `tool_names` lists. A filter without `tool_names` covers every tool the entry exposes; so does one that sets `read_only`, even alongside `tool_names`, because SMG cannot evaluate `read_only` yet. The `never` filter exempts nothing: a tool named under both filters still needs approval. |
 | `"never"`, an object form without an `always` filter, or no `require_approval` at all | None. |
 
-`require_approval` is read from each `mcp` entry on its own. When [one server is bound under two labels](#one-server-under-two-labels), a call needs approval when any entry that admits the tool requires approval for it, even when the tool's calls carry another entry's label. An entry that requires no approval does not exempt a tool another entry covers: the stricter entry wins.
+`require_approval` is read from each `mcp` entry on its own. When [one server is bound under two labels](#one-server-under-two-labels), a call needs approval if any entry that admits the tool requires approval for it, even when the tool's calls carry another entry's label. An entry that requires no approval does not exempt a tool another entry covers: the stricter entry wins.
 
 What happens to a call that needs approval depends on the path:
 

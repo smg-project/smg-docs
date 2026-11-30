@@ -183,17 +183,17 @@ order; a result with any other part, such as an image or a file, is refused with
 receive the array unchanged.
 
 Beyond `call_id` and `output`, a `function_call_output` may carry `name` and
-`namespace`, naming the tool that produced it. Both the `function_call` and the
-`function_call_output` take an optional `caller` object recording who issued the call:
-`{"type": "direct"}` for a call the model made itself, or
+`namespace`, naming the tool that produced it, and a `function_call` may carry its
+result in an `output` of its own. Both items take an optional `caller` object recording
+who issued the call: `{"type": "direct"}` for a call the model made itself, or
 `{"type": "program", "caller_id": "..."}` for one issued from the code of a Programmatic
 Tool Calling program (see [Tool Configuration](#tool-configuration)).
 
 These fields survive storage. Whether the items are stored with a response or as
 conversation items, a `function_call` keeps its `call_id`, `caller`, `name`,
-`namespace`, `arguments`, and `output` (a call item may carry its own result), and a
-`function_call_output` keeps its `call_id`, `caller`, `name`, `namespace`, and
-`output`. [List Conversation Items](#list-conversation-items) and
+`namespace`, `arguments`, and `output`, and a `function_call_output` keeps its
+`call_id`, `caller`, `name`, `namespace`, and `output`.
+[List Conversation Items](#list-conversation-items) and
 [Get Conversation Item](#get-conversation-item) serve the fields back, and the items a
 continuation through `previous_response_id` or `conversation` replays still carry them.
 
@@ -240,17 +240,19 @@ example).
 }
 ```
 
-`call_id` is optional on a `function_call_output`. A result sent without one — as Codex
-does for tool calls the client ran on its own — is accepted; the `name` and `namespace`
-it carries identify the tool. External providers receive the item unchanged.
+`call_id` is optional on a `function_call_output`. A result sent without one is
+accepted — the shape Codex sends for a tool call it ran on its own — and its `name` and
+`namespace` identify the tool. External providers receive the item unchanged.
 
 gRPC and HTTP workers receive a `user` message in its place that keeps the tool identity
 and the whole output. The message's text opens with a header line naming the tool,
 followed by the output text: `[tool_output agent.open_page]` here,
 `[tool_output open_page]` or `[tool_output agent]` when only the `name` or only the
 `namespace` is set, and bare `[tool_output]` with neither. An array output keeps all its
-parts, with the header carried in a text part at the front. An output whose `call_id` is
-an empty string is rewritten the same way.
+parts, with the header carried in a text part at the front; the parts are then held to
+the message rules above, not the result rules, so a gRPC worker turns an `input_image`
+with an `image_url` into an image in the prompt instead of refusing it. A result whose
+`call_id` is an empty string is rewritten the same way.
 
 Storage keeps the item as it was sent, so a continuation replays the original
 `function_call_output`, rewritten again for the worker that serves it.
@@ -262,8 +264,8 @@ produce: `tool_search_call`, `tool_search_output` (the tool definitions the sear
 returned, under `tools`), `web_search_call`, `program` (the code of a Programmatic Tool
 Calling turn), and `program_output`. The tools of a `tool_search_output` count as
 declared tools: a `tool_choice` may name a function discovered there. A `function_call`
-a program issued, and its `function_call_output`, record the program in their `caller`
-fields (see the function call replay above).
+issued by a program, and its `function_call_output`, record the program in their
+`caller` fields (see the function call replay above).
 
 External providers receive all five item kinds unchanged, and SMG's stored history
 replays them: items of these types in a stored response or conversation reach the
@@ -1837,7 +1839,7 @@ endpoints' request bodies; see [Conversation Management](#conversation-managemen
 | 400 | The failure's code (see [Error Format](#error-format)) | Malformed request or validation failure: `invalid_json`, a schema or bound code (`unknown_parameter`, `invalid_type`, `integer_above_max_value`, ...), the violated rule's code (`invalid_conversation_id`, `mutually_exclusive_parameters`, ...), or `json_parse_error` when the body fails to parse for a reason outside those codes, such as a key repeated inside an `input` item or a conversation body |
 | 400 | `unsupported_content_part` | gRPC: an unsupported message content part (`input_file`, or `input_image` without `image_url`), or a `function_call_output` part other than `input_text` or `output_text`; gRPC and HTTP workers: an `agent_message` carrying an `encrypted_content` part; see [Input Formats](#input-formats) |
 | 400 | `convert_request_failed` | gRPC: an input item kind the chat pipeline does not carry, such as a `computer_call` |
-| 400 | `harmony_build_failed` | gpt-oss (Harmony) models: the prompt cannot be built — an `input_image` or `input_file` part, a `function_call_output` part other than `input_text` or `output_text`, or a `function_call_output` whose `call_id` matches no earlier call; see [Input Formats](#input-formats) |
+| 400 | `harmony_build_failed` | gpt-oss (Harmony) models: the prompt cannot be built — an `input_image` or `input_file` part, a `function_call_output` part other than `input_text` or `output_text`, or a `function_call_output` whose non-empty `call_id` matches no earlier call; see [Input Formats](#input-formats) |
 | 400 | `response_already_completed`, `response_already_failed`, `cancellation_not_supported` | Cancel refused; see [Cancel Response](#cancel-response) |
 | 400 | `invalid_query_parameter` | A query value the stored-response read routes do not accept, the message naming the parameter: `stream` on [Get Response](#get-response), `limit` or `order` on [List Response Input Items](#list-response-input-items) |
 | 400 | `invalid_value` | A bad `include` query value on [Get Response](#get-response), [List Response Input Items](#list-response-input-items), or [Get Conversation Item](#get-conversation-item); `param` names the offending entry, such as `include[0]` |

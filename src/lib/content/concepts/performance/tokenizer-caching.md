@@ -259,9 +259,9 @@ configuration declares that the file lacks, each on its declared ID. A control
 token only the configuration names — a checkpoint's audio or speech markers,
 say — therefore encodes as one token, and its ID decodes back to its text. A
 token both files declare is held once; when they disagree on its ID, the
-file's ID wins, with a warning. A special token declared on text the model's
-base vocabulary holds as a plain piece becomes an added token on the
-vocabulary's ID.
+file's ID wins, with a warning. A special token whose text the model's base
+vocabulary holds as a plain piece, declared on that piece's own ID, becomes
+an added token on that ID.
 
 A special token the loader cannot place on its declared ID (an ID the
 vocabulary holds for another piece, say), an entry that does not parse, and

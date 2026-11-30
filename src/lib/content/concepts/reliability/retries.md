@@ -96,7 +96,7 @@ The HTTP PD router adds one refinement — the one case where a request returns 
 
 When no other worker can take the attempt — the pool has a single worker, or every alternative is unavailable, unable to serve the request, or has itself answered `500` — the `500` is returned to the client at once, skipping the remaining attempts and their backoff. In regular mode the HTTP router relays the response as the worker sent it, body included; in PD mode the worker's status and `Retry-After` are kept, but the body is the gateway's error envelope naming the failed side, with the message from the worker's error body.
 
-Only the worker's own `500` is definitive. The `502` the gateway returns when the worker's connection fails, a `500` the gateway synthesizes for a fault of its own, and a worker-sent `502`, `503`, or `504` all stay replayable on the same worker under the normal rules. The rule covers HTTP workers in regular and PD mode, and gRPC and ZMQ workers; for external providers, a `500` is retried like any other [retryable status](#retryable-status-codes).
+Only the worker's own `500` is definitive. The `502` the gateway returns when the worker's connection fails, a `500` the gateway synthesizes for a fault of its own, and a worker-sent `502`, `503`, or `504` all stay replayable on the same worker under the normal rules. The rule covers HTTP workers in regular and PD mode, and gRPC and ZMQ workers; for external providers, a `500` is retried like any other [retryable status](#retryable-status-codes). One gateway `502` is terminal rather than replayable: the gRPC router's answer when a worker's reply message is larger than the gateway can receive (see [Never Retried](#never-retried)).
 
 ### Where Retries Apply
 
@@ -156,6 +156,8 @@ SMG's own errors use these codes too. In regular HTTP mode, a failed connection 
 
 These `502`s are the gateway's answer to a worker's transport failure, not the worker's own verdict on the request: the worker's circuit breaker counts them as failures, but they stay replayable under the normal rules, even on the same worker. A `500` the gateway synthesizes for a fault of its own stays replayable the same way. See [When a Worker Answers 500](#when-a-worker-answers-500).
 
+One more gateway `502` is never retried at all: on the gRPC router, a worker reply message larger than the gateway can receive is answered with a terminal `502`, because another worker's answer to the same request would be just as large (see [Never Retried](#never-retried)).
+
 Requests with other status codes (e.g., 400 Bad Request, 401 Unauthorized) are **not retried** because they would likely fail again.
 
 ### Never Retried
@@ -167,6 +169,7 @@ Some responses carry a retryable status but go straight back to the client, beca
 - **Tenant rate-limit denials**: `429` with `tenant_rate_limit_exceeded`. On every router that enforces the limit, a tenant's budget is reserved once per request, before dispatch, so a denial is returned with its `Retry-After`, and retry attempts never reserve again. See [Tenant Rate Limiting](tenant-rate-limiting.md).
 - **Admission rejections**: `429` `admission_queue_full` and `503` `admission_queue_timeout` come from the admission layer in front of the router and never reach the retry loop. See [Rate Limiting](rate-limiting.md).
 - **Request timeouts**: `504` when the request's own timeout (`--request-timeout-secs`, or the worker's `timeout_secs`) runs out. The timeout bounds how long the request may take, so a replay on another worker could only hold the client through a second timeout. A `504` from a connect timeout, or from a worker connection the OS gives up on, is the worker's failure, not the request's bound, and is retried.
+- **Oversized worker replies**: `502` when a gRPC worker sends the gateway a reply message larger than the gateway's per-message receive limit — 4 MiB for most engines, 36 MiB for SGLang; the error message, `decoded message length too large`, names the exact limit that applied. The request was valid and the worker answered it, but another worker's answer to the same request would be just as large, so the `502` goes straight back, under error code `worker_stream_failed` or, in PD mode, the code naming the failed side.
 - **Empty transcriptions**: `500` with `empty_transcription_response`, when a transcription served by a gRPC or ZMQ worker decodes to no transcript text (a whitespace-only transcript counts as empty). The engine answered the request in full and the gateway rejects the empty transcript, so retrying on another worker would only transcribe the same audio again for the same answer.
 - A few other gateway errors that another attempt cannot fix are marked terminal the same way.
 

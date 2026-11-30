@@ -252,6 +252,31 @@ then `tokenizer.json`, then a tiktoken file, then a `vocab.json` plus
 A path to a single `.json` file loads as a tekken vocabulary when its file
 name contains `tekken`, and as a HuggingFace tokenizer otherwise.
 
+Whenever a file loads as a HuggingFace tokenizer, SMG also reads the
+`added_tokens_decoder` block of the `tokenizer_config.json` beside it, as
+`transformers` and the serving engines do, and adds the special tokens the
+configuration declares that the file lacks, each on its declared ID. A control
+token only the configuration names — a checkpoint's audio or speech markers,
+say — therefore encodes as one token, and its ID decodes back to its text. A
+token both files declare is held once; when they disagree on its ID, the
+file's ID wins, with a warning. A special token whose text the model's base
+vocabulary holds as a plain piece, declared on that piece's own ID, becomes
+an added token on that ID.
+
+A special token the loader cannot place on its declared ID (an ID the
+vocabulary holds for another piece, say), an entry that does not parse, and
+an entry without text are each left out with a warning naming the entry, and
+the checkpoint loads without them. A token declared `special: false` that the
+file lacks is never added — its text keeps encoding as plain pieces — and
+because IDs are assigned in order, new special tokens declared past it are
+left out as well, each with a warning naming the `special: false` token.
+
+On a `vocab.json` plus `merges.txt` load there is no `tokenizer.json`, so
+`added_tokens_decoder` is the only source of added tokens and the loader is
+strict: an entry that does not parse, or a token that cannot land on its
+declared ID, fails the load. An entry without text is skipped with a
+warning on this path too.
+
 #### `--tokenizer-path`
 
 Explicit path to a tokenizer file. Overrides `--model-path` for tokenizer loading.

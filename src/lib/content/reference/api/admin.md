@@ -815,7 +815,7 @@ The same per-worker report appears as `engine_load` on `GET /workers` and `GET /
 
 ## Model Information
 
-Query model and server information. These are public routes and need no authentication.
+Query model and server information. These are public routes and need no authentication; only the `include_external=true` opt-in on List Models requires a gateway key.
 
 ### List Models
 
@@ -825,7 +825,7 @@ GET /v1/models
 
 Returns the models that the registered self-hosted workers serve, read from the gateway's worker registry rather than from the workers. A caller that sends its own provider key gets the model list of its API family's external providers instead, fetched with that key — the Anthropic providers for a request carrying `anthropic-version`, the OpenAI-compatible ones otherwise; a gateway key (`--api-key` or `--tenant-api-key`) is never forwarded to a provider.
 
-With `include_external=true` and a gateway key, the list also carries the external workers' registration-time model cards, with no request to any provider; any other credential gets `403` `external_inventory_requires_gateway_key`.
+With `include_external=true` and a gateway key, the list also carries the external workers' registration-time model cards, with no request to any provider; any other credential, or none, gets `403` `external_inventory_requires_gateway_key`.
 
 A request carrying an `anthropic-version` header gets the list, and its errors, in the Anthropic Messages shape. See [List Models](openai.md#list-models) for the details.
 

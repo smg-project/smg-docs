@@ -72,7 +72,9 @@ those routes are open; with only `--tenant-api-key` configured, every admin requ
 is rejected with `401`.
 
 The model routes — `GET /v1/models` and `GET /v1/models/{model}` — are public and answer
-without a key (see [List Models](#list-models) and [Retrieve Model](#retrieve-model)).
+without a key (see [List Models](#list-models) and [Retrieve Model](#retrieve-model));
+only the list's [`include_external=true` opt-in](#external-inventory) requires a
+gateway key.
 
 ---
 
@@ -1146,7 +1148,7 @@ itself produced the error.
 | 500 | `internal_error` and stage-specific codes | A failure inside SMG; the code names the failing step |
 | 502 | `upstream_response_too_large` | A worker's non-streaming response exceeded `--max-payload-size` |
 | 503 | `no_available_workers` | Workers serve the model, but every one is unhealthy or has an open circuit breaker, or the routing policy selects none of them (HTTP and gRPC paths) |
-| 503 | `no_models_available` | `GET /v1/models`: no self-hosted worker serves any model (see [List Models](#list-models)) |
+| 503 | `no_models_available` | `GET /v1/models`: no self-hosted worker serves any model; under `include_external=true`, no worker registered at all (see [List Models](#list-models)) |
 | 503 | `worker_overload_protection_shed`, `admission_queue_timeout`, `scheduler_queue_timeout`, `scheduler_preempted` | Overload and admission sheds; see [Rate Limiting](#rate-limiting) |
 | 504 | `call_upstream_timeout` | The gateway's request timeout expired: `--request-timeout-secs` (or the worker's own `timeout_secs`) on an HTTP worker, `--grpc-request-timeout-secs` on a gRPC worker. That 504 is [never retried](../../concepts/reliability/retries.md#never-retried): the timeout bounds how long the request may take, so SMG does not replay it on another worker. In regular HTTP mode the same status and code also answer a connect timeout, or a worker connection the OS gives up on — the worker's failure, which SMG does retry, so the client sees that 504 only after retries run out. When the request timeout cuts a stream that has already started, the same code arrives in the [error event that ends the stream](#streaming-response) |
 

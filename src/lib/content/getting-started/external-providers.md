@@ -103,7 +103,7 @@ curl http://localhost:30000/v1/models \
 
 This supports BYOK (bring your own key) — the caller's token is forwarded to the upstream providers of its own API family and never to another family's, so each caller can discover models available under their own account. If no upstream returns models, or the token is one of the gateway's own keys (`--api-key` or `--tenant-api-key`), SMG answers with the models of its self-hosted workers instead. A request without a token also gets the self-hosted models only.
 
-Operators can list the external workers' registered models without any provider key. `GET /v1/models?include_external=true` with a gateway key adds each external worker's registration-time model cards to the self-hosted list, with no request to any provider; any other credential gets `403` `external_inventory_requires_gateway_key`. See [List Models](../reference/api/openai.md#external-inventory).
+Operators can list the external workers' registered models without any provider key. `GET /v1/models?include_external=true` with a gateway key adds each external worker's registration-time model cards to the self-hosted list, with no request to any provider; any other credential, or none, gets `403` `external_inventory_requires_gateway_key`. See [List Models](../reference/api/openai.md#external-inventory).
 
 ---
 

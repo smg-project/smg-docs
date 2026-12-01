@@ -160,7 +160,7 @@ On the OpenAI-compatible provider and in the Messages API, SMG runs every tool c
 
 On a streamed request to an OpenAI-compatible provider, one model turn is one upstream round trip, however many tools it calls. SMG runs each call with its whole arguments at its own closing event — its `response.function_call_arguments.done`, or the `response.output_item.done` that closes its item — and then reads the rest of the turn from the same upstream stream; it does not go back to the model between calls, only after the turn ends.
 
-An upstream may interleave two calls, opening the second and streaming part of its arguments before it closes the first. The first call's closing event does not hand the second over with the arguments read so far: the second stays pending, its arguments keep streaming, and its own closing event runs it whole.
+An upstream may interleave two calls, opening the second and streaming part of its arguments before it closes the first. The first call's closing event does not run the second with the arguments read so far: the second stays pending, its arguments keep streaming, and its own closing event runs it whole.
 
 While a call runs, SMG reads ahead up to 8 MiB of the turn's stream; at that bound the rest of the turn waits unread until the call finishes, and SMG logs a warning (once per request).
 

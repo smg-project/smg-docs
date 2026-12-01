@@ -118,7 +118,7 @@ smg \
 | `--model-alias` | - | Extra client-facing model name, `alias=canonical`, repeatable; applies to discovered workers too ([details](../../reference/configuration.md#service-discovery-kubernetes)) |
 
 !!! note "IGW mode"
-    Selecting any discovery provider — `--service-discovery` or `--discovery-provider` — turns on IGW mode (`--enable-igw`) automatically, in the `smg` binary and in the Python launcher (`smg launch` from pip, and the container image). PD and EPD deployments keep their disaggregated routing mode under IGW. The one exception is [SGLang EPD](../routing/pd-disaggregation.md#prepared-input-sglang) (`--epd-disaggregation --backend sglang`), whose startup validation refuses IGW: there discovery leaves IGW off, in the binary and the launcher alike, and the managed EPD routing stays in effect.
+    Selecting any discovery provider — `--service-discovery` or `--discovery-provider` — turns on IGW mode (`--enable-igw`) automatically, in the `smg` binary and in the Python launcher (`smg launch` from pip, and the container image). PD and EPD deployments keep their disaggregated routing mode under IGW. The one exception is [SGLang EPD](../routing/pd-disaggregation.md#prepared-input-sglang) (`--epd-disaggregation --backend sglang`), whose startup validation refuses IGW: discovery then leaves IGW off, in the binary and the launcher alike, and the managed EPD routing stays in effect.
 
 ### Fleet Scale
 

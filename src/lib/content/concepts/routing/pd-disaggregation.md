@@ -240,7 +240,7 @@ With both legs in flight, the first leg to fail ends the request, and SMG drops 
 
 ### Parallel Sampling (`n>1`)
 
-On the gRPC path, a text-only `n>1` request to SGLang or TokenSpeed fans out into `n` single-sample PD dispatches. Each sample gets its own bootstrap room and request id (`<id>-<i>`); on TokenSpeed, a pinned `seed` is also offset by the sample index. The dispatches fail fast together, and their responses merge back into one response with one choice per sample. Multimodal requests keep a single dispatch — except under [SGLang prepared-input EPD](#prepared-input-sglang), where the media go to the encode workers instead of riding in the dispatch, so a multimodal `n>1` request fans out like a text-only one, each sample with its own encode job.
+On the gRPC path, a text-only `n>1` request to SGLang or TokenSpeed fans out into `n` single-sample PD dispatches. Each sample gets its own bootstrap room and request id (`<id>-<i>`); on TokenSpeed, a pinned `seed` is also offset by the sample index. The dispatches fail fast together, and their responses merge back into one response with one choice per sample. Multimodal requests keep a single dispatch. The exception is [SGLang prepared-input EPD](#prepared-input-sglang): the media go to the encode workers instead of riding in the dispatch, so a multimodal `n>1` request fans out like a text-only one, each sample with its own encode job.
 
 The HTTP PD router has no per-sample fan-out: a `/v1/completions` request with one prompt and `n>1` sends every sample to the same rendezvous, and on SGLang the extra samples stall. Serve `n>1` SGLang traffic through gRPC workers. vLLM needs no fan-out, because `n>1` skips the KV handoff (see above).
 

@@ -1408,7 +1408,7 @@ GET /v1/conversations/{conversation_id}/items
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `limit` | integer | 100 | Maximum items to return; `0` returns an empty page whose `has_more` reports whether any items remain to list |
+| `limit` | integer | 100 | Maximum items to return; `0` returns an empty page whose `has_more` reports whether a stored item follows it |
 | `order` | string | `desc` | Sort order: `asc` or `desc` |
 | `after` | string | - | Cursor for pagination |
 

@@ -144,6 +144,10 @@ Enforcement is also **per gateway instance**: a tenant's true limit across sever
 
 There are no dedicated Prometheus metrics for tenant rate-limit decisions. Denials show up only as `429` responses, which the generic `smg_http_responses_total` counter records with `error_code="tenant_rate_limit_exceeded"`; admissions and settlement deltas aren't observable.
 
+Each tenant's **token usage** is observable, though — independently of the limiter. `--tenant-token-metrics-enabled` (default off; the Rust `smg` binary and the Python launcher both accept it) adds two Prometheus counters for requests the regular HTTP router serves on `/v1/chat/completions`, `/v1/responses`, and `/v1/messages`, buffered and streamed responses alike: `smg_tenant_tokens_total` counts the worker's reported tokens by tenant, model, endpoint, and `token_type` (`input`, `output`, `cached`, `cache_write`), and `smg_tenant_token_usage_outcomes_total` counts each successful worker answer by outcome — the usage was `reported`, the body ended without reporting any (`unreported`), or it was cut mid-read (`interrupted`).
+
+Only callers authenticated with a per-tenant API key (`--tenant-api-key`) are recorded, labelled by their configured tenant ID — the shared `--api-key`, trusted-header, and anonymous callers never appear, and the gRPC, PD, and external-provider paths record nothing. The counters carry what the worker reported, not the limiter's estimates or settlements, and work with the limiter off. See [Observability](../../reference/tenant-rate-limiting.md#observability) on the reference page for the exact contract.
+
 ---
 
 ## What's Next?

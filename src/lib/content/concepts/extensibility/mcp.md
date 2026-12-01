@@ -175,7 +175,7 @@ A turn that ends normally with `response.completed` can leave a call open too, w
 
 A stream that breaks before any of the turn's calls has run still ends the request: the client's stream ends with an `error` event.
 
-Reaching the [tool-call limit](#other-paths) mid-turn ends the turn the same way: the calls past the limit close as not executed with `Not executed - response stopped due to limit`, a call whose arguments are still streaming closes among them with that same limit error, and the messages, reasoning items, and hosted tool calls the stream still held open close as a cut turn's do. Whichever way the turn ends, the final response lists its items in the order the stream numbered them: each item keeps the output index the client read for it.
+Reaching the [tool-call limit](#other-paths) mid-turn ends the turn the same way: the calls past the limit close as not executed with `Not executed - response stopped due to limit`, a call whose arguments are still streaming closes among them with that same limit error, and the messages, reasoning items, and hosted tool calls the stream still held open close the way a cut turn closes them. Whichever way the turn ends, the final response lists its items in the order the stream numbered them: each item keeps the output index the client read for it.
 
 ---
 

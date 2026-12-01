@@ -445,7 +445,7 @@ On TokenSpeed, SMG still fetches and preprocesses the media, then sends each ite
 
 On vLLM, the encode worker processes the media itself and hands the encoder cache to the prefill worker through the engines' encoder-cache (EC) connector: forwarded media references go to the encode worker (see [Where Media Is Processed](#where-media-is-processed)), which answers with the expanded prompt and the transfer handles before prefill runs; under `--mm-processing router`, the encode worker takes the preprocessed pixels instead. Multimodal requests require `n=1`. See [EPD (Encode-Prefill-Decode)](../routing/pd-disaggregation.md#epd-encode-prefill-decode) for the worker requirements and error codes.
 
-On SGLang — selected explicitly with `--backend sglang` beside `--epd-disaggregation` — SMG hands each media item to its encode worker, which processes the media itself and hands the prepared input on to the prefill worker. See [Prepared Input (SGLang)](../routing/pd-disaggregation.md#prepared-input-sglang) for how items are assigned to encode workers and what startup refuses.
+On SGLang — selected explicitly with `--backend sglang` beside `--epd-disaggregation` — SMG hands each media item to its encode worker, which processes the media itself and passes the prepared input on to the prefill worker. See [Prepared Input (SGLang)](../routing/pd-disaggregation.md#prepared-input-sglang) for how items are assigned to encode workers and what startup refuses.
 
 ---
 

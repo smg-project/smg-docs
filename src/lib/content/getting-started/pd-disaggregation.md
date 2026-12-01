@@ -399,7 +399,7 @@ smg launch \
   --model-path "$MODEL"
 ```
 
-The two flags pin the gateway to gRPC, so every leg registers as a gRPC worker whether its URL is written `grpc://` or plain `http://`. Startup refuses anything else: an `https://` URL on any leg, an `ipc://` or `tcp://` encode worker, and IGW mode (`--enable-igw`) each fail validation. Text-only requests skip the encode leg. See [Prepared Input (SGLang)](../concepts/routing/pd-disaggregation.md#prepared-input-sglang) for how media items are assigned to encode workers.
+The two flags pin the gateway to gRPC, so every leg registers as a gRPC worker whether its URL is written `grpc://` or plain `http://`. Startup validation refuses an `https://` URL on any leg, an `ipc://` or `tcp://` encode worker, and IGW mode (`--enable-igw`). Text-only requests skip the encode leg. See [Prepared Input (SGLang)](../concepts/routing/pd-disaggregation.md#prepared-input-sglang) for how media items are assigned to encode workers.
 
 ---
 

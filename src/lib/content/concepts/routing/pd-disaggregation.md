@@ -78,7 +78,7 @@ Running both phases on the same worker creates inefficiencies:
 - **The worker URL scheme selects the path.** `http://` workers go through the HTTP PD router, which forwards the client's JSON body to both legs and adds the handoff fields. `grpc://` workers go through the [gRPC pipeline](../architecture/grpc-pipeline.md), where SMG tokenizes the prompt and parses the output itself.
 - **Other runtimes have no PD protocol.** TensorRT-LLM and MLX cannot serve as PD legs. A gRPC PD request that lands on another runtime fails with 400 `runtime_pd_not_supported`.
 - **Direct ZMQ workers are rejected.** An `ipc://` worker registered as prefill, decode, or encode fails registration, because the ZMQ wire carries no KV-transfer metadata. See [ZMQ Workers](../../getting-started/zmq-workers.md).
-- **EPD adds an encode leg.** For multimodal models on vLLM or TokenSpeed, [EPD](#epd-encode-prefill-decode) moves the media encoding onto separate encode workers.
+- **EPD adds an encode leg.** For multimodal models on SGLang, vLLM, or TokenSpeed, [EPD](#epd-encode-prefill-decode) moves the media encoding onto separate encode workers.
 
 ---
 
@@ -510,11 +510,12 @@ A model whose only workers are the legs of an incomplete pair is answered by the
 
 ## EPD (Encode-Prefill-Decode)
 
-EPD adds a third worker role for multimodal models. Encode workers run the media encoding, and prefill and decode workers run the language model. EPD requires gRPC workers running vLLM or TokenSpeed; SMG refuses to start an EPD router for HTTP workers.
+EPD adds a third worker role for multimodal models. Encode workers run the media encoding, and prefill and decode workers run the language model. EPD requires gRPC workers running SGLang, vLLM, or TokenSpeed; SMG refuses to start an EPD router for HTTP workers. vLLM and TokenSpeed EPD follow from the workers' detected runtime; SGLang EPD is selected explicitly, with `--backend sglang` beside `--epd-disaggregation` (see [Prepared Input (SGLang)](#prepared-input-sglang)).
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--epd-disaggregation` | off | Enable EPD mode (instead of `--pd-disaggregation`) |
+| `--backend sglang` | unset | With `--epd-disaggregation`, selects SGLang's managed prepared-input protocol and registers every leg as a gRPC worker. Required for SGLang EPD; vLLM and TokenSpeed need no backend flag |
 | `--encode <url> [bootstrap_port]` | — | Encode worker. Repeat per worker. The port is a TokenSpeed encode worker's Mooncake bootstrap port, where prefill reads the embeddings (8998 when omitted); a vLLM encode worker does not use one |
 | `--prefill <url> [bootstrap_port]`, `--decode <url>` | — | Prefill and decode workers, as in PD mode |
 | `--encode-policy` | `consistent_hashing` | `random`, `round_robin`, or `consistent_hashing`. The default keys each media item by its content hash (by its reference, when media references are forwarded), so a repeated image goes to the same encode worker |
@@ -567,7 +568,15 @@ A vLLM EPD attempt that has encoded is never replayed on another pair: a push ha
 | 503 | `ec_incompatible_pair` | No compatible EC producer/consumer pair; check the encode and prefill workers' connector and role configuration. Never retried |
 | 502 | `ec_retry_unsupported` | A replica-bound EC handoff cannot be replayed from the pre-encode request. Never retried |
 
-Worker launch commands are in Getting Started: [TokenSpeed PD and EPD](../../getting-started/pd-disaggregation.md#tokenspeed-pd-and-epd-grpc) and [vLLM EPD](../../getting-started/pd-disaggregation.md#vllm-epd-grpc).
+### Prepared Input (SGLang)
+
+SGLang EPD runs a managed prepared-input protocol that must be selected explicitly: start SMG with `--backend sglang` beside `--epd-disaggregation`. The two flags together pin the gateway to gRPC, so every leg registers as a gRPC worker whether its URL is written `grpc://` or plain `http://`. Startup validation refuses the mode with anything else: an `https://` URL on any leg, an `ipc://` or `tcp://` (ZMQ) encode worker, and IGW mode (`--enable-igw`) each fail with `SGLang prepared-input EPD requires plain gRPC/HTTP E/P/D routing`. Because IGW is refused, [service discovery](#kubernetes-service-discovery) — which normally turns IGW on — leaves it off in this mode.
+
+SMG hands each media item to its encode worker, which processes the media itself and hands the prepared input on to the prefill worker; prefill and decode then rendezvous as in [SGLang PD](#parallel-dispatch-sglang-tokenspeed). Text-only requests use the ordinary PD dispatch, as in the other runtimes' EPD.
+
+Encode workers are picked under the encode policy's load bound. With the default `consistent_hashing`, a repeated image still lands on its usual encode worker, but an item whose encoder is hot — above its share of the pool's in-flight load, or at its advertised `max_running_requests` — spills to the next encoder on the ring instead of queueing. A request with several media items also fans out: while at least two of its compatible encoders are lightly loaded (fewer than two in-flight requests each), the items are split into contiguous chunks over distinct encoders, the first chunk keyed by the first item so a multi-turn conversation keeps its encoder affinity. With one or no encoder lightly loaded, all of the request's items go to a single encoder, so saturated fleets are not slowed by extra transfer overhead.
+
+Launch commands are in Getting Started: [TokenSpeed PD and EPD](../../getting-started/pd-disaggregation.md#tokenspeed-pd-and-epd-grpc), [vLLM EPD](../../getting-started/pd-disaggregation.md#vllm-epd-grpc), and [SGLang EPD](../../getting-started/pd-disaggregation.md#sglang-epd-grpc).
 
 ---
 
@@ -585,7 +594,7 @@ smg launch \
   --decode-policy least_load
 ```
 
-SMG assigns each pod the role of the selector it matches. Prefill (and encode) pods advertise their bootstrap port with the `sglang.ai/bootstrap-port` annotation. vLLM pods declare their KV connector and engine id with the `smg.ai/kv-connector` and `smg.ai/kv-engine-id` annotations. Service discovery turns on IGW mode automatically; PD and EPD mode and the per-role policies are kept. See [PD Disaggregation Discovery](../architecture/service-discovery.md#pd-disaggregation-discovery) for the annotation formats and a pod example.
+SMG assigns each pod the role of the selector it matches. Prefill (and encode) pods advertise their bootstrap port with the `sglang.ai/bootstrap-port` annotation. vLLM pods declare their KV connector and engine id with the `smg.ai/kv-connector` and `smg.ai/kv-engine-id` annotations. Service discovery turns on IGW mode automatically — except in [SGLang EPD](#prepared-input-sglang), which refuses IGW and runs discovery without it; PD and EPD mode and the per-role policies are kept either way. See [PD Disaggregation Discovery](../architecture/service-discovery.md#pd-disaggregation-discovery) for the annotation formats and a pod example.
 
 ---
 

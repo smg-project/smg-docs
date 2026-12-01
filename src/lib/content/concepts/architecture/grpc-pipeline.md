@@ -690,7 +690,7 @@ This pipeline records the metrics below. The `smg_router_*` series carry `router
 | `smg_router_requests_total` | Requests routed, by `model`, `endpoint` and `streaming` |
 | `smg_router_ttft_seconds` | Time to first token (streaming requests) |
 | `smg_router_tpot_seconds` | Time per output token (streaming requests) |
-| `smg_router_tokens_total` | Input and output tokens, by `token_type` (streaming requests) |
+| `smg_router_tokens_total` | Input and output tokens, by `token_type` (streaming and non-streaming requests) |
 | `smg_mcp_tool_calls_total` | MCP tool invocations, by `model`, `tool_name` and `result` |
 | `smg_mcp_tool_iterations_total` | Responses API tool-loop iterations |
 

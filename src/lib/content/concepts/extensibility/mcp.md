@@ -158,7 +158,9 @@ On the OpenAI-compatible provider and in the Messages API, SMG runs every tool c
 
 ## Streamed Turns on the OpenAI-compatible Provider
 
-On a streamed request to an OpenAI-compatible provider, one model turn is one upstream round trip, however many tools it calls. SMG runs each call at its own closing event — its `response.function_call_arguments.done`, or the `response.output_item.done` that closes its item — with its whole arguments, and then reads the rest of the turn from the same upstream stream; it does not go back to the model between calls, only after the turn ends. An upstream may interleave two calls, opening the second and streaming part of its arguments before it closes the first. The first call's closing event does not hand the second over with the arguments read so far: the second stays pending, its arguments keep streaming, and its own closing event runs it whole.
+On a streamed request to an OpenAI-compatible provider, one model turn is one upstream round trip, however many tools it calls. SMG runs each call at its own closing event — its `response.function_call_arguments.done`, or the `response.output_item.done` that closes its item — with its whole arguments, and then reads the rest of the turn from the same upstream stream; it does not go back to the model between calls, only after the turn ends.
+
+An upstream may interleave two calls, opening the second and streaming part of its arguments before it closes the first. The first call's closing event does not hand the second over with the arguments read so far: the second stays pending, its arguments keep streaming, and its own closing event runs it whole.
 
 While a call runs, SMG reads ahead up to 8 MiB of the turn's stream; at that bound the rest of the turn waits unread until the call finishes, and SMG logs a warning (once per request).
 
@@ -169,7 +171,7 @@ Once one of the turn's calls has run, the turn's stream ending early cuts the tu
 
 The request then carries on: SMG calls the model again with the calls that ran and their results.
 
-A turn that ends normally with `response.completed` can leave a call open too, when the upstream announced it and never closed it. Once one of the turn's calls has run, such a call closes as not executed the way a cut turn closes it — same status, same error — keeping the arguments streamed so far, and the final response lists it at its place. No item the stream announced stays open.
+A turn that ends normally with `response.completed` can leave a call open too, when the upstream announced it and never closed it. Once one of the turn's calls has run, such a call closes as not executed the way a cut turn closes it — same status, same error — keeping the arguments streamed so far, and the final response lists it at its place. No call the stream announced stays open. Unlike a cut turn, a normal end closes only calls: a message, reasoning item, or hosted tool call the upstream left open is not closed.
 
 A stream that breaks before any of the turn's calls has run still ends the request: the client's stream ends with an `error` event.
 

@@ -83,7 +83,7 @@ The processor configuration (`config.json`, `preprocessor_config.json`, and, whe
 
 ## Where Media Is Processed
 
-`--mm-processing` decides, per request, whether SMG preprocesses the media or forwards media references to a vLLM gRPC worker that processes them itself. Only vLLM gRPC workers process references under this flag's decision; every other engine receives router-preprocessed media. SGLang EPD encode workers are outside the flag's decision: they take the request's media directly on their own path (see [EPD](#epd-encode-prefill-decode)).
+`--mm-processing` decides, per request, whether SMG preprocesses the media or forwards media references to a vLLM gRPC worker that processes them itself. Only vLLM gRPC workers process references under this flag's decision; every other engine receives router-preprocessed media. SGLang EPD encode workers are outside the flag's decision: under any setting, they take the request's media directly (see [EPD](#epd-encode-prefill-decode)).
 
 | Mode | Behavior |
 |------|----------|

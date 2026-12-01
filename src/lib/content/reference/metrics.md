@@ -342,7 +342,7 @@ Requests processed by the router, counted once at request entry. A request the g
 | Counter | `router_type`, `backend_type`, `connection_mode`, `model`, `endpoint`, `streaming` |
 
 - `router_type`: `http`, `grpc`, `openai`
-- `backend_type`: `regular`, `pd` (prefill-decode and encode-prefill-decode), `external`. The streaming metrics below also use `harmony`, for Harmony-mode (gpt-oss) streaming chat on the gRPC router.
+- `backend_type`: `regular`, `pd` (prefill-decode and encode-prefill-decode), `external`. The token and latency metrics below also use `harmony`, for Harmony-mode (gpt-oss) chat on the gRPC router, streamed or collected.
 - `connection_mode`: `http`, `grpc`, `websocket`, `webrtc`. Requests to ZMQ workers run through the gRPC pipeline and are counted with `router_type="grpc"` and `connection_mode="grpc"`.
 - `endpoint`: `chat`, `generate`, `completions`, `responses`, `messages`, `embeddings`, `classify`, `rerank`, `audio_transcriptions`, `realtime`, `realtime_sessions`, `realtime_client_secrets`, `realtime_transcription`, or `other` for routes without a dedicated label
 - `streaming`: `true`, `false`

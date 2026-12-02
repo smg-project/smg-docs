@@ -6,7 +6,7 @@ title: Grand Central Controller
 
 `smg-grand-central` is the standalone Grand Central controller: a second deployable binary, separate from the gateway, that runs the [Grand Central policy engine](../concepts/routing/load-balancing.md#grand-central) as a service of its own. It keeps the worker registry, monitors the workers' load, runs a policy document, and serves placement decisions, their leases, and worker membership to gateways over gRPC.
 
-The controller is for gateways you host: register workers with `RegisterWorker` on its control listener, then ask for placements with `Session` and `Decide` on its gateway listener, through the generated gRPC client or the crate's reference client. The stock SMG gateway does not ask a standalone controller for its decisions — its `--grand-central on` flag runs the same engine embedded in the gateway's own process, documented under [Grand Central](../concepts/routing/load-balancing.md#grand-central).
+The controller serves two kinds of gateway. A gateway you host registers workers with `RegisterWorker` on the control listener, then asks for placements with `Session` and `Decide` on the gateway listener, through the generated gRPC client or the crate's reference client. The stock SMG gateway goes under a controller with `--grand-central-address`: it follows the controller's worker list, runs the policy documents the controller pushes, and lets the controller decide its requests' workers on the routes that ask it — see [A Gateway Under the Controller](#a-gateway-under-the-controller). Without that flag, `--grand-central on` runs the same engine embedded in the gateway's own process, documented under [Grand Central](../concepts/routing/load-balancing.md#grand-central).
 
 ---
 
@@ -103,6 +103,29 @@ A call off the listener's scope is refused `PERMISSION_DENIED`, and the scope is
 | Replication | `Replicate` | A standby follows the leader's term, replays retained events or restores a snapshot. A replica that does not lead dials the leader's advertised host at the same replication port every replica listens on, in cleartext, and only when `--identity-as-told` names `replication`. |
 
 The policy documents the controller runs are the same documents the embedded engine takes, with one difference: the standalone service refuses a document that names the `bucket` scorer. [Grand Central](../concepts/routing/load-balancing.md#grand-central) covers the document itself.
+
+---
+
+## A Gateway Under the Controller
+
+`--grand-central-address HOST:PORT` on the stock SMG gateway names a controller's gateway listener and puts the gateway under that controller. The flag requires `--grand-central on` and runs on Linux and macOS alone. In the Helm chart, `router.grandCentralAddress` renders both flags and points the router at a controller; the release's own controller is reached at `<fullname>-grand-central:<grandCentral.ports.gateway>` ([Deploy to Kubernetes](../getting-started/index.md#helm)).
+
+**The controller supplies the workers.** The gateway follows the controller's worker list into its own registry — each worker's membership and status are the controller's word. It registers, discovers, and health-checks no worker of its own, and polls no load. Add, change, and remove workers at the controller, through the [control calls](#grpc-calls-by-scope) or the controller's own [worker discovery](#worker-discovery): a gateway under a controller refuses a write on its own worker routes with `409`. The gateway's `/readiness` answers `503` until the controller's first worker list has arrived; while the controller is away, the gateway keeps the list it last followed.
+
+**The pushed document rules placement.** The gateway puts in force each policy document the controller pushes; until the first push, it runs its startup document — a supplied `--policy-spec`, or the document its routing flags mean. A push the gateway refuses is answered with the refusal's words, and the document in force stays. From the first push, the pushed document's `plans.pd-pair.pairing` sets the [pairing strictness](../concepts/routing/pd-disaggregation.md#prefilldecode-pairing) and its bindings' `shed_when_all_vetoed` sets whether a request every usable worker vetoes is shed or steered ([overload protection](../concepts/reliability/overload-protection.md)): `--pd-pairing-mode` and `--worker-overload-shed` are read only until then. A pushed document whose bindings differ on the shed setting makes the routes steer, with one warning per push. A worker's `policy` label builds no document on a gateway under a controller: the workers and their labels are the controller's.
+
+**Who decides.** The controller decides a request's worker on the routes that ask it; the gateway's own engine places every other request over the followed list. On the routes that ask, the gateway also decides a request itself when it has no session with the controller, no answer in time, or no target it can send to, under the same document in force.
+
+**What the gateway's startup refuses.** Beside `--grand-central-address`, the gateway refuses to start, naming the fault:
+
+- `--grand-central off`, and a mode that places by no routing policy (an [external provider](../getting-started/external-providers.md) outside IGW mode).
+- Worker URLs: `--worker-urls`, `--encode`, `--prefill`, and `--decode`. The controller supplies the workers.
+- A discovery provider: `--service-discovery` and `--discovery-provider`.
+- The mesh: `--enable-mesh`.
+- A malformed address. The address is `host:port`, with a port from 1 to 65535 and brackets around an IPv6 address.
+- A platform other than Linux or macOS.
+
+**The session.** The gateway dials the controller's gateway listener in cleartext — start the controller without `--tls-cert` — and states its name as its identity, so the controller takes the session only where `--identity-as-told` names `gateway`. The name is the host's name and the gateway's listen port, as `smg-router-0-30000`; with no `HOSTNAME`, or under port 0, a random one. The controller keeps one session per name, so two gateways that state one name end each other's session in turn (`ABORTED`, `a newer session of this gateway took this one's place`): give two gateways on one host two ports.
 
 ---
 

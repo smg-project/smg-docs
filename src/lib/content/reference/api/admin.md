@@ -941,9 +941,9 @@ Returns one model's card from the self-hosted inventory, in the same shape as a 
 GET /get_model_info
 ```
 
-Forwards the request to the first healthy regular HTTP worker (the first healthy prefill worker in HTTP PD mode) and returns that worker's answer. SGLang serves this route, and its answer includes fields such as `model_path`, `tokenizer_path`, and `is_generation`. An engine without the route, such as vLLM, answers `404`. In both modes the worker's status, headers (`Retry-After` included), and body pass through unchanged; the body is read under `--max-payload-size`, and a larger one answers `502` `upstream_response_too_large` instead.
+Forwards the request to the first healthy regular HTTP worker (the first healthy prefill worker in HTTP PD mode) and returns that worker's answer. SGLang serves this route, and its answer includes fields such as `model_path`, `tokenizer_path`, and `is_generation`. An engine without the route, such as vLLM, answers `404`. In both modes the worker's status, headers (`Retry-After` included), and body pass through, an error status included; the body is read under `--max-payload-size`, and a larger one answers `502` `upstream_response_too_large` instead.
 
-The gateway answers in its own [error envelope](#error-responses) only when it has no worker answer to relay: `503` with no healthy worker to ask (`no_workers`; `no_prefill_servers` in PD mode), `502` when the transport to the worker fails, or `504` when the request's timeout runs out first.
+The gateway answers in its own [error envelope](#error-responses) only when it does not relay a worker answer — the over-limit `502` above included: `503` with no healthy worker to ask (`no_workers`; `no_prefill_servers` in PD mode), `504` when the send times out (the request's own timeout included), and `502` when the send otherwise fails or the body read breaks off (a request timeout mid-read answers `504` in PD mode, `502` in regular mode).
 
 !!! note "gRPC and ZMQ workers"
     The gRPC router, which also serves ZMQ workers, does not implement this

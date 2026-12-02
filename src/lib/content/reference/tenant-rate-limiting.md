@@ -200,7 +200,7 @@ Only callers authenticated with a per-tenant API key (`--tenant-api-key tenant_i
 
 The `endpoint` label carries the short names `chat`, `responses`, and `messages`. `cache_write` exists on `/v1/messages` only, and there `input` includes the cache reads and writes added back — the same reading that [settlement](#how-admission-is-computed) uses.
 
-Two edge cases shape the outcome label: the usage scanner skips any SSE event larger than 1 MiB, so a usage report carried only in such an event counts as `unreported`; and a client that disconnects mid-stream counts as a cut, while a buffered body cut after a 2xx head is recorded as `interrupted` only when its error answer stands as the request's final one, so a retried attempt goes uncounted.
+Two edge cases shape the outcome label. The usage scanner skips any SSE event larger than 1 MiB, so a usage report carried only in such an event counts as `unreported`. A stream that breaks off — a client disconnecting mid-stream included — records `interrupted` at once, while a buffered body cut after a 2xx head records `interrupted` only when its error answer stands as the request's final one, so a retried attempt goes uncounted.
 
 A worker answer with a non-2xx head records neither counter, and a request that never reaches a worker — a denied reservation's `429` included — records nothing. Neither counter reads the limiter's estimates or settlement deltas: these are the worker's reported numbers, recorded whether or not `--tenant-rate-limit-enabled` is set.
 

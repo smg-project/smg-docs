@@ -477,7 +477,7 @@ Per-request mean time per output token on edges that resolve it: the same observ
 
 ### `smg_router_tokens_total`
 
-Token counts by type. On the gRPC router, recorded at the end of a streamed answer and when a collected (non-streaming) response is built. Also recorded for non-streaming responses from the Anthropic Messages provider.
+Token counts by type. On the gRPC router, recorded at the end of a streamed answer and when a collected (non-streaming) answer is built. Also recorded for non-streaming responses from the Anthropic Messages provider.
 
 | Type | Labels |
 |------|--------|

@@ -187,7 +187,22 @@ Buckets are kept **per gateway instance**: a tenant that reaches *N* independent
 
 ## Observability
 
-There are currently **no dedicated Prometheus metrics** for tenant rate-limit decisions — admissions and settlement deltas are not exposed as counters or histograms today. Denials are visible as the `429` responses themselves, which the generic `smg_http_responses_total` counter records with `status_code="429"` and `error_code="tenant_rate_limit_exceeded"`.
+There are **no dedicated Prometheus metrics** for tenant rate-limit decisions — admissions and settlement deltas are not exposed as counters or histograms. Denials are visible as the `429` responses themselves, which the generic `smg_http_responses_total` counter records with `status_code="429"` and `error_code="tenant_rate_limit_exceeded"`.
+
+Per-tenant **token usage** is observable independently of the rate limiter: `--tenant-token-metrics-enabled` (default `false`; accepted by both the Rust `smg` binary and the Python launcher) turns on two counters for requests the regular HTTP router serves on `/v1/chat/completions`, `/v1/responses`, and `/v1/messages`, reading the worker's reported usage — in the route's own usage shape — from buffered JSON and streamed SSE responses alike. The gRPC router, the disaggregated (PD) router, and the external-provider routers record neither counter.
+
+Only callers authenticated with a per-tenant API key (`--tenant-api-key tenant_id:key`, or an entry of `--tenant-api-keys-file`) are recorded, and the `tenant` label is the configured tenant ID (`team-red`, not `auth:team-red`); the shared `--api-key`, trusted-header, and anonymous callers never appear in either counter.
+
+| Metric | Labels | Meaning |
+|--------|--------|---------|
+| `smg_tenant_tokens_total` | `tenant`, `model`, `endpoint`, `token_type` | The worker's reported token counts. `token_type` is `input`, `output`, `cached`, or `cache_write`; `cached` and `cache_write` are shares of `input`, counted again under their own types. A count the response didn't report is not incremented, so an absent count stays distinct from an explicit `0`. |
+| `smg_tenant_token_usage_outcomes_total` | `tenant`, `model`, `endpoint`, `outcome` | One count per worker answer whose head was **2xx**: the usage was read (`reported`), the body ended cleanly without readable usage (`unreported`), or the stream or buffered body was cut mid-read (`interrupted`). |
+
+The `endpoint` label carries the short names `chat`, `responses`, and `messages`. `cache_write` exists on `/v1/messages` only, and there `input` includes the cache reads and writes added back — the same reading that [settlement](#how-admission-is-computed) uses.
+
+Two edge cases shape the outcome label. The usage scanner skips any SSE event larger than 1 MiB, so a usage report carried only in such an event counts as `unreported`. A stream that breaks off — a client disconnecting mid-stream included — records `interrupted` at once, while a buffered body cut after a 2xx head records `interrupted` only when its error answer stands as the request's final one, so a retried attempt goes uncounted.
+
+A worker answer with a non-2xx head records neither counter, and a request that never reaches a worker — a denied reservation's `429` included — records nothing. Neither counter reads the limiter's estimates or settlement deltas: these are the worker's reported numbers, recorded whether or not `--tenant-rate-limit-enabled` is set.
 
 ---
 

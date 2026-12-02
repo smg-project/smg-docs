@@ -171,7 +171,7 @@ Once one of the turn's calls has run, the turn's stream ending early cuts the tu
 
 The request then carries on: SMG calls the model again with the calls that ran and their results.
 
-A turn that ends normally with `response.completed` can leave a call open too, when the upstream announced it and never closed it. Once one of the turn's calls has run, such a call closes as not executed the way a cut turn closes it, with the same `status: "failed"` and the same error, keeping the arguments streamed so far; the final response lists it at its place. No call the stream announced stays open. Unlike a cut turn, a normal end closes only calls: a message, reasoning item, or hosted tool call the upstream left open is not closed.
+A turn that ends normally with `response.completed` can leave a call open too, when the upstream announced it and never closed it. Once one of the turn's calls has run, such a call closes as not executed the way a cut turn closes it, with the same `status: "failed"` and the same error, keeping the arguments streamed so far; the final response lists it at its place. Unlike a cut turn, a normal end closes only calls: a message, reasoning item, or hosted tool call the upstream left open is not closed.
 
 A stream that breaks before any of the turn's calls has run still ends the request: the client's stream ends with an `error` event.
 

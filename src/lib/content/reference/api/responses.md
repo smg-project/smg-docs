@@ -1408,7 +1408,7 @@ GET /v1/conversations/{conversation_id}/items
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `limit` | integer | 100 | Maximum items to return |
+| `limit` | integer | 100 | Maximum items to return; `0` returns an empty page whose `has_more` reports whether a stored item follows it |
 | `order` | string | `desc` | Sort order: `asc` or `desc` |
 | `after` | string | - | Cursor for pagination |
 
@@ -1447,7 +1447,10 @@ curl "http://localhost:30000/v1/conversations/conv_abc123/items?limit=20&order=a
 }
 ```
 
-`has_more` is `true` when the page is full (it holds `limit` items).
+`has_more` is `true` only when a stored item follows the page. The page that holds the
+list's last items returns `has_more: false` even when it holds exactly `limit` items,
+so pagination ends without an extra request for an empty page. To walk the whole list,
+pass each page's `last_id` as the next request's `after` until `has_more` is `false`.
 
 The list serves only the items the caller may see (see
 [Tenant Scope](../../concepts/data/chat-history.md#tenant-scope)): a linked item of

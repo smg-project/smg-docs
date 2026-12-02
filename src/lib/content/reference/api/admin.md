@@ -1,6 +1,6 @@
 # Admin API Reference
 
-SMG provides administrative endpoints for managing tokenizers, workers, WASM modules, engine caches, and the tenant rate-limit policy, plus read-only model and server information.
+SMG provides administrative endpoints for managing tokenizers, workers, WASM modules, engine caches, and the tenant rate-limit policy, plus read-only model and server information, and a read of the [routing decisions](#routing-decisions) Grand Central keeps.
 
 !!! tip "Related Documentation"
     For health probes, the full route list, and each route's auth tier, see [Gateway Extensions](extensions.md).
@@ -813,6 +813,81 @@ The same per-worker report appears as `engine_load` on `GET /workers` and `GET /
 
 ---
 
+## Routing Decisions
+
+```text
+GET /policy/explain/{request_id}
+```
+
+Returns the newest routing decision [Grand Central](../../concepts/routing/load-balancing.md#grand-central) kept of the request `{request_id}` names: the worker the policy picked — for a PD pair, the prefill with its decode beside it — or the shed that refused the request, with the decision's trace. It is a control-plane route, and a read, so with control-plane auth configured the `user` role may call it too (see [Authentication](#authentication)).
+
+Grand Central keeps decisions only under a policy document that sets `explain.sample`. The ten presets and the document the routing flags mean leave it at `0`, so reading decisions back takes a [supplied document](../../concepts/routing/load-balancing.md#supplying-a-document) that turns it on:
+
+```yaml
+explain:
+  sample: 1
+```
+
+With `sample: N`, each deciding thread keeps every Nth pick or shed it counts, in one ring of 1,024 records per document: `1` keeps every decision, and older records leave the ring as newer ones land. Keeping a sample changes no placement. What is kept is a single request's decision and a pair's first decision; an encode request's decision and a decode decided again (under `plans.pd-pair.decode: after-prefill`) are in no record. A [shadow profile](../../concepts/routing/load-balancing.md#shadow-profiles)'s decision is in no record either: what a single's shadow said stands as its record's `shadow` verdict, and what a pair's shadows said only in the [shadow metric](../metrics.md#smg_policy_shadow_decisions_total). A document put in force later starts with an empty ring.
+
+**The id a decision is kept under.** A request whose body states a [`rid`](../../concepts/routing/sticky-sessions.md#body-rid-lineage) is kept under that id when the gateway read the body. Any other request is kept under the request ID the gateway used for it: the value its response's `x-request-id` header shows, whether received or generated (see [Request ID Propagation](../../getting-started/logging.md#request-id-propagation)). A body `rid` wins — the record then answers the `rid` alone, not the `x-request-id` value.
+
+Two paths differ: a request the HTTP router [streams to the worker unparsed](../../concepts/performance/request-streaming.md) states no body id, so it reads back by its `x-request-id` value, and the HTTP prefill/decode route keeps a `rid` only under `--routing-key-override`, as its routing key with the lineage suffixes stripped. The id is looked up exactly as the path gives it, and of the records one id names, the newest answers — a retry's new decision counts toward the sample on its own, so under `sample: 1` a request that was retried onto another worker reads back with the worker that served it.
+
+**Response:** `200 OK` with the kept decision. The example is abridged: `decision` also carries the engine's `trace` of the pick — the deciding profile's position, the survivor count, the top-scored rows, and the draw's seed — left as the engine wrote it.
+
+```json
+{
+  "generation": "1",
+  "binding": 0,
+  "decision": {
+    "pick": {
+      "targets": [
+        {
+          "id": "6049822201906252198",
+          "dp_rank": 0,
+          "url": "http://gpu1:8000"
+        }
+      ]
+    }
+  },
+  "at_unix_micros": "1790250060123456",
+  "plan_name": "single",
+  "profile_name": "round_robin",
+  "picker_name": "round-robin",
+  "filter_names": ["healthy", "not-overloaded", "not-tried"],
+  "scorer_names": []
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `decision` | A `pick` with its ordered `targets`, or a `shed` with its `reason` (a `SHED_REASON_*` word), the stage that left nothing (`emptied_by`), its retry advice (`retry_after_secs`, `wait_allowed`), and for a pair the `side` the refusal names — plus the decision's `trace`. A pair's first decision names one target, the prefill, with its decode written beside it in the target's `pair` (`decode_id`, `decode_dp_rank`, `decode_url`). |
+| `generation` | The policy document generation the decision ran under. 64-bit numbers — this, a worker's `id`, the trace's seed, and `at_unix_micros` — are decimal strings. |
+| `binding` | The position of the document binding the decision ran under; left out where none matched. |
+| `at_unix_micros` | When the decision was made, in microseconds since the Unix epoch. |
+| `plan_name`, `profile_name`, `picker_name`, `filter_names`, `scorer_names` | The binding's plan (`single`, `pd-pair`, or `epd`) and the names of the profile that decided and of its stages. Present while the engine still runs the record's generation; left out otherwise. |
+| `shadow` | What the binding's [shadow profile](../../concepts/routing/load-balancing.md#shadow-profiles) said beside a single request's decision — `agreed`, `other-target`, `other-outcome`, or `skipped` — where one was due; a pair's record carries no verdict. |
+
+Each worker in the answer carries the engine's id for it and, beside it (`url`, `decode_url`), its address: the registered URL in the same [masked form](#list-workers) as `GET /workers`, read from the worker registry as the route answers, so a worker that has left the registry since the decision is written with its id and no address. The record holds nothing of the request itself: no prompt, header, routing value, session key, or credential, and not even the id it is kept under.
+
+**Response:** `404 Not Found` when the id finds no record, in the control plane's `{"error", "code"}` envelope with the reason:
+
+```json
+{
+  "error": "The policy spec keeps no sample: it sets no explain.sample",
+  "code": "EXPLAIN_SAMPLE_OFF"
+}
+```
+
+| `code` | When |
+|--------|------|
+| `GRAND_CENTRAL_OFF` | Grand Central is not running on this gateway: the classic policies place its requests, and they keep no decision. |
+| `EXPLAIN_SAMPLE_OFF` | The policy document in force sets no `explain.sample`. |
+| `DECISION_NOT_KEPT` | A sample is kept, but no record answers this id: the request was not one of the sample, stated another id or none, or its record has left the ring. |
+
+---
+
 ## Model Information
 
 Query model and server information. These are public routes and need no authentication; only the `include_external=true` opt-in on List Models requires a gateway key.
@@ -1356,6 +1431,7 @@ The admin endpoints do not share one error format. The body depends on the part 
 | [Worker endpoints](#worker-errors) | `400`, `404`, `409`, `500` | `{"error": "<message>", "code": "<CODE>"}` |
 | [Tokenizer endpoints](#tokenizer-management) | `404`, `409`, `503` | `{"error": "<message>", "code": "<CODE>"}` — `TOKENIZER_NOT_FOUND`, `TOKENIZER_ALREADY_EXISTS`, or `SERVICE_UNAVAILABLE` |
 | [Tenant rate-limit policy](#tenant-rate-limit-policy) | `400`, `409`, `412`, `413`, `428` | `{"error": "<message>", "code": "<CODE>"}` — see [its status table](#replace-the-policy-document) |
+| [Routing decisions](#routing-decisions) | `404` | `{"error": "<message>", "code": "<CODE>"}` — `GRAND_CENTRAL_OFF`, `EXPLAIN_SAMPLE_OFF`, or `DECISION_NOT_KEPT` |
 | [Key reload](#key-reload) | `409`, `422` | `409` plain text (no key came from a file, nothing to reload); `422` `{"error": "<message>"}` naming the setting and path of the file it refused, never a key value |
 | `/parse/function_call`, `/parse/reasoning` | `400`, `503` | `{"error": "<message>", "success": false}` |
 | [Add WASM Module](#add-wasm-module), when a module failed | `400`, `503`, or `504` — the highest status among the modules' failures | The module list, with `"add_result": {"Error": "<message>"}` on each module that failed |
@@ -1381,7 +1457,7 @@ Errors that the gateway generates itself, for example when no worker is availabl
 
 ## Authentication
 
-The tokenizer, worker, WASM, cache flush, [diagnostics](#diagnostics), [key reload](#key-reload), [tenant rate-limit policy](#tenant-rate-limit-policy), and deprecated `/get_loads` endpoints on this page are control-plane routes. Send the credential as `Authorization: Bearer <token>`:
+The tokenizer, worker, WASM, cache flush, [routing-decision](#routing-decisions), [diagnostics](#diagnostics), [key reload](#key-reload), [tenant rate-limit policy](#tenant-rate-limit-policy), and deprecated `/get_loads` endpoints on this page are control-plane routes. Send the credential as `Authorization: Bearer <token>`:
 
 1. **With [control-plane auth](../../getting-started/control-plane-auth.md) configured** (`--control-plane-api-keys`, or `--jwt-issuer` with `--jwt-audience`): a control-plane API key or JWT. A missing or invalid credential gets `401`. The `admin` role may use every method; the `user` role may use only `GET` and `HEAD`, and any other method answers it with `403`. The shared `--api-key` is not accepted.
 2. **Without it**: the shared `--api-key`. Per-tenant `--tenant-api-key` keys are rejected, so a gateway with tenant keys but no `--api-key` answers `401` to every call. With no keys configured at all, the routes are open.

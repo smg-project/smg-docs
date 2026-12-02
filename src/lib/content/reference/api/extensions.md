@@ -143,6 +143,14 @@ The split changes where the routes answer, not who may call them: the auth above
 | `POST` | `/parse/function_call` |
 | `POST` | `/parse/reasoning` |
 
+### Routing Decisions
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/policy/explain/{request_id}` | The newest routing decision [Grand Central](../../concepts/routing/load-balancing.md#grand-central) kept of the request the id names |
+
+Decisions are kept only when the policy document in force sets `explain.sample`; an id that finds no record is answered `404` with the reason, in the control plane's `{"error", "code"}` envelope. See [Routing Decisions](admin.md#routing-decisions) for the decision's shape, the id a decision is kept under, and the three `404` codes.
+
 ### WASM Management
 
 | Method | Path |

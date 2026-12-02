@@ -85,7 +85,7 @@ The body-taking utility routes answer refusals the same way: `/v1/tokenize`, `/v
 
 The native `/rerank` body requires `model` (which selects the worker), a non-blank `query`, and a non-empty `documents` array of strings, and takes an optional `top_k` (at least 1; all documents when absent), `return_documents` (default `true`), `rid` (a request ID, string or array), and `user`; a body that fails these checks answers `400` in the envelope. An empty or blank `query` and an empty `documents` list answer `invalid_value` with the field in `error.param`; a `top_k` of `0` answers `integer_below_min_value`.
 
-`/v1/rerank` takes the OpenAI-compatible shape: the same fields and the same empty-`query` and empty-`documents` refusals, with `model` optional and the limit spelled `top_n` (the native `top_k` spelling is read too; absent and `0` both mean all documents).
+`/v1/rerank` takes the OpenAI-compatible shape: the same fields and the same refusals of a blank `query` and an empty `documents` list, with `model` optional and the limit spelled `top_n` (the native `top_k` spelling is read too; absent and `0` both mean all documents).
 
 `/v1/rerank` routes by `model` exactly as `/v1/embeddings` does. A body that names a model goes to a worker serving it, and answers `404` with code `model_not_found` when none does; a body that names no model is routed as the unknown-model wildcard, to any worker. The wildcard is not written to the body forwarded to the worker, so a single-model rerank server applies its own model instead of refusing a name it does not serve.
 

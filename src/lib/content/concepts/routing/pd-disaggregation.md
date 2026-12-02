@@ -518,7 +518,7 @@ EPD adds a third worker role for multimodal models. Encode workers run the media
 | `--backend sglang` | unset | With `--epd-disaggregation`, selects SGLang's managed prepared-input protocol and registers every leg as a gRPC worker. Required for SGLang EPD; vLLM and TokenSpeed need no backend flag |
 | `--encode <url> [bootstrap_port]` | — | Encode worker. Repeat per worker. The port is a TokenSpeed encode worker's Mooncake bootstrap port, where prefill reads the embeddings (8998 when omitted); a vLLM or SGLang encode worker does not use one |
 | `--prefill <url> [bootstrap_port]`, `--decode <url>` | — | Prefill and decode workers, as in PD mode |
-| `--encode-policy` | `consistent_hashing` | `random`, `round_robin`, or `consistent_hashing`. The default keys each media item by its content hash (by its reference, when media references are forwarded), so a repeated image goes to the same encode worker |
+| `--encode-policy` | `consistent_hashing` | `random`, `round_robin`, or `consistent_hashing`. The default keys each media item by its content hash (by its reference, when media references are forwarded), so a repeated image goes to the same encode worker; under [prepared input (SGLang)](#prepared-input-sglang) that pick is load-bounded |
 | `--encode-selector` | — | Kubernetes label selector for encode pods. EPD discovery needs all three role selectors |
 
 ```bash

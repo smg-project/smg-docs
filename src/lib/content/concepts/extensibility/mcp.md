@@ -166,7 +166,7 @@ While a call runs, SMG reads ahead up to 8 MiB of the turn's stream; at that bou
 
 Once one of the turn's calls has run, the turn's stream ending early cuts the turn, not the request — whether the stream breaks, ends with `response.incomplete`, `response.failed`, or an `error` event instead of `response.completed`, or ends with no terminal event at all. SMG does not forward such a terminal event; the loop writes the request's own. SMG closes what the cut left open:
 
-- A call the turn announced but never completed closes as not executed, with `status: "failed"` and the error `Not executed - the upstream stream ended before this call was complete`. An `mcp_call` closes under a `response.mcp_call.failed` event followed by its `response.output_item.done`; a call with a hosted [response format](#built-in-tools-and-response-formats) closes with its `response.output_item.done` alone.
+- A call the turn announced but never closed is closed as not executed, with `status: "failed"` and the error `Not executed - the upstream stream ended before this call was complete`. An `mcp_call` closes under a `response.mcp_call.failed` event followed by its `response.output_item.done`; a call with a hosted [response format](#built-in-tools-and-response-formats) closes with its `response.output_item.done` alone.
 - A half-open message or reasoning item closes with the content streamed so far and `status: "incomplete"`; a half-open hosted tool call closes with `status: "failed"`.
 
 The request then carries on: SMG calls the model again with the calls that ran and their results.

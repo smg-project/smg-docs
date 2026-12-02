@@ -195,7 +195,7 @@ Only callers authenticated with a per-tenant API key (`--tenant-api-key tenant_i
 
 | Metric | Labels | Meaning |
 |--------|--------|---------|
-| `smg_tenant_tokens_total` | `tenant`, `model`, `endpoint`, `token_type` | The worker's reported token counts. `token_type` is `input`, `output`, `cached`, or `cache_write`; `cached` and `cache_write` are shares of `input`, counted again under their own types. A count the response didn't report is simply not incremented, so an absent count stays distinct from an explicit `0`. |
+| `smg_tenant_tokens_total` | `tenant`, `model`, `endpoint`, `token_type` | The worker's reported token counts. `token_type` is `input`, `output`, `cached`, or `cache_write`; `cached` and `cache_write` are shares of `input`, counted again under their own types. A count the response didn't report is not incremented, so an absent count stays distinct from an explicit `0`. |
 | `smg_tenant_token_usage_outcomes_total` | `tenant`, `model`, `endpoint`, `outcome` | One count per worker answer whose head was **2xx**: the usage was read (`reported`), the body ended cleanly without readable usage (`unreported`), or the stream or buffered body was cut mid-read (`interrupted`). |
 
 The `endpoint` label carries the short names `chat`, `responses`, and `messages`. `cache_write` exists on `/v1/messages` only, and there `input` includes the cache reads and writes added back — the same reading that [settlement](#how-admission-is-computed) uses.

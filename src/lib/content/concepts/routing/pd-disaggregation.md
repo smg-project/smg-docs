@@ -578,7 +578,7 @@ A request with media is refused before any encode, prefill, or decode worker is 
 
 - Audio parts: `backend sglang does not support audio inputs`.
 - `session_params` or `return_hidden_states`, or more than 1024 media items: `prepared-input requires at most 1024 media items without session params or hidden states`.
-- A Chat Completions request that names a LoRA adapter (`lora_path`): `prepared-input does not support a LoRA adapter`. A prepared request carries no adapter, so the gateway refuses up front instead of encoding media the engine would refuse at the generate call.
+- A Chat Completions request that names a LoRA adapter (`lora_path`): `prepared-input does not support a LoRA adapter`. A prepared request carries no adapter, so the gateway refuses up front instead of encoding media the engine would then refuse.
 - Per-item `fps` or `max_long_side_pixel` hints (see [Frame Sampling](../architecture/multimodal.md#frame-sampling)): the prepared-input wire carries each item's reference and detail alone, so a hinted request is refused with 400 `multimodal_hint_unsupported_in_worker_mode` rather than served with the hints dropped.
 - Media references totaling more than 255 MiB, with inline media counted at its base64-encoded (`data:` URL) size: `managed media references exceed the 255 MiB control payload limit`.
 

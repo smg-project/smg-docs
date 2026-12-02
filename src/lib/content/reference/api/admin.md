@@ -941,7 +941,9 @@ Returns one model's card from the self-hosted inventory, in the same shape as a 
 GET /get_model_info
 ```
 
-Forwards the request to the first healthy regular HTTP worker (the first healthy prefill worker in HTTP PD mode) and returns that worker's answer. SGLang serves this route, and its answer includes fields such as `model_path`, `tokenizer_path`, and `is_generation`. An engine without the route, such as vLLM, answers `404`. In regular mode the worker's status and body pass through unchanged; in HTTP PD mode an error status comes back in the gateway's [error envelope](#error-responses). With no healthy worker to ask, the route answers `503`.
+Forwards the request to the first healthy regular HTTP worker (the first healthy prefill worker in HTTP PD mode) and returns that worker's answer. SGLang serves this route, and its answer includes fields such as `model_path`, `tokenizer_path`, and `is_generation`. An engine without the route, such as vLLM, answers `404`. In both modes the worker's status, headers (`Retry-After` included), and body pass through unchanged; the body is read under `--max-payload-size`, and a larger one answers `502` `upstream_response_too_large` instead.
+
+The gateway answers in its own [error envelope](#error-responses) only when it has no worker answer to relay: `503` with no healthy worker to ask (`no_workers`; `no_prefill_servers` in PD mode), `502` when the transport to the worker fails, or `504` when the request's timeout runs out first.
 
 !!! note "gRPC and ZMQ workers"
     The gRPC router, which also serves ZMQ workers, does not implement this
@@ -1436,7 +1438,7 @@ The admin endpoints do not share one error format. The body depends on the part 
 | `/parse/function_call`, `/parse/reasoning` | `400`, `503` | `{"error": "<message>", "success": false}` |
 | [Add WASM Module](#add-wasm-module), when a module failed | `400`, `503`, or `504` — the highest status among the modules' failures | The module list, with `"add_result": {"Error": "<message>"}` on each module that failed |
 | Every other refusal from the [WASM routes](#wasm-module-management), including any of them without `--enable-wasm` | `400`, `404`, `409`, `500`, `503`, `504` | `{"error": "<message>", "code": "<CODE>"}` |
-| The gateway, on forwarded routes such as `/get_model_info` | `503` and others | The gateway error envelope below |
+| The gateway itself, on forwarded routes such as `/get_model_info`: no healthy worker to ask, a failed transport to the worker, or a worker body over `--max-payload-size` | `502`, `503`, `504` | The gateway error envelope below. A worker's own error status is relayed with the worker's body and headers, not in this envelope |
 
 Errors that the gateway generates itself, for example when no worker is available, use this envelope and repeat `code` in the `X-SMG-Error-Code` response header:
 

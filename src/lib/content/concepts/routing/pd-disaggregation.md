@@ -574,7 +574,7 @@ SGLang EPD runs a managed prepared-input protocol that must be selected explicit
 
 SMG hands each media item to its encode worker, which processes the media itself and passes the prepared input on to the prefill worker; prefill and decode then rendezvous as in [SGLang PD](#parallel-dispatch-sglang-tokenspeed). Text-only requests use the ordinary PD dispatch, as in the other runtimes' EPD.
 
-A request with media is refused before any encode, prefill, or decode worker is asked when it carries something the prepared-input handoff cannot take. Each refusal is a 400; all but the hint refusal use error code `sglang_epd_capability` with the message shown:
+When a request with media carries something the prepared-input handoff cannot take, it is refused before any encode, prefill, or decode worker is asked. Each refusal is a 400; all but the hint refusal use error code `sglang_epd_capability` with the message shown:
 
 - Audio parts: `backend sglang does not support audio inputs`.
 - `session_params` or `return_hidden_states`, or more than 1024 media items: `prepared-input requires at most 1024 media items without session params or hidden states`.

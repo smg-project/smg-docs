@@ -83,7 +83,7 @@ The processor configuration (`config.json`, `preprocessor_config.json`, and, whe
 
 ## Where Media Is Processed
 
-`--mm-processing` decides, per request, whether SMG preprocesses the media or forwards media references to a vLLM gRPC worker that processes them itself (smg-project/smg#2399, #2400). Only vLLM gRPC workers process references; every other engine receives router-preprocessed media.
+`--mm-processing` decides, per request, whether SMG preprocesses the media or forwards media references to a vLLM gRPC worker that processes them itself. Only vLLM gRPC workers take forwarded references; every other engine receives router-preprocessed media. SGLang EPD encode workers bypass the flag entirely: under any setting, they take the request's media directly (see [EPD](#epd-encode-prefill-decode)).
 
 | Mode | Behavior |
 |------|----------|
@@ -439,11 +439,13 @@ See [PD Disaggregation](../routing/pd-disaggregation.md) for how the legs are pa
 
 ### EPD (Encode-Prefill-Decode)
 
-`--epd-disaggregation` (gRPC vLLM or TokenSpeed workers) adds encode workers that run the media encoding ahead of prefill, listed with `--encode <url> [bootstrap_port]` and picked by `--encode-policy` (default `consistent_hashing`).
+`--epd-disaggregation` (gRPC SGLang, vLLM, or TokenSpeed workers) adds encode workers that run the media encoding ahead of prefill, listed with `--encode <url> [bootstrap_port]` and picked by `--encode-policy` (default `consistent_hashing`).
 
 On TokenSpeed, SMG still fetches and preprocesses the media, then sends each item's pixels to an encode worker. The encode worker runs the vision tower and ships the embeddings to the prefill worker over Mooncake, so the prefill request carries no pixels. Pixels reach encode workers inline, through shared memory, or over the RDMA lane.
 
 On vLLM, the encode worker processes the media itself and hands the encoder cache to the prefill worker through the engines' encoder-cache (EC) connector: forwarded media references go to the encode worker (see [Where Media Is Processed](#where-media-is-processed)), which answers with the expanded prompt and the transfer handles before prefill runs; under `--mm-processing router`, the encode worker takes the preprocessed pixels instead. Multimodal requests require `n=1`. See [EPD (Encode-Prefill-Decode)](../routing/pd-disaggregation.md#epd-encode-prefill-decode) for the worker requirements and error codes.
+
+On SGLang — selected explicitly with `--backend sglang` beside `--epd-disaggregation` — SMG hands each media item to its encode worker, which processes the media itself and passes the prepared input on to the prefill worker. See [Prepared Input (SGLang)](../routing/pd-disaggregation.md#prepared-input-sglang) for how items are assigned to encode workers and what startup refuses.
 
 ---
 

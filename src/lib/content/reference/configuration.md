@@ -166,7 +166,7 @@ These apply wherever `least_load` is the policy, including as `--prefill-policy`
 |--------|---------|-------------|
 | `--dp-aware` | `false` | Discover each worker's data-parallel size at registration and register one routable worker per DP rank. |
 | `--dp-minimum-tokens-scheduler` | `false` | In the HTTP PD router, for an engine registered as one worker, pick each prefill and decode DP rank by fewest tracked tokens instead of the worker's registered rank. Under `--dp-aware` the engine's ranks are registered as workers and the routing policy's pick among them is the rank choice, so this flag chooses nothing there: the pair starts with a warning in the log and runs as `--dp-aware` alone does. |
-| `--enable-igw` | `false` | Inference Gateway (IGW) mode: build every router family and choose one per request from the requested model's workers (HTTP or gRPC, regular or disaggregated, external provider), so one gateway serves many models. `--service-discovery` turns it on automatically. |
+| `--enable-igw` | `false` | Inference Gateway (IGW) mode: build every router family and choose one per request from the requested model's workers (HTTP or gRPC, regular or disaggregated, external provider), so one gateway serves many models. `--service-discovery` turns it on automatically, except in SGLang EPD mode, which refuses IGW at startup (see [Enable PD or EPD Mode](#enable-pd-or-epd-mode)). |
 
 ---
 
@@ -217,7 +217,9 @@ Prefill-decode (PD) disaggregation runs prefill and decode on separate workers. 
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--pd-disaggregation` | `false` | Enable PD mode. |
-| `--epd-disaggregation` | `false` | Enable EPD mode (gRPC vLLM or TokenSpeed workers). Encode workers run the media encoding ahead of prefill — TokenSpeed encode workers ship embeddings to prefill over Mooncake, vLLM encode workers hand off the encoder cache through the engines' encoder-cache (EC) connector — and prefill and decode reuse the PD path. |
+| `--epd-disaggregation` | `false` | Enable EPD mode (gRPC SGLang, vLLM, or TokenSpeed workers). Encode workers run the media encoding ahead of prefill — SGLang encode workers hand prepared input to prefill, TokenSpeed encode workers ship embeddings to prefill over Mooncake, vLLM encode workers hand off the encoder cache through the engines' encoder-cache (EC) connector — and prefill and decode reuse the PD path. |
+
+SGLang EPD must be selected explicitly: `--backend sglang` beside `--epd-disaggregation` switches to SGLang's managed prepared-input protocol and registers every leg as a gRPC worker, plain `http://` URLs included. Startup then refuses an `https://` URL on any leg, an `ipc://` or `tcp://` encode worker, and IGW mode — service discovery, which otherwise turns IGW on automatically, leaves it off in this mode. vLLM and TokenSpeed EPD need no backend flag. See [Prepared Input (SGLang)](../concepts/routing/pd-disaggregation.md#prepared-input-sglang).
 
 ### Prefill Servers
 
@@ -396,7 +398,7 @@ Environment-only RDMA settings, read by the gateway. The TokenSpeed worker reads
 
 ## Service Discovery (Kubernetes)
 
-Watches Kubernetes pods and registers the matching ones as workers; Kubernetes is one of four providers, the others (a file manifest, Consul, Slurm) are in [File, Consul and Slurm Providers](#file-consul-and-slurm-providers) below. Enabling service discovery, with any provider, automatically enables IGW mode. Discovery is not available with `--backend openai`, `anthropic`, or `gemini`. See [Service Discovery](../concepts/architecture/service-discovery.md).
+Watches Kubernetes pods and registers the matching ones as workers; Kubernetes is one of four providers, the others (a file manifest, Consul, Slurm) are in [File, Consul and Slurm Providers](#file-consul-and-slurm-providers) below. Enabling service discovery, with any provider, automatically enables IGW mode — except in SGLang EPD mode (`--epd-disaggregation --backend sglang`), which refuses IGW and runs discovery without it (see [Enable PD or EPD Mode](#enable-pd-or-epd-mode)). Discovery is not available with `--backend openai`, `anthropic`, or `gemini`. See [Service Discovery](../concepts/architecture/service-discovery.md).
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -741,7 +743,7 @@ Only the file's `servers` list is applied. A server entry's own `proxy:` block s
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--backend` | unset (auto-detected) | `sglang`, `vllm`, `trtllm`, `tokenspeed`, `openai`, `anthropic`, or `gemini`. `openai`, `anthropic`, and `gemini` switch to the external-provider router, where `--worker-urls` are provider endpoints (see [External Providers](../getting-started/external-providers.md)). For `ipc://` (ZMQ) workers, `vllm` and `tokenspeed` declare the engine's wire protocol, which cannot be auto-detected. For HTTP and gRPC workers the runtime is detected automatically, so the engine values change nothing but the startup banner. Hidden alias: `--runtime`. |
+| `--backend` | unset (auto-detected) | `sglang`, `vllm`, `trtllm`, `tokenspeed`, `openai`, `anthropic`, or `gemini`. `openai`, `anthropic`, and `gemini` switch to the external-provider router, where `--worker-urls` are provider endpoints (see [External Providers](../getting-started/external-providers.md)). For `ipc://` (ZMQ) workers, `vllm` and `tokenspeed` declare the engine's wire protocol, which cannot be auto-detected. `sglang` with `--epd-disaggregation` selects SGLang's managed prepared-input EPD protocol (see [Enable PD or EPD Mode](#enable-pd-or-epd-mode)). For other HTTP and gRPC workers the runtime is detected automatically, so the engine values change nothing but the startup banner. Hidden alias: `--runtime`. |
 | `--history-backend` | `memory` | Storage for conversations and Responses API history: `memory`, `none`, `oracle`, `postgres`, or `redis`. See [Storage Configuration](#storage-configuration) and [Chat History](../concepts/data/chat-history.md). |
 | `--enable-wasm` | `false` | Enable WebAssembly support: the WASM request middleware and module management through the `/wasm` admin routes. See [WASM Plugins](../concepts/extensibility/wasm-plugins.md). |
 | `--storage-hook-wasm-path` | unset | Path to a WASM component implementing storage hooks. When set, every storage backend is wrapped with hook-based interceptors. Independent of `--enable-wasm`. |

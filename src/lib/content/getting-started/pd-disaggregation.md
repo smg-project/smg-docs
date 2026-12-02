@@ -33,7 +33,7 @@ Running both on the same worker creates contention — prefill batches wait for 
 
 | Engine | HTTP workers | gRPC workers | Section |
 |--------|--------------|--------------|---------|
-| SGLang | :material-check: | :material-check: | [SGLang PD](#sglang-pd) |
+| SGLang | :material-check: | :material-check: | [SGLang PD](#sglang-pd), [SGLang EPD](#sglang-epd-grpc) |
 | vLLM | :material-check: | :material-check: | [vLLM PD over gRPC](#vllm-pd-over-grpc), [vLLM PD over HTTP](#vllm-pd-over-http), [vLLM EPD](#vllm-epd-grpc) |
 | TokenSpeed | :material-close: | :material-check: | [TokenSpeed PD and EPD](#tokenspeed-pd-and-epd-grpc) |
 
@@ -382,6 +382,24 @@ smg launch \
 ```
 
 Multimodal requests require `n=1`, and a failed dispatch is not replayed onto another prefill replica: the encoder's handoff is bound to the replica it reserved on. See [EPD (Encode-Prefill-Decode)](../concepts/routing/pd-disaggregation.md#epd-encode-prefill-decode) for the worker requirements, media placement, and error codes.
+
+---
+
+## SGLang EPD (gRPC)
+
+SGLang serves EPD over gRPC in a managed prepared-input mode: the encode worker processes each media item itself and hands the prepared input to the prefill worker, and prefill and decode rendezvous as in SGLang PD. Unlike vLLM and TokenSpeed EPD, it must be selected explicitly — pass `--backend sglang` beside `--epd-disaggregation`:
+
+```bash
+smg launch \
+  --epd-disaggregation \
+  --backend sglang \
+  --encode grpc://encode:50060 \
+  --prefill grpc://prefill:50061 8998 \
+  --decode grpc://decode:50062 \
+  --model-path "$MODEL"
+```
+
+The two flags pin the gateway to gRPC, so every leg registers as a gRPC worker whether its URL is written `grpc://` or plain `http://`. Startup validation refuses an `https://` URL on any leg, an `ipc://` or `tcp://` encode worker, and IGW mode (`--enable-igw`). Text-only requests skip the encode leg. See [Prepared Input (SGLang)](../concepts/routing/pd-disaggregation.md#prepared-input-sglang) for how media items are assigned to encode workers.
 
 ---
 

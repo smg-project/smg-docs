@@ -43,7 +43,7 @@ SMG keeps a local cache of the matching pods, registers a worker for each Ready 
 
 Connection mode (HTTP vs gRPC) is probed automatically during worker registration, so no protocol flag is required — the first protocol that responds successfully is used, with HTTP taking priority when both succeed.
 
-Service discovery also turns on IGW mode (`--enable-igw`) automatically.
+Service discovery also turns on IGW mode (`--enable-igw`) automatically — except in SGLang EPD mode (`--epd-disaggregation --backend sglang`), which refuses IGW at startup and runs discovery without it (see [Prepared Input (SGLang)](../concepts/routing/pd-disaggregation.md#prepared-input-sglang)).
 
 ---
 
@@ -123,7 +123,7 @@ metadata:
 - On a pod that runs several workers (`smg.ai/worker-ports`), `smg.ai/kv-engine-id` needs a comma-separated list with one distinct id per port, in order. `sglang.ai/bootstrap-port` takes either one port for all of them or one port per worker port.
 - `--kv-connector-annotation` and `--kv-engine-id-annotation` rename the two `smg.ai/kv-*` annotations.
 - Editing these annotations on a live pod updates its registered workers in place on a later reconcile pass; no pod replacement is needed.
-- Service discovery turns on IGW mode automatically; PD mode and the per-role policies are kept.
+- Service discovery turns on IGW mode automatically — except in SGLang EPD (`--epd-disaggregation --backend sglang`), which refuses IGW and runs discovery without it. The PD or EPD mode and the per-role policies are kept either way.
 - For EPD, use `--epd-disaggregation` and add an `--encode-selector`; encode pods take the bootstrap-port annotation too.
 
 See [PD Disaggregation Discovery](../concepts/architecture/service-discovery.md#pd-disaggregation-discovery) for the annotation formats and a full pod example.

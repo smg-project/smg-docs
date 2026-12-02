@@ -118,7 +118,7 @@ smg \
 | `--model-alias` | - | Extra client-facing model name, `alias=canonical`, repeatable; applies to discovered workers too ([details](../../reference/configuration.md#service-discovery-kubernetes)) |
 
 !!! note "IGW mode"
-    Selecting any discovery provider — `--service-discovery` or `--discovery-provider` — turns on IGW mode (`--enable-igw`) automatically, in the `smg` binary and in the Python launcher (`smg launch` from pip, and the container image). PD and EPD deployments keep their disaggregated routing mode under IGW.
+    Selecting any discovery provider — `--service-discovery` or `--discovery-provider` — turns on IGW mode (`--enable-igw`) automatically, in the `smg` binary and in the Python launcher (`smg launch` from pip, and the container image). PD and EPD deployments keep their disaggregated routing mode under IGW. The one exception is [SGLang EPD](../routing/pd-disaggregation.md#prepared-input-sglang) (`--epd-disaggregation --backend sglang`), whose startup validation refuses IGW: discovery then leaves IGW off, in the binary and the launcher alike, and the managed EPD routing stays in effect.
 
 ### Fleet Scale
 
@@ -210,7 +210,7 @@ smg launch \
   --service-discovery-port 8000
 ```
 
-Service discovery turns on IGW mode automatically; the PD (or EPD) routing mode and the per-role policies stay in effect. `/readiness` reports ready only when at least one prefill worker and one decode worker are healthy (and an encode worker in EPD mode). See [PD Disaggregation](../routing/pd-disaggregation.md) for how the legs are paired and dispatched.
+Service discovery turns on IGW mode automatically — except in [SGLang EPD](../routing/pd-disaggregation.md#prepared-input-sglang), which refuses IGW and runs discovery without it; the PD (or EPD) routing mode and the per-role policies stay in effect either way. `/readiness` reports ready only when at least one prefill worker and one decode worker are healthy (and an encode worker in EPD mode). See [PD Disaggregation](../routing/pd-disaggregation.md) for how the legs are paired and dispatched.
 
 ### Parameters
 
@@ -512,7 +512,7 @@ smg \
 | `--discovery-file` | — | Path of the worker manifest (required with `--discovery-provider file`). The file may be created after startup |
 | `--discovery-check-interval-secs` | `30` | Seconds between the periodic passes that reread the manifest |
 
-File discovery requires the regular, PD, or EPD routing mode, and turns on IGW mode like every provider.
+File discovery requires the regular, PD, or EPD routing mode, and turns on IGW mode like every provider — except in [SGLang EPD](../routing/pd-disaggregation.md#prepared-input-sglang), which refuses IGW and runs discovery without it.
 
 The manifest is reread in full whenever it changes and on every periodic pass, in case a change went unreported (a manifest behind a symlink into another directory, or on a network filesystem). Every read reconciles the manifest against the registry the same way Kubernetes discovery does: workers are registered through the same startup probing, a registration that failed is submitted again on a later pass, and removed records go through the same drain-then-remove workflow.
 
@@ -568,7 +568,7 @@ smg \
 
 `--slurm-job-name` names jobs whose nodes are regular workers; `--slurm-prefill-job-name`, `--slurm-decode-job-name`, and `--slurm-encode-job-name` map jobs to the disaggregated roles, and `--slurm-bootstrap-port` sets the bootstrap port of the discovered prefill and encode workers. The full flag list, including the `--slurm-user`, `--slurm-account`, and `--slurm-partition` scopes, is in the [configuration reference](../../reference/configuration.md#file-consul-and-slurm-providers).
 
-Slurm discovery requires the regular, PD, or EPD routing mode, and turns on IGW mode like every provider. Each job-name flag is repeatable, a name can map to only one worker type, and the names must fit the mode: regular routing needs a regular job name, PD a prefill or a decode one, and EPD all three of encode, prefill, and decode.
+Slurm discovery requires the regular, PD, or EPD routing mode, and turns on IGW mode like every provider — except in [SGLang EPD](../routing/pd-disaggregation.md#prepared-input-sglang), which refuses IGW and runs discovery without it. Each job-name flag is repeatable, a name can map to only one worker type, and the names must fit the mode: regular routing needs a regular job name, PD a prefill or a decode one, and EPD all three of encode, prefill, and decode.
 
 ### Polling
 

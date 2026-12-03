@@ -238,7 +238,7 @@ For a plain local checkpoint path, pass `model=`: the ID SMG serves the checkpoi
 #### Not Reproduced
 
 - **Media content** is refused: SMG expands each image, video or audio item into the model's own tokens when it serves the request, which a tokenizer alone cannot reproduce, so the library renders text-only conversations.
-- **gpt-oss models** are refused: SMG renders them with Harmony, not the chat template.
+- **gpt-oss models** are refused: the library does not render requests for them yet, though serving renders them through the model's chat template like any other model. A checkpoint whose `config.json` lists the `GptOssForCausalLM` architecture or the `gpt_oss` model type, or a model ID containing `gpt-oss` (any case), raises `ValueError`.
 - **Dates from `strftime_now`**: the template writes the local time at the render, as in serving. Setting `SOURCE_DATE_EPOCH` (whole seconds since the Unix epoch) in the environment the process starts with pins it to that instant — still in local time, so also set `TZ` for the same text on every host (Windows uses the system time zone regardless). The variable is read once, when the process loads its first chat template.
 
 ### Vocabulary and Special Tokens

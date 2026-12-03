@@ -100,7 +100,7 @@ SMG handles routing, load balancing, and failover. Workers run full OpenAI-compa
 | Tool call parsing | Gateway | Worker |
 | MCP execution (Responses API) | Gateway | Not handled by the gateway |
 
-The same pipeline serves Chat Completions, the Messages API and the Responses API. gpt-oss models use a separate Harmony pipeline. SMG selects it when a worker's model card lists the `GptOssForCausalLM` architecture or the `gpt_oss` model type, or when the model name contains `gpt-oss`. Harmony has its own encoding and output channels, so the chat templates and parser registries on this page don't apply to it.
+The same pipeline serves Chat Completions, the Messages API and the Responses API, gpt-oss models included: a gpt-oss prompt renders through the model's own chat template like any other model's, and its output reads with the `gpt_oss` [Symphony table](#which-table-reads-a-model), which the model's card marks ahead of every parser override, flag and alias — under `--parser legacy` too, since no legacy parser reads the family's format.
 
 ---
 
@@ -112,7 +112,7 @@ Every request resolves one tool-call parser and one reasoning parser for its mod
 2. **Gateway flag**: `--tool-call-parser` / `--reasoning-parser`, which applies to every model.
 3. **Automatic detection** from the model name.
 
-Under the default `--parser symphony`, the gateway reads Chat Completions, Messages API and Responses API responses with [Symphony tables](#symphony-parsing); the same names then pick the table per model, with Symphony's checkpoint registry between the per-model overrides and the flags, as that section describes. `--parser legacy` keeps these per-model parsers as the readers.
+Under the default `--parser symphony`, the gateway reads Chat Completions, Messages API and Responses API responses with [Symphony tables](#symphony-parsing); the same names then pick the table per model, with Symphony's checkpoint registry between the per-model overrides and the flags, as that section describes. `--parser legacy` keeps these per-model parsers as the readers — except for a model whose card marks a table (the gpt-oss family), which its table reads under either choice.
 
 The gateway checks the flag values when it starts, against the configured `--parser`. Under the default `--parser symphony`, an unknown name stops startup with `unknown tool-call parser '<name>'` or `unknown reasoning parser '<name>'`, ending `neither a legacy tool-call parser nor a Symphony table` or `neither a legacy reasoning parser nor a Symphony table` ([Table Names](#table-names) has the full rules). Under `--parser legacy`, a `--tool-call-parser` or `--reasoning-parser` value naming none of that flag's legacy parsers stops startup with `unknown tool-call parser '<name>'` or `unknown reasoning parser '<name>'`; when the rejected name is one `--parser symphony` reads with — a name a table answers to (a [table's own name](#table-names), `muse` or `llama4_pythonic` in either flag, or the other flag's legacy name where a table answers to it, such as `qwen_xml` in `--reasoning-parser`) or `hf` — the error says so, ending `which --parser symphony reads with`. The pip `smg launch` rejects a name outside the combined legacy and Symphony lists earlier, as an invalid choice. Names must match exactly (`deepseek_r1`, not `deepseek-r1`).
 
@@ -137,7 +137,7 @@ curl -X POST http://localhost:30000/workers \
 
 Registration fails if an override names an unknown parser (`worker <url> declares a parser override for model '<id>' the gateway cannot read with: unknown tool-call parser '<name>'`). Workers of the same model should agree. If they don't, for example during a rolling upgrade, SMG logs a warning at registration and uses the lexicographically smallest name. Kubernetes service discovery sets no parser labels, so discovered workers rely on the flags. See the [Admin API](../../reference/api/admin.md) for the worker endpoints.
 
-Under the default `--parser symphony`, an override may also name a [Symphony table or `hf`](#symphony-parsing), giving one model its own table without touching the rest; naming a legacy tool-call parser no table answers to sends just that model back to the legacy parsers.
+Under the default `--parser symphony`, an override may also name a [Symphony table or `hf`](#symphony-parsing), giving one model its own table without touching the rest; naming a legacy tool-call parser no table answers to sends just that model back to the legacy parsers. Neither works on a model whose card marks a table — the gpt-oss family — which its table reads ahead of every name (see [Which Table Reads a Model](#which-table-reads-a-model)).
 
 ### Automatic Detection
 
@@ -380,11 +380,15 @@ All 24 registered tool-call parsers. For auto-detection, the longest matching pa
 
 ## Symphony Parsing
 
-Under the default `--parser symphony`, the gateway reads a model's output with a **Symphony table**: one description of the model's output format that yields the reasoning, content and tool calls together, in place of the separate [reasoning](#reasoning-parsers) and [tool-call](#tool-call-parsers) parsers above. `--parser legacy` keeps those parsers for the whole gateway. Symphony applies to Chat Completions, the Messages API and the Responses API on this pipeline; every other endpoint keeps the legacy parsers. On `/v1/responses` it reads every model turn, the turns of an [MCP tool loop](../extensibility/mcp.md) included. The response shape does not change: the streaming deltas and message fields clients see are the same as under the legacy parsers.
+Under the default `--parser symphony`, the gateway reads a model's output with a **Symphony table**: one description of the model's output format that yields the reasoning, content and tool calls together, in place of the separate [reasoning](#reasoning-parsers) and [tool-call](#tool-call-parsers) parsers above. `--parser legacy` keeps those parsers for the whole gateway, except for a model whose card marks a table — the gpt-oss family (below) — which its table reads under either choice. Symphony applies to Chat Completions, the Messages API and the Responses API on this pipeline; every other endpoint keeps the legacy parsers. On `/v1/responses` it reads every model turn, the turns of an [MCP tool loop](../extensibility/mcp.md) included. The response shape does not change: the streaming deltas and message fields clients see are the same as under the legacy parsers.
 
 ### Which Table Reads a Model
 
-Four sources decide, in order: the model's `tool_parser` / `reasoning_parser` [per-model overrides](#per-model-overrides), the registry of checkpoints Symphony knows, the `--tool-call-parser` / `--reasoning-parser` flags, and the model's [`--model-alias`](../../reference/configuration.md#model-aliases) names. The overrides decide when they select anything (the selection rules below). When they select nothing, the registry's table reads a checkpoint it knows — ahead of the flags, so a fleet-wide flag never reads a family the registry has a table for. The flags decide only for models the registry does not know. The aliases decide last: when nothing at all is named for the model and auto-detection finds no parser by its served name, a `--model-alias` that is the name of a checkpoint the registry lists gives the model that checkpoint's table (below). When every source selects nothing, the legacy parsers read with their own auto-detection. Within a source, when both names are set, the tool-call name decides.
+Ahead of every source stands the table a model's own cards mark. A worker's card for the model that lists the `GptOssForCausalLM` architecture or the `gpt_oss` model type (each as written), or whose ID contains `gpt-oss` in any case, marks the model for the `gpt_oss` table; a worker that lists no card for the requested model marks it when the worker's own model ID contains `gpt-oss`. The marked table reads the model whatever the overrides, the flags and the aliases name — under `--parser legacy` and a `legacy` [request header](#per-request-switch-and-response-header) too, since no legacy parser reads the family's format.
+
+When a gRPC or ZMQ worker of such a model registers under the default `--parser symphony`, a warning names the table, the model and each parser name that is set but not asked: the worker's own overrides at every registration, and at the one registration that first marks the model, the gateway's flags and the overrides of the workers registered before it. A name that selects the marked table itself (`gpt_oss`) draws no warning.
+
+For every other model, four sources decide, in order: the model's `tool_parser` / `reasoning_parser` [per-model overrides](#per-model-overrides), the registry of checkpoints Symphony knows, the `--tool-call-parser` / `--reasoning-parser` flags, and the model's [`--model-alias`](../../reference/configuration.md#model-aliases) names. The overrides decide when they select anything (the selection rules below). When they select nothing, the registry's table reads a checkpoint it knows — ahead of the flags, so a fleet-wide flag never reads a family the registry has a table for. The flags decide only for models the registry does not know. The aliases decide last: when nothing at all is named for the model and auto-detection finds no parser by its served name, a `--model-alias` that is the name of a checkpoint the registry lists gives the model that checkpoint's table (below). When every source selects nothing, the legacy parsers read with their own auto-detection. Within a source, when both names are set, the tool-call name decides.
 
 | Names a source sets | What they select |
 |---------------------|------------------|
@@ -465,7 +469,7 @@ The response's `x-smg-parser` header names the parser that actually read it. It 
 
 A `/v1/responses` answer names the parser that read the chat turns it relays, whether the response is streamed, returned as one JSON object, or streamed from a `background: true` request. One answer is sent before any turn is read and so carries no header: the `queued` response object that a non-streaming [background request](../../reference/api/responses.md#background-mode) returns at once.
 
-The responses the separate Harmony pipeline serves — gpt-oss Chat Completions in the regular and PD modes, and gpt-oss `/v1/responses` — carry no header, since Harmony's own output channels stand in for the parsers on this page. The Harmony pipeline never serves Messages requests, so a gpt-oss Messages response carries the header like any other. [EPD mode](../routing/pd-disaggregation.md#epd-encode-prefill-decode) builds no Harmony pipeline, so a gpt-oss chat response under EPD carries it too.
+A model whose card marks a table — the gpt-oss family — is read by that table under either choice, so its responses report `symphony` even under `--parser legacy` or a `legacy` header: no legacy parser reads the family's format (see [Which Table Reads a Model](#which-table-reads-a-model)).
 
 ### What the Table Reads
 
@@ -524,8 +528,6 @@ In the regular gRPC pipeline, the tool constraint is generated **after the promp
 4. Process multimodal inputs (see [Multimodal Pipeline](multimodal.md))
 5. **Build the tool constraint** (`generate_tool_constraint`)
 6. Build the stop decoder, then worker selection and dispatch
-
-The Harmony pipeline (gpt-oss) builds its structural tags before encoding (`model_gateway/src/routers/grpc/harmony/stages/preparation.rs`). It rejects a request that combines a forced tool call with `response_format`. A `structural_tag` response format is the request's own tag on this pipeline too, and goes to the engine as it arrived.
 
 ### When a Constraint Is Sent
 
@@ -599,7 +601,7 @@ The Python servicers and the [ZMQ direct backend](../../getting-started/zmq-work
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--parser` | `symphony` | Which parser reads a Chat Completions, Messages or Responses API response: `symphony` ([Symphony tables](#symphony-parsing)) or `legacy` (the per-model parsers on this page). A request's `X-SMG-Parser` header overrides it for that request |
+| `--parser` | `symphony` | Which parser reads a Chat Completions, Messages or Responses API response: `symphony` ([Symphony tables](#symphony-parsing)) or `legacy` (the per-model parsers on this page). A request's `X-SMG-Parser` header overrides it for that request. A model whose card marks a table (the gpt-oss family) reads with its table under either choice |
 | `--reasoning-parser` | Auto | Reasoning parser for every model without a per-model override. Under the default `--parser symphony`, may name a Symphony table or `hf`, and reads only the models [Symphony's registry](#which-table-reads-a-model) does not know |
 | `--tool-call-parser` | Auto | Tool-call parser for every model without a per-model override. Also opts the parser into structural-tag constraints. Under the default `--parser symphony`, may name a Symphony table or `hf`, and reads only the models [Symphony's registry](#which-table-reads-a-model) does not know |
 | `--chat-template` | None | Jinja chat template file. A model card's `chat_template` path wins over it; without either, SMG searches the model directory ([lookup order](#chat-templates-and-native-renderers)). The DeepSeek, Kimi-K3 and K3.1 native renderers ignore it |

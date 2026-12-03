@@ -25,7 +25,9 @@ SMG provides a two-level tokenizer cache that reduces tokenization overhead for 
 | **L0** (Exact Match) | Hash-based O(1) lookup for identical whole inputs | Identical prompts, such as repeated batch inputs or resent requests |
 | **L1** (Prefix Match) | Boundary-aligned prefix matching, tokenizes only the suffix | Multi-turn conversations, growing contexts |
 
-On a multi-turn conversation, L1 avoids re-tokenizing the entire history — only new messages are tokenized. The lookup itself scans the whole input on the thread handling the request, so L1 helps when requests mostly arrive with long cached prefixes and can cost more than it saves when they don't; see [L1 Sizing](#l1-sizing).
+On a multi-turn conversation, L1 avoids re-tokenizing the entire history — only new messages are tokenized.
+
+The lookup itself scans the whole input on the thread handling the request, so L1 helps when requests mostly arrive with long cached prefixes and can cost more than it saves when they don't; see [L1 Sizing](#l1-sizing).
 
 ---
 
@@ -101,7 +103,9 @@ Size `--tokenizer-cache-l0-max-entries` from the number of distinct whole prompt
 
 On a miss, L1 stores entries for a selection of the input's special-token boundaries, not all of them: geometrically spaced checkpoints — each stored prefix at least doubling the token length of the one before — plus the input's deepest boundary. Each entry holds the token IDs of the whole prefix up to its boundary. On a hit it stores the prefix up to the input's own deepest boundary when that boundary lies past the match, so each turn of a conversation leaves the entry its next turn matches. When boundaries lie between the match and the deepest, it also stores a speculative entry at the boundary right after the match; eviction removes that entry ahead of matched entries unless another request matches it first.
 
-Each entry is charged the prefix's length in bytes plus 4 bytes per token, so a miss charges at most a few times the input's own length, and hits as well as misses grow the cache toward the memory bound. Because each entry holds the token IDs of its whole prefix, every turn of a conversation stores that conversation's history again: a conversation takes cache room in proportion to its length times its turns.
+Each entry is charged the prefix's length in bytes plus 4 bytes per token, so a miss charges at most a few times the input's own length, and hits as well as misses grow the cache toward the memory bound.
+
+Because each entry holds the token IDs of its whole prefix, every turn of a conversation stores that conversation's history again: a conversation takes cache room in proportion to its length times its turns.
 
 Every lookup — hit or miss — scans the whole input for special-token boundaries and computes a key at each one, on the thread handling the request. That cost grows with the text's length, and the encoder's thread pool does not shorten it: the pool serves only the encoding itself.
 

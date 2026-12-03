@@ -65,7 +65,7 @@ Without retries, every transient failure becomes a client-visible error. With re
 
 1. SMG dispatches the attempt and checks the response status as soon as the worker answers, before any of the body reaches the client.
 2. If the status is retryable, the response is not marked terminal, and attempts remain, SMG waits for the backoff delay.
-3. The next attempt runs worker selection again. Workers that are unhealthy, have an open circuit breaker, or are vetoed by overload protection are skipped. So are the workers the request already failed on, as long as another available worker is left. On gRPC and ZMQ workers, the selection stays on the first attempt's runtime and transport (see [Retries Stay on the First Attempt's Runtime and Transport](#retries-stay-on-the-first-attempts-runtime-and-transport)).
+3. The next attempt runs worker selection again. Workers that are unhealthy, have an open circuit breaker, or are vetoed by overload protection are skipped. So are the workers the request already failed on, as long as another available worker is left. On gRPC and ZMQ workers, the selection [stays on the first attempt's runtime and transport](#retries-stay-on-the-first-attempts-runtime-and-transport).
 4. When a response is not retried, or no attempts remain, SMG returns it to the client.
 
 Skipping the workers a request failed on applies even under deterministic affinity: when `cache_aware` has the prompt's prefix cached on the failed worker, or a `consistent_hashing` routing key maps to it, the retry moves to another worker instead of going straight back. When every worker a retry may use has already been tried, including when the pool has a single worker, the retry selects among all of them again — except a worker that answered the request with its own `500`, which is never selected for that request again (see [When a Worker Answers 500](#when-a-worker-answers-500)).
@@ -88,13 +88,13 @@ Responses served by gRPC and ZMQ workers carry the same header when the final at
 
 ### Retries Stay on the First Attempt's Runtime and Transport
 
-A request served by gRPC and ZMQ workers is prepared once and built for the runtime (for example SGLang or vLLM) and transport (gRPC or ZMQ) of the worker the first attempt selected; the built request cannot be rebuilt for another kind once the original body is gone. Every retry therefore selects among the model's workers of that same runtime on that same transport. In a pool that serves one model with a mix of runtimes, or with gRPC workers beside ZMQ workers, a retry never crosses to workers of another kind, even when they are idle. In PD mode this holds for both sides: the retry selects its prefill and its decode among the workers of the retained runtime and transport.
+A request served by gRPC and ZMQ workers is prepared once and built for the runtime (for example SGLang or vLLM) and transport (gRPC or ZMQ) of the worker the first attempt selected; the built request cannot be rebuilt for another runtime or transport once the original body is gone. Every retry therefore selects among the model's workers of that same runtime on that same transport. In a pool that serves one model with a mix of runtimes, or with gRPC workers beside ZMQ workers, a retry never crosses to workers of another kind, even when they are idle. In PD mode this holds for both sides: the retry selects its prefill and its decode among the workers of the retained runtime and transport.
 
 When every worker of that runtime and transport is unhealthy or circuit-open, the retry fails with the `503` `no_available_workers` refusal ([Never Retried](#never-retried)), even while workers of another runtime or transport serve the model.
 
 Two kinds of request are pinned from the first attempt on, not only when retried. [Decisions](../../reference/api/openai.md#decisions) requests (selected-token scoring) and requests that name a LoRA adapter (`lora_path`, or `lora_id` on `/generate`) select only SGLang workers connected over gRPC, so a mixed-runtime pool cannot silently run a LoRA request on the base model.
 
-A retry is decided by the gateway's own worker selection even when a [Grand Central controller](../routing/load-balancing.md#grand-central) places first attempts: the controller is never asked for a retry.
+A retry is decided by the gateway's own worker selection even when a [Grand Central controller](../routing/load-balancing.md#grand-central) places first attempts: the controller is never asked for a retry. Nor is it asked for the two pinned kinds of request above — their first attempts are the gateway's own selection too.
 
 HTTP workers take no such pin: the HTTP router rebuilds the request body for each attempt, so its retries can move to any available HTTP worker of the model, whatever runtime it runs.
 

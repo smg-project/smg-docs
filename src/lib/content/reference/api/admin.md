@@ -941,7 +941,7 @@ Returns one model's card from the self-hosted inventory, in the same shape as a 
 GET /get_model_info
 ```
 
-Forwards the request to the first healthy regular HTTP worker (the first healthy prefill worker in HTTP PD mode) and returns that worker's answer. In both modes the worker's status, body, and response headers pass through unchanged — an error status and its `Retry-After` included. SGLang serves this route, and its answer includes fields such as `model_path`, `tokenizer_path`, and `is_generation`. An engine without the route, such as vLLM, answers `404`.
+Forwards the request to the first healthy regular HTTP worker (the first healthy prefill worker in HTTP PD mode) and returns that worker's answer. In both modes the worker's status and body pass through unchanged and its response headers are forwarded — an error status and its `Retry-After` included. SGLang serves this route, and its answer includes fields such as `model_path`, `tokenizer_path`, and `is_generation`. An engine without the route, such as vLLM, answers `404`.
 
 The gateway answers in its own [error envelope](#error-responses) only when it does not relay a worker answer: `503` with no healthy worker to ask (`no_workers`; `no_prefill_servers` in PD mode), `504` when the send times out (the request's own timeout included), `502` when the send otherwise fails, `502` `upstream_response_too_large` for a worker body over `--max-payload-size`, and `502` for a worker body cut short in transit (in PD mode, a request timeout mid-read answers `504` instead).
 

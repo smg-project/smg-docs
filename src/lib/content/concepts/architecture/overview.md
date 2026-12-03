@@ -33,7 +33,7 @@ Registries hold the configuration and state needed for request processing.
 | Registry | Purpose | Used By |
 |----------|---------|---------|
 | **Model Registry** | Maps model names to backends and capabilities | Router Manager |
-| **LB Policy Registry** | Load balancing configurations per model | Self-hosted HTTP, gRPC, and ZMQ workers (external providers and realtime sessions go to the least-loaded worker instead) |
+| **LB Policy Registry** | Load balancing configurations per model | Self-hosted HTTP, gRPC, and ZMQ workers (external providers go to the least-loaded worker instead, and so do realtime sessions when Grand Central is off) |
 | **Tokenizer Registry** | Tokenizers for gateway-side processing | gRPC and ZMQ paths, `/v1/tokenize`, `/v1/detokenize` |
 | **Chat History** | Multi-turn conversation context | Responses and Conversations APIs |
 | **WASM Plugins** | Custom request/response transformations | Middleware |
@@ -239,7 +239,9 @@ When the model requests tool execution:
 
 ## Load Balancing
 
-Self-hosted workers (HTTP, gRPC and ZMQ) are placed by the policy set with `--policy` (default `cache_aware`) through one shared policy registry, and PD mode can set a policy per leg. External providers and realtime sessions are placed on the least-loaded worker instead.
+Self-hosted workers (HTTP, gRPC and ZMQ) are placed by the policy set with `--policy` (default `cache_aware`) through one shared policy registry, and PD mode can set a policy per leg. External providers are placed on the least-loaded worker instead.
+
+A [realtime session](../../reference/api/openai.md#realtime-api) is placed once, at its set-up (a `/v1/realtime` REST, WebSocket, or WebRTC call), and only HTTP workers advertising the [`realtime` label](../../getting-started/multiple-workers.md#realtime-capable-workers) are candidates. With Grand Central off, the set-up goes to the least-loaded of them. With [`--grand-central on`](../routing/load-balancing.md#grand-central), the Grand Central policy engine places the set-up as a single request of its model, under the same policy document as any other request. A set-up the engine places nowhere is refused as any other request of the model would be. The gateway's own engine decides the set-up even [under a controller](../../reference/grand-central-controller.md#a-gateway-under-the-controller). Either way, the session stays on its worker until it ends.
 
 | Policy | Algorithm | Best For |
 |--------|-----------|----------|

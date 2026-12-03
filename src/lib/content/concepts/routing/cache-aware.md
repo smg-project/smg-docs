@@ -173,12 +173,17 @@ smg launch \
 
 Engines keep separate prefix caches for requests that differ in a cache salt, an extra cache key or a LoRA adapter, even when the prompts are identical. `cache_aware` mirrors this: it derives a cache namespace from the request's partition fields and keys the trees and the hash index under it, so requests in different namespaces never match each other.
 
-The partition fields are `cache_salt`, `extra_key` and the LoRA adapter (`lora_path`, or `lora_id` on `/generate`), read from Chat Completions, Completions, Messages and `/generate` request bodies. An empty string counts as unset, and a request without any of these fields routes exactly as before.
+The partition fields are `cache_salt`, `extra_key` and the LoRA adapter (`lora_path`, or `lora_id` on `/generate`), read from Chat Completions, Completions, Messages and `/generate` request bodies. An empty string counts as unset, and a request without any of these fields routes without a cache partition.
 
-- Partitions apply to HTTP workers only. Requests to gRPC and ZMQ workers stay unpartitioned because those paths do not forward the partition fields to the engine yet.
-- The KV-event index ignores partitions.
+- HTTP workers receive the fields in the forwarded request body, as the client sent them.
+- To gRPC and ZMQ workers, the gateway forwards `cache_salt` and `extra_key` on the wires whose engines apply them: the vLLM wire carries `cache_salt`, the SGLang wire carries `cache_salt` and `extra_key`, and the TokenSpeed, TRT-LLM and MLX wires carry neither.
+- The worker's `cache_partition_fields` label must also list each field: the label names the fields the worker's servicer gives to the engine, and the servicers and ZMQ worker discovery set it automatically. A worker without the label, for example one running an older servicer, counts as applying none.
+- Worker selection sends a request that carries `cache_salt` or `extra_key` only to workers that give every carried field to their engine — single workers as well as both sides of a prefill/decode pair. Encode workers never receive the fields.
+- When none of the model's otherwise fitting workers qualifies, the request is refused with 400 `cache_partition_not_supported` rather than run on an engine that would drop a field and share its prefix cache across that field's values. The refusal names the field, never its value, and is not retried.
+- On the gRPC and ZMQ paths, only Chat Completions, Completions, Messages and `/generate` requests forward the fields: a non-empty `cache_salt` or `extra_key` on an Embeddings, Classify or Decisions request is refused with 400 `cache_partition_not_supported`. On any of these request kinds, forwarding or not, a `cache_salt` or `extra_key` that is neither a string nor `null` is refused with 400 `invalid_request_parameters`. Both refusals come before the request is routed.
+- The KV-event index keys each engine-reported block under the cache salt and LoRA adapter it was stored with, and hashes a partitioned request's blocks the same way, so a salted or LoRA request matches only blocks stored under its own partition. `extra_key` is not part of those hashes: requests that differ only in their extra key are scored together in the event index, though the engine keeps their caches separate.
 - Each namespace keeps its own copy of a shared prefix, and all copies count against `--max-tree-size`. A unique salt on every request makes every request a new path, so size the budget for namespaces times working set.
-- The namespace marker does not count toward the match ratio, and only a hash of the fields is stored: no client value reaches the trees, the hash index or mesh gossip.
+- The namespace marker does not count toward the match ratio, and only hashes derived from the fields are stored: no client value reaches the trees, the hash index, the event index or mesh gossip.
 
 ---
 

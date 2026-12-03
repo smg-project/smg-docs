@@ -501,7 +501,7 @@ SMG charges each entry the prefix's length in bytes plus 4 bytes per token, so a
 
 **Lookup cost.** Every L1 lookup — hit or miss — scans the whole input for special-token boundaries and computes a cache key at each one, on the thread handling the request. That work grows with the length of the text, and the encoder's thread pool does not shorten it: the pool serves only the encoding itself.
 
-**When it pays.** A hit earns the lookup back by skipping the encode of the prefix it matches. The next turn of a conversation that reaches the same process while the turn before is still cached skips re-encoding the earlier turns, and a system prompt (with its tool schemas) that many requests share is stored by the first requests that carry it and matched by the rest.
+**When it pays.** A hit earns the lookup back by skipping the encode of the prefix it matches. When the next turn of a conversation reaches the same process while the turn before is still cached, the hit skips re-encoding the earlier turns; a system prompt (with its tool schemas) that many requests share is stored by the first requests that carry it and matched by the rest.
 
 **When it adds overhead.** A request whose cached prefix is short relative to its text — a new conversation behind a shared system prompt, a turn served by another replica, a turn whose prefix was evicted — pays the lookup and the stores on top of encoding most of its text, and can take longer than with the cache off. If such requests dominate, leave L1 disabled. To measure the trade-off, `cargo bench -p llm-tokenizer --bench prefix_cache` in the SMG source tree compares hit, miss, and over-budget scenarios against running with the cache off.
 

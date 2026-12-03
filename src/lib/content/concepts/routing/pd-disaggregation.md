@@ -574,6 +574,14 @@ SGLang EPD runs a managed prepared-input protocol that must be selected explicit
 
 SMG hands each media item to its encode worker, which processes the media itself and passes the prepared input on to the prefill worker; prefill and decode then rendezvous as in [SGLang PD](#parallel-dispatch-sglang-tokenspeed). Text-only requests use the ordinary PD dispatch, as in the other runtimes' EPD.
 
+When a request with media carries something the prepared-input handoff cannot take, it is refused before any encode, prefill, or decode worker is asked. Each refusal is a 400; all but the hint refusal use error code `sglang_epd_capability` with the message shown:
+
+- Audio parts: `backend sglang does not support audio inputs`.
+- `session_params` or `return_hidden_states`, or more than 1024 media items: `prepared-input requires at most 1024 media items without session params or hidden states`.
+- A Chat Completions request that names a LoRA adapter (`lora_path`): `prepared-input does not support a LoRA adapter`.
+- Per-item `fps` or `max_long_side_pixel` hints (see [Frame Sampling](../architecture/multimodal.md#frame-sampling)): the prepared-input handoff carries no per-item hints, so a hinted request is refused with `multimodal_hint_unsupported_in_worker_mode` rather than served with the hints dropped.
+- Media references totaling more than 255 MiB: `managed media references exceed the 255 MiB control payload limit`. A remote URL counts at its URL text length, not the media behind it; inline media counts at its base64-encoded `data:` URL size.
+
 `--encode-policy` picks the encode workers. With the default `consistent_hashing`, the pick is load-bounded: a repeated image still lands on its usual encode worker, but an item whose encoder is hot — above its share of the pool's in-flight load, or at its advertised `max_running_requests` — spills to the next encoder on the ring instead of queueing.
 
 A request with several media items fans out: when at least two of its compatible encoders are lightly loaded (fewer than two in-flight requests each), the items are split into contiguous chunks over distinct encoders, the first chunk keyed by the first item so a multi-turn conversation keeps its encoder affinity. With one or no encoder lightly loaded, all of the request's items go to a single encoder, so a saturated fleet is not slowed by extra transfer overhead.

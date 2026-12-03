@@ -88,7 +88,7 @@ Identical prompts repeated across a batch hit L0. Prompts that share a template 
 
 </div>
 
-Caching has costs of its own: every L1 lookup scans the whole input on the thread handling the request, hit or miss, and hits as well as misses can store new entries. See [L1 Cache Sizing](#l1-cache-sizing) for when the prefix cache pays off and when it adds overhead.
+Caching has costs of its own: every L1 lookup — hit or miss — scans the whole input on the thread handling the request, and hits as well as misses can store new entries. See [L1 Cache Sizing](#l1-cache-sizing) for when the prefix cache pays off and when it adds overhead.
 
 ---
 

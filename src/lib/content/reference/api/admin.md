@@ -941,9 +941,9 @@ Returns one model's card from the self-hosted inventory, in the same shape as a 
 GET /get_model_info
 ```
 
-Forwards the request to the first healthy regular HTTP worker (the first healthy prefill worker in HTTP PD mode) and returns that worker's answer. In both modes the worker's status and body pass through unchanged and its response headers are forwarded — an error status and its `Retry-After` included. SGLang serves this route, and its answer includes fields such as `model_path`, `tokenizer_path`, and `is_generation`. An engine without the route, such as vLLM, answers `404`.
+Forwards the request to the first healthy regular HTTP worker (the first healthy prefill worker in HTTP PD mode) and returns that worker's answer. In both modes the worker's status and body pass through unchanged, and its response headers are forwarded — an error status and its `Retry-After` included. SGLang serves this route, and its answer includes fields such as `model_path`, `tokenizer_path`, and `is_generation`. An engine without the route, such as vLLM, answers `404`.
 
-The gateway answers in its own [error envelope](#error-responses) only when it does not relay a worker answer. With no healthy worker to ask, the route answers `503` (`no_workers`; `no_prefill_servers` in PD mode). A failed send answers `502`, and a timed-out send answers `504` — including when the request's own timeout (`--request-timeout-secs`, or the worker's `timeout_secs`) runs out. A worker body over `--max-payload-size` answers `502` (`upstream_response_too_large`), and a body cut short in transit answers `502` (in PD mode, a request timeout mid-read answers `504` instead).
+The gateway answers in its own [error envelope](#error-responses) only when it does not relay a worker answer. With no healthy worker to ask, the route answers `503` (`no_workers`; `no_prefill_servers` in PD mode). A failed send answers `502`, and a timed-out send answers `504` — including when the request's own timeout (`--request-timeout-secs` or the worker's `timeout_secs`) runs out. A worker body over `--max-payload-size` answers `502` (`upstream_response_too_large`), and a body cut short in transit answers `502` (in PD mode, a request timeout mid-read answers `504` instead).
 
 !!! note "gRPC and ZMQ workers"
     The gRPC router, which also serves ZMQ workers, does not implement this

@@ -792,7 +792,7 @@ Matching on the trusted header's value goes through the resolved `header:` key a
 
 So `priority: { min: 100 }` in the example takes the interactive and system classes, and a tenant whose `max_class` is `default` never matches it, whatever header its requests send. A request that carries no priority header is read as `default`, under the same cap: band `0`, or `-100` for a tenant whose `max_class` is `bulk`. The band is read the same way when the scheduler has [fallen back to legacy admission](../../reference/priority-scheduler.md#enabling-the-scheduler) for lack of capacity at startup.
 
-Four values are refused — at startup, and in a document a [Grand Central controller](../../reference/grand-central-controller.md#a-gateway-under-the-controller) pushes, where the refusal leaves the document in force standing. Each refusal names the field's path, its value, and the reason:
+Four values are refused — at startup, and in a document a [Grand Central controller](../../reference/grand-central-controller.md#a-gateway-under-the-controller) pushes, where a refused push is answered with the refusal and the document in force stays. Each refusal names the field's path, its value, and the reason:
 
 - A `match.tenant` in none of the four forms: a bare ID without its prefix could never match a request, so it is refused rather than silently never matching.
 - A `header:` key while `--trust-tenant-header` is off: no request resolves to that form then.
@@ -808,7 +808,7 @@ The caller is read only where the document asks for it, and its identity stays t
 
 A request whose route resolves no caller is of no tenant and in band `0`: no `match.tenant` takes it, not even `anonymous`, and neither does a band range that excludes `0`. Over HTTP, a PD gateway's deep [`/health_generate`](../../reference/api/extensions.md) probe is such a request, and it is placed as a pair: keep a `pd-pair` binding it can take — no `match.tenant`, and no band range that excludes `0` — or the probe is refused. A realtime session's set-up and the PD gateway's token-count request are not such requests: each states its caller as any single request does.
 
-A `pd-pair` binding can match by both fields: a pair's request states its caller as a single request does. An `epd` binding can match by neither — an encode request states no caller — and a document that sets either field on one is refused by the field's path.
+A `pd-pair` binding can match by both fields: a pair's request states its caller on the HTTP and gRPC pair routes alike. An `epd` binding can match by neither — an encode request states no caller — and a document that sets either field on one is refused by the field's path.
 
 A document in which any binding matches by `match.tenant` or `match.priority` also takes no [shadow](#shadow-profiles): a `shadow` on any of its bindings, matching by the caller or not, is refused by its path.
 

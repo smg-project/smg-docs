@@ -342,7 +342,7 @@ Requests processed by the router, counted once at request entry. A request the g
 | Counter | `router_type`, `backend_type`, `connection_mode`, `model`, `endpoint`, `streaming` |
 
 - `router_type`: `http`, `grpc`, `openai`
-- `backend_type`: `regular`, `pd` (prefill-decode and encode-prefill-decode), `external`. The streaming metrics below also use `harmony`, for Harmony-mode (gpt-oss) streaming chat on the gRPC router.
+- `backend_type`: `regular`, `pd` (prefill-decode and encode-prefill-decode), `external`
 - `connection_mode`: `http`, `grpc`, `websocket`, `webrtc`. Requests to ZMQ workers run through the gRPC pipeline and are counted with `router_type="grpc"` and `connection_mode="grpc"`.
 - `endpoint`: `chat`, `generate`, `completions`, `responses`, `messages`, `embeddings`, `classify`, `rerank`, `audio_transcriptions`, `realtime`, `realtime_sessions`, `realtime_client_secrets`, `realtime_transcription`, or `other` for routes without a dedicated label
 - `streaming`: `true`, `false`
@@ -388,7 +388,7 @@ sum by (error_type) (rate(smg_router_request_errors_total[5m]))
 
 Time to first token, recorded for streaming responses on the gRPC router. The clock starts at the answering attempt's RPC dispatch; for `backend_type="pd"` that is the prefill dispatch of the pair, so the value includes the prefill and KV-transfer time. For an encode-prefill-decode request whose encode worker pushes its embeddings, the clock starts after the encode call, at the prefill dispatch. [`smg_pd_ttft_seconds`](#smg_pd_ttft_seconds) measures the same span with the pair's `runtime` label, and the [PD disaggregation metrics](#pd-disaggregation-metrics) break the span into phases. The gateway's wait ahead of that dispatch, from the request's entry at the edge, is [`smg_router_dispatch_wait_seconds`](#smg_router_dispatch_wait_seconds).
 
-A collected (non-streaming) answer records no first token. Neither does a streamed Responses answer on the Harmony (gpt-oss) pipeline: when it runs through a prefill-decode pair, its first token lands only in [`smg_pd_ttft_seconds`](#smg_pd_ttft_seconds) and [`smg_pd_decode_ttft_seconds`](#smg_pd_decode_ttft_seconds).
+A collected (non-streaming) answer records no first token.
 
 | Type | Labels |
 |------|--------|
@@ -405,7 +405,7 @@ histogram_quantile(0.5, sum by (model, le) (rate(smg_router_ttft_seconds_bucket[
 
 The gateway's wait ahead of dispatch: from the request's entry at the edge to the answering attempt's RPC dispatch, the instant the [`smg_router_ttft_seconds`](#smg_router_ttft_seconds) clock starts. For `backend_type="pd"` that dispatch is the prefill dispatch of the pair; for an encode-prefill-decode request whose encode worker pushes its embeddings, it is the prefill dispatch after the encode call, so the encode call is inside the wait. Everything the gateway does before the dispatch is inside the sample: the read of the request body, authentication, the wait for an admission permit, the run of the WASM modules, parsing, tokenizing, templating, worker selection, and a refused attempt's wait and its retry backoff.
 
-Recorded once per answer on the gRPC router, streamed or collected, under the same labels as `smg_router_ttft_seconds`. For a streamed answer the two add up to the time to first token from the request's receipt. A collected (non-streaming) answer records a dispatch wait but no first token, so this family's count includes the collected answers and is not the count of `smg_router_ttft_seconds`. A Responses answer on the Harmony (gpt-oss) pipeline records no dispatch wait, streamed or collected. Neither does a background Responses request that is not streamed: its generations run in a background task, detached from the request that created them.
+Recorded once per answer on the gRPC router, streamed or collected, under the same labels as `smg_router_ttft_seconds`. For a streamed answer the two add up to the time to first token from the request's receipt. A collected (non-streaming) answer records a dispatch wait but no first token, so this family's count includes the collected answers and is not the count of `smg_router_ttft_seconds`. A background Responses request that is not streamed records no dispatch wait: its generations run in a background task, detached from the request that created them.
 
 A Responses tool loop records one dispatch wait per turn, streamed or collected: the first turn's from the request's entry, a later turn's from that turn's start, so the generations and tool calls before the turn are not in its wait. For a later streamed turn the dispatch wait and the TTFT therefore add up to the time to first token from the turn's start, not from the request's entry.
 
@@ -497,7 +497,7 @@ sum(rate(smg_router_tokens_total{token_type="output"}[5m])) / sum(rate(smg_route
 
 ### `smg_router_generation_duration_seconds`
 
-Total generation time of a gRPC-routed answer, streamed or collected. The clock runs from the answering attempt's RPC dispatch to the answer's end; the dispatch anchor is the same as [`smg_router_ttft_seconds`](#smg_router_ttft_seconds), so for `backend_type="pd"` it is the prefill dispatch of the pair. A Responses answer on the Harmony (gpt-oss) pipeline records no generation duration.
+Total generation time of a gRPC-routed answer, streamed or collected. The clock runs from the answering attempt's RPC dispatch to the answer's end; the dispatch anchor is the same as [`smg_router_ttft_seconds`](#smg_router_ttft_seconds), so for `backend_type="pd"` it is the prefill dispatch of the pair.
 
 | Type | Labels |
 |------|--------|
@@ -578,7 +578,7 @@ Output tokens the engine streamed for a choice after the gateway's own stop had 
 
 Signals that only the gateway can measure, because it is the one component that sees both the prefill and the decode leg of a disaggregated request. Durations are recorded once per request, not per retry attempt. See [PD Disaggregation](../concepts/routing/pd-disaggregation.md).
 
-The four histograms share the labels `backend_type`, `model`, and `runtime` (the pair's runtime type, for example `sglang`, `vllm`, or `tokenspeed`). `backend_type` is `pd`, except on `smg_pd_ttft_seconds` and `smg_pd_decode_ttft_seconds` from a stream on the Harmony (gpt-oss) pipeline, which carry `harmony`.
+The four histograms share the labels `backend_type` (always `pd`), `model`, and `runtime` (the pair's runtime type, for example `sglang`, `vllm`, or `tokenspeed`).
 
 #### `smg_pd_ttft_seconds`
 

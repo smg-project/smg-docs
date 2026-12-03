@@ -183,7 +183,7 @@ The partition fields are `cache_salt`, `extra_key` and the LoRA adapter (`lora_p
 - On the gRPC and ZMQ paths, only Chat Completions, Completions, Messages and `/generate` requests forward the fields: a non-empty `cache_salt` or `extra_key` on an Embeddings, Classify or Decisions request is refused with 400 `cache_partition_not_supported`. On all of these request kinds, whether they forward the fields or not, a `cache_salt` or `extra_key` that is neither a string nor `null` is refused with 400 `invalid_request_parameters`. Both refusals come before the request is routed.
 - The KV-event index keys each engine-reported block under the cache salt and LoRA adapter it was stored with, and hashes a partitioned request's blocks the same way, so a salted or LoRA request matches only blocks stored under its own partition. `extra_key` is not part of those hashes: requests that differ only in their extra key are scored together in the event index, though the engine keeps their caches separate.
 - Each namespace keeps its own copy of a shared prefix, and all copies count against `--max-tree-size`. A unique salt on every request makes every request a new path, so size the budget for namespaces times working set.
-- The namespace marker does not count toward the match ratio, and only a hash of the fields is stored: no client value reaches the trees, the hash index or mesh gossip.
+- The namespace marker does not count toward the match ratio, and only hashes derived from the fields are stored: no client value reaches the trees, the hash index, the event index or mesh gossip.
 
 ---
 

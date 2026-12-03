@@ -474,7 +474,7 @@ Prefill bootstrap ports come from the fixed `sglang.ai/bootstrap-port` pod annot
 
 Aliases do not participate in Kubernetes Pod selection or model discovery. A discovered worker's canonical model ID continues to come from the backend `served_model_name` (or from `--model-id-from`); aliases only add names that resolve to that canonical ID after registration.
 
-Under `--parser symphony`, an alias can also pick the Symphony table that reads the model's output. When three things hold — no parser name is set for the model, Symphony's registry does not list its served name, and legacy auto-detection finds no parser for that name — an alias that is a listed checkpoint's name gives the model that checkpoint's table; of several such aliases, the first in sorted order. A model whose card marks a table — the gpt-oss family — never takes a table from an alias: the marked table reads it ahead of the aliases and every name. Unlike alias resolution, this lookup matches the alias as the registry matches a served name: by its repository name, without regard to case. The model's first worker registration logs the deciding alias and its table, and warns when another listed alias names a different one. See [Which Table Reads a Model](../concepts/architecture/grpc-pipeline.md#which-table-reads-a-model).
+Under `--parser symphony`, an alias can also pick the Symphony table that reads the model's output. When three things hold — no parser name is set for the model, Symphony's registry does not list its served name, and legacy auto-detection finds no parser for that name — an alias that is a listed checkpoint's name gives the model that checkpoint's table; of several such aliases, the first in sorted order. Unlike alias resolution, this lookup matches the alias as the registry matches a served name: by its repository name, without regard to case. The model's first worker registration logs the deciding alias and its table, and warns when another listed alias names a different one. A model whose card marks a table — the gpt-oss family — never takes a table from an alias: the marked table reads it ahead of the aliases and every name. See [Which Table Reads a Model](../concepts/architecture/grpc-pipeline.md#which-table-reads-a-model).
 
 Example:
 
@@ -716,8 +716,7 @@ Both flags take a registered parser name; an unknown name fails startup. For eac
 |--------|---------|--------|
 | `--reasoning-parser` | unset (auto-detect) | `base`, `passthrough`, `deepseek_r1`, `deepseek_v31`, `deepseek_v4`, `deepseek_v41`, `qwen3`, `qwen3_thinking`, `kimi`, `kimi_k25`, `kimi_thinking`, `kimi_k3`, `glm45`, `step3`, `minimax`, `minimax_m3`, `cohere_cmd`, `nano_v3`, `inkling` |
 | `--tool-call-parser` | unset (auto-detect) | `passthrough`, `json`, `mistral`, `qwen`, `qwen_xml`, `qwen_coder`, `nemotron`, `pythonic`, `llama`, `deepseek`, `deepseek31`, `deepseek32`, `deepseek_v4`, `deepseek_v41`, `glm45_moe`, `glm47_moe`, `step3`, `sarashina`, `kimik2`, `kimi_k3`, `inkling`, `minimax_m2`, `minimax_m3`, `cohere` |
-
-| `--parser` | `legacy` | `legacy`, `symphony` |
+| `--parser` | `symphony` | `legacy`, `symphony` |
 
 Names use underscores: `--reasoning-parser deepseek-r1` fails; use `deepseek_r1`.
 

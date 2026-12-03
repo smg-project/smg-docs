@@ -109,7 +109,7 @@ Because each entry holds the token IDs of its whole prefix, every turn of a conv
 
 Every lookup — hit or miss — scans the whole input for special-token boundaries and computes a key at each one, on the thread handling the request. That cost grows with the text's length, and the encoder's thread pool does not shorten it: the pool serves only the encoding itself.
 
-A hit pays the lookup back by skipping the encode of the matched prefix, so L1 helps when requests arrive with long cached prefixes: the next turn of a conversation reaching the same process while the turn before is still cached, or a system prompt (with its tool schemas) that many requests share. A request whose cached prefix is short against its text — a new conversation behind a shared system prompt, a turn served by another replica, a turn whose prefix was evicted — pays the lookup and the stores on top of encoding most of its text, and can take longer than with the cache off. If such requests dominate, leave L1 disabled.
+A hit pays the lookup back by skipping the encode of the matched prefix, so L1 helps when requests arrive with long cached prefixes: the next turn of a conversation reaching the same process while the turn before is still cached, or a request repeating a system prompt (with its tool schemas) that many requests share. A request whose cached prefix is short against its text — a new conversation behind a shared system prompt, a turn served by another replica, a turn whose prefix was evicted — pays the lookup and the stores on top of encoding most of its text, and can take longer than with the cache off. If such requests dominate, leave L1 disabled.
 
 ---
 

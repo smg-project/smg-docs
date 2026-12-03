@@ -714,7 +714,7 @@ In PD mode, `--prefill-policy` and `--decode-policy` set each leg's policy and d
 
 ## Grand Central
 
-`--grand-central on|off` (default `off`) chooses who places requests. With `off`, the classic policies above place them. With `on`, the gateway starts **Grand Central**, a policy engine that places every request under a **policy document**: a description of placement built from profiles of filter, score and pick stages, bindings that tie profiles to models, and plans for PD pairs and EPD requests.
+`--grand-central on|off` (default `off`) chooses who places requests. With `off`, the classic policies above place them. With `on`, the gateway starts **Grand Central**, a policy engine that places every request under a **policy document**: a description of placement built from profiles of filter, score and pick stages, bindings that tie profiles to models (and, where you choose, to [callers](#matching-requests-by-their-caller)), and plans for PD pairs and EPD requests.
 
 You do not have to write a document. With `on` alone, Grand Central runs the document your routing flags mean: each of the ten policies is a document preset of the same name, your policy's tuning flags land in the preset's stages, and the [overload protection](../reliability/overload-protection.md) on/off switch and shed choice land on every binding. Placement follows your flags as before, now decided by Grand Central.
 
@@ -755,6 +755,60 @@ The supplied document decides, in its bindings' `overload` blocks, whether those
 A supplied document is validated at startup: one that names a stage this build does not run is refused by the stage's name, and one that reads the gateway's tenant header is refused by the header's name — the gateway keeps that header to itself.
 
 In PD mode, the [pairing strictness](pd-disaggregation.md) is read from the document's `plans.pd-pair.pairing` instead of `--pd-pairing-mode`.
+
+### Matching Requests by Their Caller
+
+A document's bindings can take requests by who sent them, beside the model: `match.tenant` names one tenant, and `match.priority` a range of priority bands. Bindings are tried in order, and a request a binding does not take goes to the next one that takes it:
+
+```yaml
+bindings:
+  - match: { model: "chat-*", tenant: "auth:team-red" }
+    profile: reserved
+  - match: { model: "chat-*", priority: { min: 100 } }
+    profile: rush
+  - match: { model: "*" }
+    profile: shared
+```
+
+`match.tenant` is one tenant key, compared byte for byte: the gateway's canonical key for the caller, the same one [tenant rate limiting](../../reference/tenant-rate-limiting.md#yaml-configuration) matches on, in one of four forms.
+
+| Key | The caller |
+|-----|------------|
+| `auth:<id>` | A caller authenticated with a per-tenant API key (`--tenant-api-key`): the key's tenant ID. A caller using the shared `--api-key`: `auth:` followed by the key's hex SHA-256. |
+| `header:<value>` | The trusted tenant header's value. Needs `--trust-tenant-header`; the header's name is set by `--tenant-header-name` (default `x-smg-tenant-id`). |
+| `ip:<address>` | A caller known by its IP address alone. The address must be written in its canonical form: `ip:2001:DB8::1` is refused because every request resolves to the lowercase compressed spelling. |
+| `anonymous` | A caller the gateway cannot identify at all. |
+
+Matching on the trusted header's value goes through the resolved `header:` key alone: a document that names the tenant header itself is still refused, as [Supplying a Document](#supplying-a-document) says.
+
+`match.priority` is an inclusive range of the [priority scheduler's](../../reference/priority-scheduler.md) bands — `min`, `max`, or both, and a bound left out is open. A request's band is the class the scheduler admits it under — its `x-smg-priority` header's class, capped by the tenant's [`max_class`](../../reference/priority-scheduler.md#tenant-clamp) — never the header's class alone:
+
+| Class | Band |
+|-------|------|
+| `bulk` | `-100` |
+| `default` | `0` |
+| `interactive` | `100` |
+| `system` | `200` |
+
+So `priority: { min: 100 }` in the example takes the interactive and system classes, and a tenant whose `max_class` is `default` never matches it, whatever header its requests send. A request that carries no priority header is in band `0`. The band is read the same way when the scheduler has [fallen back to legacy admission](../../reference/priority-scheduler.md#enabling-the-scheduler) for lack of capacity at startup.
+
+Four values are refused — at startup, and in a document a [Grand Central controller](../../reference/grand-central-controller.md#a-gateway-under-the-controller) pushes, where the refusal leaves the document in force standing. Each refusal names the field's path, its value, and the reason:
+
+- A `match.tenant` in none of the four forms: a bare ID without its prefix could never match a request, so it is refused rather than silently never matching.
+- A `header:` key while `--trust-tenant-header` is off: no request resolves to that form then.
+- A `match.priority` while `--priority-scheduler-enabled` is off: a request has a priority class under the scheduler alone.
+- A `match.priority` range that holds none of the four bands.
+
+A binding's canary that lists tenants (`canary.tenants`) has each listed ID held to the first two rules, under its own path.
+
+The caller is read only where the document asks for it, and its identity stays the gateway's own:
+
+- A tenant is compared by a 64-bit fingerprint of its key. The placement engine, any plugin stage, and a controller the gateway asks see the fingerprint, never the key's text.
+- Under a document with no `match.tenant`, no `match.priority`, and no canary by `tenants`, nothing of the caller is looked up or handed on.
+
+A request whose route resolves no caller — a [`/health_generate`](../../reference/api/extensions.md) probe, a realtime session's set-up, or the PD gateway's token-count request — is of no tenant and in band `0`: no `match.tenant` takes it, not even `anonymous`, and neither does a band range that excludes `0`. A model that serves realtime sessions therefore needs a binding that takes such a request, or the session's set-up is refused.
+
+A `pd-pair` binding can match by both fields: a pair's request states its caller as a single request does. An `epd` binding can match by neither — an encode request states no caller — and a document that sets either field on one is refused by the field's path.
 
 ### Shadow Profiles
 

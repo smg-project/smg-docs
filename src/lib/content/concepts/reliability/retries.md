@@ -92,7 +92,7 @@ A request served by gRPC and ZMQ workers is prepared once and built for the runt
 
 When every worker of that runtime and transport is unhealthy or circuit-open, the retry fails with the `503` `no_available_workers` refusal ([Never Retried](#never-retried)), even while workers of another runtime or transport serve the model.
 
-Two kinds of request are pinned from the first attempt on, not only when retried. [Decisions](../../reference/api/openai.md#decisions) requests (selected-token scoring) and requests that name a LoRA adapter (`lora_path`, or `lora_id` on `/generate`) select only SGLang workers connected over gRPC, so a mixed-runtime pool cannot silently run a LoRA request on the base model.
+Two kinds of request are pinned from their first attempt, not only when retried. [Decisions](../../reference/api/openai.md#decisions) requests (selected-token scoring) and requests that name a LoRA adapter (`lora_path`, or `lora_id` on `/generate`) select only SGLang workers connected over gRPC, so a mixed-runtime pool cannot silently run a LoRA request on the base model.
 
 A retry is decided by the gateway's own worker selection even when a [Grand Central controller](../routing/load-balancing.md#grand-central) places first attempts: the controller is never asked for a retry. Nor is it asked for the two pinned kinds of request above — their first attempts are the gateway's own selection too.
 

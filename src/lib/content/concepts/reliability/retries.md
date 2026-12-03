@@ -16,7 +16,7 @@ SMG retries failed attempts with exponential backoff and jitter, so transient wo
 
 ### :material-refresh: Automatic Retries
 
-Retry a failed attempt without client intervention. For local workers, each retry runs worker selection again over the workers that are currently available.
+Retry a failed attempt without client intervention. For local workers, each retry runs worker selection again over the workers currently available to the request.
 
 </div>
 
@@ -65,14 +65,14 @@ Without retries, every transient failure becomes a client-visible error. With re
 
 1. SMG dispatches the attempt and checks the response status as soon as the worker answers, before any of the body reaches the client.
 2. If the status is retryable, the response is not marked terminal, and attempts remain, SMG waits for the backoff delay.
-3. The next attempt runs worker selection again. Workers that are unhealthy, have an open circuit breaker, or are vetoed by overload protection are skipped. So are the workers the request already failed on, as long as another available worker is left.
+3. The next attempt runs worker selection again. Workers that are unhealthy, have an open circuit breaker, or are vetoed by overload protection are skipped. So are the workers the request already failed on, as long as another available worker is left. For gRPC and ZMQ workers, the selection [stays on the first attempt's runtime and transport](#retries-stay-on-the-first-attempts-runtime-and-transport).
 4. When a response is not retried, or no attempts remain, SMG returns it to the client.
 
-Skipping the workers a request failed on applies even under deterministic affinity: when `cache_aware` has the prompt's prefix cached on the failed worker, or a `consistent_hashing` routing key maps to it, the retry moves to another worker instead of going straight back. When every available worker has already been tried, including when the pool has a single worker, the retry selects among all of them again — except a worker that answered the request with its own `500`, which is never selected for that request again (see [When a Worker Answers 500](#when-a-worker-answers-500)).
+Skipping the workers a request failed on applies even under deterministic affinity: when `cache_aware` has the prompt's prefix cached on the failed worker, or a `consistent_hashing` routing key maps to it, the retry moves to another worker instead of going straight back. When every worker a retry may use has already been tried, including when the pool has a single worker, the retry selects among all of them again — except a worker that answered the request with its own `500`, which is never selected for that request again (see [When a Worker Answers 500](#when-a-worker-answers-500)).
 
 The skip applies in PD mode too, on the HTTP and gRPC routers alike. When a pair's answer is retried, both of its workers count as tried, and the next attempt re-selects one side at a time: the prefill among the untried prefill workers, then the decode among the chosen prefill's untried partners.
 
-On each side, the skip is a preference among the available workers with room for the request, not an exclusion: a tried worker with room is not passed over for an untried worker that has no room. A side with nothing untried left selects from its whole pool again, so a deployment with a single pair keeps retrying it.
+On each side, the skip is a preference among the available workers with room for the request, not an exclusion: a tried worker with room is not passed over for an untried worker that has no room. A side with nothing untried left selects from its whole pool again — on the gRPC router, from the side's workers on the [first attempt's runtime and transport](#retries-stay-on-the-first-attempts-runtime-and-transport) — so a deployment with a single pair keeps retrying it.
 
 A worker that answered the request with its own `500` is excluded outright (see [When a Worker Answers 500](#when-a-worker-answers-500)). On the gRPC router, so is a worker whose leg was [given up on as silent](../routing/pd-disaggregation.md#failures-cancellation-and-streaming). A lone pair's `500` or silence-verdict `504` therefore goes back to the client instead of being retried.
 
@@ -86,9 +86,21 @@ HTTP-router responses relayed from a worker carry an `x-smg-routed-worker-id` he
 
 Responses served by gRPC and ZMQ workers carry the same header when the final attempt succeeds, naming that attempt's worker by its registered `grpc://` or `ipc://` URL (the decode worker in PD mode). Their error responses, and Responses API responses, do not carry it. The [Routed Worker Header](../routing/sticky-sessions.md#routed-worker-header) section covers the header in detail, including version availability.
 
+### Retries Stay on the First Attempt's Runtime and Transport
+
+A request served by gRPC and ZMQ workers is prepared once and built for the runtime (for example SGLang or vLLM) and transport (gRPC or ZMQ) of the worker the first attempt selected; the prepared request cannot be rebuilt for another runtime or transport once the original body is gone. Every retry therefore selects among the model's workers of that same runtime on that same transport. In a pool that serves one model with a mix of runtimes, or with gRPC workers beside ZMQ workers, a retry never crosses to workers of another kind, even when they are idle. In PD mode this holds for both sides: the retry selects its prefill and its decode among the workers of the retained runtime and transport.
+
+When every worker of that runtime and transport is unhealthy or circuit-open, the retry fails with the `503` `no_available_workers` refusal ([Never Retried](#never-retried)), even while workers of another runtime or transport serve the model.
+
+Two kinds of request are pinned from their first attempt, not only when retried. [Decisions](../../reference/api/openai.md#decisions) requests (selected-token scoring) and requests that name a LoRA adapter (`lora_path`, or `lora_id` on `/generate`) select only SGLang workers connected over gRPC, so a mixed-runtime pool cannot silently run a LoRA request on the base model.
+
+For requests served by gRPC and ZMQ workers, a retry is decided by the gateway's own worker selection even when a [Grand Central controller](../routing/load-balancing.md#grand-central) places first attempts: the controller is never asked for a retry. Nor is it asked for the two pinned kinds of request above — their first attempts are the gateway's own selection too.
+
+HTTP workers take no such pin: the HTTP router rebuilds the request body for each attempt, so its retries can move to any available HTTP worker of the model, whatever runtime it runs. Under a Grand Central controller the HTTP router also asks the controller for every attempt, retries included.
+
 ### When a Worker Answers 500
 
-A `500` a worker produced itself — its own response on the HTTP wire, or a gRPC `INTERNAL` status from the engine — is the worker's definitive answer for the request: replaying the same payload on the same worker costs the same work for the same answer. Retries of the request move to other available workers and never return to a worker that answered `500`, however many attempts remain. The exclusion holds even when every other worker has already been tried, and for a request targeted with `X-SMG-Target-Worker`. It is also per request: the worker stays selectable for other requests, and its circuit breaker takes the request's one failure as usual.
+A `500` a worker produced itself — its own response on the HTTP wire, or a gRPC `INTERNAL` status from the engine — is the worker's definitive answer for the request: replaying the same payload on the same worker costs the same work for the same answer. Retries of the request move to other available workers — for gRPC and ZMQ workers, others on the [first attempt's runtime and transport](#retries-stay-on-the-first-attempts-runtime-and-transport) — and never return to a worker that answered `500`, however many attempts remain. The exclusion holds even when every other worker has already been tried, and for a request targeted with `X-SMG-Target-Worker`. It is also per request: the worker stays selectable for other requests, and its circuit breaker takes the request's one failure as usual.
 
 In PD mode, on HTTP and gRPC workers alike, the exclusion covers only the worker that answered the `500`, not the whole prefill/decode pair: the partner stays selectable, and the next attempt selects a pair again with another available worker of the failed worker's kind — prefill or decode. When no worker of that kind is left to take the request, the `500` goes back to the client as the worker's own answer, not as a `no_available_workers` refusal.
 
@@ -105,7 +117,7 @@ Only the worker's own `500` is definitive. The `502` the gateway returns when th
 | HTTP workers: JSON requests with a buffered body (regular and PD mode) | Yes. Each retry selects a worker again, or a prefill/decode pair in PD mode |
 | HTTP workers: JSON requests with a streamed body | No. One attempt; see [Retries and Request Bodies](#retries-and-request-bodies) |
 | HTTP workers: audio transcriptions | Yes, when the audio fits in `--max-buffered-request-bytes`: the router holds the audio to rebuild the multipart form, and each retry selects a worker again. Larger audio gets a single attempt |
-| gRPC and ZMQ workers: Chat Completions, Completions, `/generate`, Messages, audio transcriptions | Yes. The request is prepared once (tokenization, tenant rate limiting); each retry selects workers again and re-sends the prepared request. Transcription audio larger than `--max-buffered-request-bytes` gets a single attempt |
+| gRPC and ZMQ workers: Chat Completions, Completions, `/generate`, Messages, audio transcriptions | Yes. The request is prepared once (tokenization, tenant rate limiting); each retry selects workers again on the [first attempt's runtime and transport](#retries-stay-on-the-first-attempts-runtime-and-transport) and re-sends the prepared request. Transcription audio larger than `--max-buffered-request-bytes` gets a single attempt |
 | gRPC and ZMQ workers: Responses, Embeddings, Classify | No |
 | External providers: OpenAI Chat Completions, Gemini Interactions | Yes. OpenAI Chat Completions retries against the same provider endpoint |
 

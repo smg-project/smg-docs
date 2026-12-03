@@ -580,7 +580,7 @@ When a request with media carries something the prepared-input handoff cannot ta
 - `session_params` or `return_hidden_states`, or more than 1024 media items: `prepared-input requires at most 1024 media items without session params or hidden states`.
 - A Chat Completions request that names a LoRA adapter (`lora_path`): `prepared-input does not support a LoRA adapter`.
 - Per-item `fps` or `max_long_side_pixel` hints (see [Frame Sampling](../architecture/multimodal.md#frame-sampling)): the prepared-input handoff carries no per-item hints, so a hinted request is refused with `multimodal_hint_unsupported_in_worker_mode` rather than served with the hints dropped.
-- Media references totaling more than 255 MiB, with a remote URL counted at its text length (not the media behind it) and inline media at its base64-encoded (`data:` URL) size: `managed media references exceed the 255 MiB control payload limit`.
+- Media references totaling more than 255 MiB: `managed media references exceed the 255 MiB control payload limit`. A remote URL counts at its URL text length, not the media behind it; inline media counts at its base64-encoded `data:` URL size.
 
 `--encode-policy` picks the encode workers. With the default `consistent_hashing`, the pick is load-bounded: a repeated image still lands on its usual encode worker, but an item whose encoder is hot — above its share of the pool's in-flight load, or at its advertised `max_running_requests` — spills to the next encoder on the ring instead of queueing.
 

@@ -173,7 +173,7 @@ smg launch \
 
 Engines keep separate prefix caches for requests that differ in a cache salt, an extra cache key or a LoRA adapter, even when the prompts are identical. `cache_aware` mirrors this: it derives a cache namespace from the request's partition fields and keys the trees and the hash index under it, so requests in different namespaces never match each other.
 
-The partition fields are `cache_salt`, `extra_key` and the LoRA adapter (`lora_path`, or `lora_id` on `/generate`), read from Chat Completions, Completions, Messages and `/generate` request bodies. An empty string counts as unset, and a request without any of these fields routes exactly as before.
+The partition fields are `cache_salt`, `extra_key` and the LoRA adapter (`lora_path`, or `lora_id` on `/generate`), read from Chat Completions, Completions, Messages and `/generate` request bodies. An empty string counts as unset, and a request without any of these fields routes without a cache partition.
 
 - HTTP workers receive the fields in the forwarded request body, as the client sent them.
 - To gRPC and ZMQ workers, the gateway forwards `cache_salt` and `extra_key` on the wires whose engines apply them: the vLLM wire carries `cache_salt`, the SGLang wire carries `cache_salt` and `extra_key`, and the TokenSpeed, TRT-LLM and MLX wires carry neither.

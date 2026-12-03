@@ -94,9 +94,9 @@ When every worker of that runtime and transport is unhealthy or circuit-open, th
 
 Two kinds of request are pinned from their first attempt, not only when retried. [Decisions](../../reference/api/openai.md#decisions) requests (selected-token scoring) and requests that name a LoRA adapter (`lora_path`, or `lora_id` on `/generate`) select only SGLang workers connected over gRPC, so a mixed-runtime pool cannot silently run a LoRA request on the base model.
 
-A retry is decided by the gateway's own worker selection even when a [Grand Central controller](../routing/load-balancing.md#grand-central) places first attempts: the controller is never asked for a retry. Nor is it asked for the two pinned kinds of request above — their first attempts are the gateway's own selection too.
+For requests served by gRPC and ZMQ workers, a retry is decided by the gateway's own worker selection even when a [Grand Central controller](../routing/load-balancing.md#grand-central) places first attempts: the controller is never asked for a retry. Nor is it asked for the two pinned kinds of request above — their first attempts are the gateway's own selection too.
 
-HTTP workers take no such pin: the HTTP router rebuilds the request body for each attempt, so its retries can move to any available HTTP worker of the model, whatever runtime it runs.
+HTTP workers take no such pin: the HTTP router rebuilds the request body for each attempt, so its retries can move to any available HTTP worker of the model, whatever runtime it runs. Under a Grand Central controller the HTTP router also asks the controller for every attempt, retries included.
 
 ### When a Worker Answers 500
 

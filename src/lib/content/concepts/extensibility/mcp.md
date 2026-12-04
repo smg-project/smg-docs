@@ -82,11 +82,17 @@ On gRPC workers, a follow-up Responses request can send a previous response's MC
 | `protocol` | Servers | Connection |
 |------------|---------|------------|
 | `stdio` | Static only | SMG starts `command` with `args` as a child process and speaks MCP over its stdin and stdout. The process inherits SMG's environment plus `envs`, and its stderr goes to SMG's stderr. |
-| `streamable` | Static and dynamic | Streamable HTTP to `url`. `token` is sent as `Authorization: Bearer <token>`, `headers` are added to every request, and the TCP connect timeout is 10 seconds. A redirect is followed only inside the origin of `url` — same scheme, host, and port, where an omitted port counts as the scheme's default, so `http://host` and `http://host:80` are one origin — and for at most 10 hops (a longer chain fails with `too many redirects`). A redirect to any other origin fails the connection with `a redirect outside the origin of the server entry is not followed`, and the token and headers never reach the redirect's target. |
+| `streamable` | Static and dynamic | Streamable HTTP to `url`. `token` is sent as `Authorization: Bearer <token>`, `headers` are added to every request, and the TCP connect timeout is 10 seconds. Redirects are followed only inside the origin of `url` (see [Redirects](#redirects)). |
 | `sse` | None | The legacy HTTP+SSE transport is not supported. A server configured with it fails to connect with `the SSE client transport was removed in rmcp 1.7; use 'protocol: streamable' instead`. |
 
 !!! warning "Dynamic URLs that contain `/sse`"
     SMG treats a request's `server_url` (or a Messages API server `url`) that contains `/sse` as a legacy SSE endpoint, so the connection fails. Point requests at the server's Streamable HTTP endpoint. Only `http://` and `https://` URLs are accepted; SMG skips any other scheme.
+
+#### Redirects
+
+A streamable connection, static or dynamic, follows an HTTP redirect only inside the origin of the server entry's URL: the same scheme, host, and port, where an omitted port counts as the scheme's default, so `http://host` and `http://host:80` are one origin. At most 10 hops are followed; a longer chain fails with `too many redirects`.
+
+A redirect to any other origin fails the connection with `a redirect outside the origin of the server entry is not followed`, and the entry's `token` and `headers` are never sent to the redirect's target.
 
 ### Static Servers
 
@@ -491,7 +497,7 @@ How streams are filtered depends on the backend. On an OpenAI-compatible provide
 | Startup fails with `Failed to parse MCP config from <path>` | YAML syntax error, an invalid value, or a missing `servers` key | Fix the file. Use `servers: []` if you have no static servers. |
 | `424` with code `connect_mcp_server_failed` | A Responses request named an `mcp` tool and no MCP server could be bound | Check `server_url` (`http://` or `https://`, without `/sse`) and `authorization`. For a tool without `server_url`, make sure `server_label` matches the `name` of a static server that has connected. |
 | `502` with code `mcp_connection_failed` | No server in a Messages request's `mcp_servers` could be connected | Check each `url` and `authorization_token`. |
-| Connecting to a streamable server fails with `a redirect outside the origin of the server entry is not followed` | The server answered the connect with a redirect to a different scheme, host, or port. SMG follows a redirect only inside the origin of the entry's URL (see [Transports](#transports)), so the entry's `token` and `headers` were not sent to the redirect's target; the error does not name that target. | Find where the server redirects — check its logs, or query the URL directly — and point the entry's `url` or `server_url` there. A redirect inside the origin, such as the same path with a trailing slash, is followed. |
+| Connecting to a streamable server fails with `a redirect outside the origin of the server entry is not followed` | The server answered the connect with a redirect to a different scheme, host, or port (see [Redirects](#redirects)). The entry's `token` and `headers` were not sent to the redirect's target, and the error does not name that target. | Find where the server redirects — check its logs, or query the URL directly — and point the entry's `url` or `server_url` there. A redirect inside the origin, such as the same path with a trailing slash, is followed. |
 | `mcp_call` fails with `Tool call timed out after 120s` | The server took longer than the per-call timeout | Make the tool faster or split the work. The timeout can't currently be changed. |
 | `mcp_call` fails with `Tool call outcome unknown` | The connection dropped during a call to a tool not marked read-only or idempotent, so SMG did not re-issue it (see [Interrupted Calls](#interrupted-calls)) | Check the server. Retry only if the tool is safe to run twice; for SMG to re-issue such calls, have the server list the tool with `readOnlyHint` or `idempotentHint` set to `true`. |
 | `mcp_call` fails with `Server access denied: ambiguous MCP connection for '<name>'` | The same `server_url` was used with different credentials; the quoted name is the request's name for the server (see [Ambiguous Pooled Connections](#ambiguous-pooled-connections)) | Send a single credential to each URL. |

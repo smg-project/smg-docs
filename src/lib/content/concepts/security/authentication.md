@@ -146,7 +146,7 @@ SMG refuses to start on a malformed mapping: one without `=`, or with a gateway 
 SMG reads role values from the configured `--jwt-role-claim` (default: `roles`). Each role claim may be a string or an array of strings.
 
 - Without `--jwt-role-mapping`, only the configured claim is read: the first of its values equal to `admin` or `user` (ignoring case) sets the role. A token without the configured claim gets the `user` role, whatever its other claims hold — an `admin` in `groups`, for example, counts for nothing.
-- With `--jwt-role-mapping`, the first value that has a mapping sets the role; unmapped values are ignored. A token without the configured claim is read further: SMG falls back to the `role`, `roles`, `groups`, and `group` claims, collecting the values of all of them in that order, and here too only mapped values count — a `groups` value of `admin` that the mapping does not hold leaves the token with the `user` role.
+- With `--jwt-role-mapping`, the first value that has a mapping sets the role; unmapped values are ignored. When the token lacks the configured claim, SMG falls back to the `role`, `roles`, `groups`, and `group` claims, collecting the values of all of them in that order, and here too only mapped values count — a `groups` value of `admin` that the mapping does not hold leaves the token with the `user` role.
 
 If no role is found, the user defaults to the `user` role.
 

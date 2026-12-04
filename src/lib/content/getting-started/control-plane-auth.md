@@ -113,7 +113,7 @@ SMG checks the token's signature (RS256, RS384, RS512, ES256, or ES384, with the
 
 - The role comes from the claim named by `--jwt-role-claim` (default `roles`). `--jwt-role-claim` is a flag of the Rust `smg` binary; the Python launcher (`pip install smg`, and the container image) always uses `roles`.
 - Without `--jwt-role-mapping`, only that claim is read: a value of `admin` or `user` (in any case) in it is used as the role. A token without that claim gets the `user` role — an `admin` in its `groups` or any other claim counts for nothing.
-- With mappings, only mapped values count — an unmapped `admin` is ignored. A token missing the configured claim is read further: SMG falls back to the `role`, `roles`, `groups`, and `group` claims, collecting the values of all of them in that order, where again only mapped values count. A token with no mapped value gets the `user` role: it may `GET` and `HEAD` control-plane routes (except the admin-only reads `GET /config` and `GET /rate-limits/tenants`), and any other method answers it with `403`.
+- With mappings, only mapped values count — an unmapped `admin` is ignored. When the token lacks the configured claim, SMG falls back to the `role`, `roles`, `groups`, and `group` claims, collecting the values of all of them in that order, where again only mapped values count. A token with no mapped value gets the `user` role: it may `GET` and `HEAD` control-plane routes (except the admin-only reads `GET /config` and `GET /rate-limits/tenants`), and any other method answers it with `403`.
 
 Optional explicit JWKS URI:
 

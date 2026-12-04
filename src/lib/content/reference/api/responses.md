@@ -1462,9 +1462,9 @@ On the Redis backend, an item that retention (`--redis-retention-days`) has expi
 likewise never listed and does not count toward the page's `limit`: the read continues past
 expired entries to fill the page from the items still retained. The one exception is a
 run of 32 or more consecutive expired items with no retained item among them, which can
-read as the end of the list: an `order=asc` list of a conversation whose oldest items
-have expired can therefore return a short or empty page with `has_more: false` even
-though newer items remain.
+read as the end of the list, so an `order=asc` list of a conversation whose oldest items
+have expired can return a short or empty page with `has_more: false` even though newer
+items remain.
 
 The default `desc` order never skips retained items, since retention expires the
 oldest items first. A full `desc` page whose following items have all expired can

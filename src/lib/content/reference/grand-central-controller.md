@@ -76,7 +76,7 @@ Startup checks the whole configuration and refuses to start, naming the first fa
 - `--tls-cert` without `--tls-key` or the reverse; a client CA without server TLS; `--identity-as-told` naming an unknown listener, or one whose scope has a client CA.
 - Lease timings out of order; a shared lease behind a wildcard gateway listener without `--advertise-address`; a malformed or wildcard advertise address; a Kubernetes lease duration that is not whole seconds; `--spec-store` beside a shared lease.
 - A zero `--shutdown-grace-period-secs`; a settle window over half the grace; a zero `--load-monitor-interval`; an overload threshold out of its bounds.
-- A [worker-discovery](#worker-discovery) flag without a provider; a worker key beside a key file; a client certificate without its key or the reverse; a credential file that does not read.
+- A flag for discovered workers — the worker key, the client identity and CAs, the check interval or the startup timing — without a provider ([worker discovery](#worker-discovery)); a worker key beside a key file; a client certificate without its key or the reverse; a credential file that does not read.
 
 ---
 
@@ -150,7 +150,7 @@ The controller takes the gateway's worker-discovery flags under the same names a
 
 **A client identity and private CAs for a found worker's dial.** `--client-cert-path` and `--client-key-path`, given together or not at all, name the PEM client certificate and key the controller presents to discovered workers, and `--ca-cert-paths` names PEM CA certificates their TLS certificates are verified against beside the host's trust store — several paths per flag, and the flag repeats. So a worker served under a private CA, or one that requires mutual TLS, can be found and registered. The files are read once, at startup; a file that cannot be read or is empty, a CA file that holds no readable certificate, and a certificate and key that make no identity are each refused, under the flag that names them. They act on a found HTTP worker's dials — the registration's and the probes' and polls' behind it; a found gRPC worker's channel is cleartext and takes neither, and a worker registered through `RegisterWorker` is dialed without them. Start every replica with the same files, as with the key.
 
-The worker key, the client identity, the check interval and the three startup-timing flags are for discovered workers alone: each needs a discovery provider and is refused at startup without one, and the two key variables are read only when a provider is selected.
+The worker key, the client identity and CAs, the check interval and the three startup-timing flags are for discovered workers alone: each needs a discovery provider and is refused at startup without one, and the two key variables are read only when a provider is selected.
 
 ---
 

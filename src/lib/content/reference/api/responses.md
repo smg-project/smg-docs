@@ -1464,11 +1464,13 @@ expired entries to fill the page from the items still retained. The one exceptio
 run of 32 or more consecutive expired items with no retained item among them, which can
 read as the end of the list: an `order=asc` list of a conversation whose oldest items
 have expired can therefore return a short or empty page with `has_more: false` even
-though newer items remain. The default `desc` order never skips retained items, since
-retention expires the oldest items first, but a full page whose following items have
-all expired can answer `has_more: true`; the next request then returns an empty page
-with `has_more: false`. Once the conversation record itself has expired, the route
-answers `404`. See
+though newer items remain.
+
+The default `desc` order never skips retained items, since retention expires the
+oldest items first. A full `desc` page whose following items have all expired can
+still answer `has_more: true`; the next request then returns an empty page with
+`has_more: false`. Once the conversation record itself has expired, the route answers
+`404`. See
 [Retention and Item Listing](../../concepts/data/chat-history.md#retention-and-item-listing).
 
 ---

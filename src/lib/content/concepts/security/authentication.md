@@ -82,7 +82,7 @@ JWT (JSON Web Token) authentication allows integration with OIDC-compliant ident
 | `--jwt-role-claim` | - | Claim name containing roles (default: `roles`) |
 | `--jwt-role-mapping` | - | Map IDP roles to gateway roles |
 
-The environment variables and `--jwt-role-claim` belong to the Rust `smg` binary. The Python launcher (`smg launch` from pip, and the container image) takes only the flags and always uses the default `roles` claim (with the fallbacks in [Supported Claims](#supported-claims)). See [Python Launcher Differences](../../reference/configuration.md#python-launcher-differences).
+The environment variables and `--jwt-role-claim` belong to the Rust `smg` binary. The Python launcher (`smg launch` from pip, and the container image) takes only the flags and always uses the default `roles` claim (see [Supported Claims](#supported-claims)). See [Python Launcher Differences](../../reference/configuration.md#python-launcher-differences).
 
 ### Basic Setup
 
@@ -143,10 +143,10 @@ SMG refuses to start on a malformed mapping: one without `=`, or with a gateway 
 
 ### Supported Claims
 
-SMG reads role values from the configured `--jwt-role-claim` (default: `roles`). Only when the token has no such claim does it fall back to the `role`, `roles`, `groups`, and `group` claims, collecting the values of all of them in that order. Each claim may be a string or an array of strings.
+SMG reads role values from the configured `--jwt-role-claim` (default: `roles`). Each role claim may be a string or an array of strings.
 
-- Without `--jwt-role-mapping`, the first value equal to `admin` or `user` (ignoring case) sets the role.
-- With `--jwt-role-mapping`, the first value that has a mapping sets the role; unmapped values are ignored.
+- Without `--jwt-role-mapping`, only the configured claim is read: the first of its values equal to `admin` or `user` (ignoring case) sets the role. A token without the configured claim gets the `user` role, whatever its other claims hold — an `admin` in `groups`, for example, counts for nothing.
+- With `--jwt-role-mapping`, the first value that has a mapping sets the role; unmapped values are ignored. A token without the configured claim is read further: SMG falls back to the `role`, `roles`, `groups`, and `group` claims, collecting the values of all of them in that order, and here too only mapped values count — a `groups` value of `admin` that the mapping does not hold leaves the token with the `user` role.
 
 If no role is found, the user defaults to the `user` role.
 

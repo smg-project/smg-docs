@@ -814,7 +814,9 @@ A document in which any binding matches by `match.tenant` or `match.priority` al
 
 ### Holding a Binding to Labelled Workers
 
-A document's binding can hold its requests to the workers that carry **labels**. `view.labels` declares the label selectors the document may use — up to 64, each a `key` or a `key=value` with no empty side — and a binding lists the ones it holds its workers to in `match.labels`, each an entry of `view.labels` written the same way, each at most once. A worker's labels are the `labels` map of its [worker spec](../../getting-started/multiple-workers.md#worker-configuration-options): `key=value` asks for that exact value, a bare `key` takes the label under any value, and a worker must carry every selector the binding lists.
+A document's binding can hold its requests to the workers that carry **labels**. `view.labels` declares the label selectors the document may use — up to 64, each a `key` or a `key=value` with no empty side — and a binding lists the ones it holds its workers to in `match.labels`, each an entry of `view.labels` written the same way, each at most once.
+
+A worker's labels are the `labels` map of its [worker spec](../../getting-started/multiple-workers.md#worker-configuration-options): `key=value` asks for that exact value, a bare `key` takes the label under any value, and a worker must carry every selector the binding lists.
 
 The document the routing flags mean lists no labels; the field is one for a [supplied document](#supplying-a-document), or one a [Grand Central controller](../../reference/grand-central-controller.md#a-gateway-under-the-controller) pushes.
 

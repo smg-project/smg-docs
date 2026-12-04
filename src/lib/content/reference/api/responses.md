@@ -1459,7 +1459,7 @@ items that remain, so `first_id`, `last_id`, and `has_more` describe the returne
 `data`.
 
 On the Redis backend, an item that retention (`--redis-retention-days`) has expired is
-likewise never listed and does not count toward the page: the read continues past
+likewise never listed and does not count toward the page's `limit`: the read continues past
 expired entries to fill the page from the items still retained. The one exception is a
 run of 32 or more consecutive expired items with no retained item among them, which can
 read as the end of the list: an `order=asc` list of a conversation whose oldest items
@@ -1469,8 +1469,10 @@ though newer items remain.
 The default `desc` order never skips retained items, since retention expires the
 oldest items first. A full `desc` page whose following items have all expired can
 still answer `has_more: true`; the next request then returns an empty page with
-`has_more: false`. Once the conversation record itself has expired, the route answers
-`404`. See
+`has_more: false`.
+
+Once the conversation record itself has expired, the route answers `404` as for an
+unknown conversation. See
 [Retention and Item Listing](../../concepts/data/chat-history.md#retention-and-item-listing).
 
 ---

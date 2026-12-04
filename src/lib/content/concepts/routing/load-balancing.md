@@ -832,7 +832,9 @@ bindings:
 
 Here every `chat-` request runs `reserved`, on a worker whose `tier` label is `gold`, and the second binding takes none of them. `match.labels` is the one `match` field that chooses no request: a binding takes the requests its other fields take, holds them to the labelled workers, and no later binding is read for them. An empty list sets nothing.
 
-Each request is held to the labels of the binding that takes it: where a fact of the request — [the caller](#matching-requests-by-their-caller), say — chooses between a labelled binding and one without labels, each binding's requests are held its own way. Under `pd-pair` a fact of the request can choose the labels a pair is held to: each of the pair's decisions — a decode decided again after its prefill included — holds the pair's sides to the labels of the binding that takes its request. Under `epd` the bindings that can take one model's requests must list the same `match.labels`, and a differing list is refused by the later binding's path, naming the earlier one.
+Each request is held to the labels of the binding that takes it: where a fact of the request — [the caller](#matching-requests-by-their-caller), say — chooses between a labelled binding and one without labels, each binding's requests are held its own way.
+
+Under `pd-pair` and `epd` alike, a fact of the request can choose the labels a pair is held to: each of the pair's decisions — a decode decided again after its prefill included — holds the pair's sides to the labels of the binding that takes its request, and a request that carries media holds its encoders to the same binding's labels.
 
 The whole decision runs among the labelled workers — scoring, session pins and overload vetoes alike:
 

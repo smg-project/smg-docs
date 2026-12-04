@@ -714,7 +714,7 @@ In PD mode, `--prefill-policy` and `--decode-policy` set each leg's policy and d
 
 ## Grand Central
 
-`--grand-central on|off` (default `off`) chooses who places requests. With `off`, the classic policies above place them. With `on`, the gateway starts **Grand Central**, a policy engine that places every request under a **policy document**: a description of placement built from profiles of filter, score and pick stages, bindings that tie profiles to models (and, where you choose, to [callers](#matching-requests-by-their-caller)), and plans for PD pairs and EPD requests.
+`--grand-central on|off` (default `off`) chooses who places requests. With `off`, the classic policies above place them. With `on`, the gateway starts **Grand Central**, a policy engine that places every request under a **policy document**: a description of placement built from profiles of filter, score and pick stages, bindings that tie profiles to models (and, where you choose, to [callers](#matching-requests-by-their-caller) or to [labelled workers](#holding-a-binding-to-labelled-workers)), and plans for PD pairs and EPD requests.
 
 You do not have to write a document. With `on` alone, Grand Central runs the document your routing flags mean: each of the ten policies is a document preset of the same name, your policy's tuning flags land in the preset's stages, and the [overload protection](../reliability/overload-protection.md) on/off switch and shed choice land on every binding. Placement follows your flags as before, now decided by Grand Central.
 
@@ -811,6 +811,44 @@ A request whose route resolves no caller is of no tenant and in band `0`: no `ma
 A `pd-pair` binding can match by both fields: a pair's request states its caller on the HTTP and gRPC pair routes alike. An `epd` binding can match by neither — an encode request states no caller — and a document that sets either field on one is refused by the field's path.
 
 A document in which any binding matches by `match.tenant` or `match.priority` also takes no [shadow](#shadow-profiles): a `shadow` on any of its bindings, matching by the caller or not, is refused by its path.
+
+### Holding a Binding to Labelled Workers
+
+A document's binding can hold its requests to the workers that carry **labels**. `view.labels` declares the label selectors the document may use — up to 64, each a `key` or a `key=value` with no empty side — and a binding lists the ones it holds its workers to in `match.labels`, each an entry of `view.labels` written the same way, each at most once. A worker's labels are the `labels` map of its [worker spec](../../getting-started/multiple-workers.md#worker-configuration-options): `key=value` asks for that exact value, a bare `key` takes the label under any value, and a worker must carry every selector the binding lists.
+
+The document the routing flags mean lists no labels; the field is one for a [supplied document](#supplying-a-document), or one a [Grand Central controller](../../reference/grand-central-controller.md#a-gateway-under-the-controller) pushes.
+
+```yaml
+view:
+  labels: [tier=gold]
+bindings:
+  - match: { model: "chat-*", labels: [tier=gold] }
+    profile: reserved
+  - match: { model: "chat-*" }
+    profile: shared
+```
+
+Here every `chat-` request runs `reserved`, on a worker whose `tier` label is `gold`, and the second binding takes none of them. `match.labels` is the one `match` field that chooses no request: a binding takes the requests its other fields take, holds them to the labelled workers, and no later binding is read for them. Each request is held to the labels of the binding that takes it: where a fact of the request — [the caller](#matching-requests-by-their-caller), say — chooses between a labelled binding and one without labels, each binding's requests are held its own way. Under `pd-pair` and `epd` the bindings that can take one model's requests must list the same `match.labels`, and a differing list is refused by the later binding's path, naming the earlier one. An empty list sets nothing.
+
+The whole decision runs among the labelled workers — scoring, session pins and overload vetoes alike:
+
+- **When no worker of the request's pool carries the labels**, the request is shed rather than spilled to an unlabelled worker: a `503` with the `no_available_workers` code and a `Retry-After`, terminal for [retries](../reliability/retries.md), whose [refusal log line](../../getting-started/logging.md) names the shed, `binding-labels`. A worker that registers with the labels takes the next request. A pool with no workers at all, or a model no binding takes, is refused as it always is.
+- **Under the `pd-pair` and `epd` plans** the labels hold each of the request's lists on its own: the prefills, the decodes and the encoders. The shed names the first side left without a labelled worker — the prefills, then the decodes; a shed for the encoders names no side. A request that carries no media item is held to no encoder.
+- **An [`X-SMG-Target-Worker`](#routing-headers) index** keeps counting every worker of the list, the ones the labels leave out included. An index that reaches a labelled worker takes the request there; one that reaches any other worker sheds it, under `target-worker`, instead of moving it. A pair that names a worker counts each side the same way.
+- **A session pin** (a document's `sessions` rule) is followed only among the workers that carry the labels. A pin on a worker outside them is not followed: the request is placed among the labelled workers and pinned there. The key keeps both pins, and a binding without the labels still follows the first.
+- **The [overload](../reliability/overload-protection.md) verdict** counts the labelled workers alone: under a binding that sheds when every worker it could use is vetoed, a request whose labelled workers are all over their thresholds is shed as saturated even while an unlabelled worker has room.
+
+Under a Grand Central controller the labels hold on both roads: the controller holds the requests the gateway asks it for, and the gateway's own engine holds the ones it decides itself.
+
+#### Labels and the Router-Family Draw
+
+In [IGW mode](../../getting-started/multiple-workers.md#dynamic-workers-with-igw-mode) the gateway runs several **router families** at once — regular HTTP and gRPC, PD over either wire, and EPD — and draws one per request, by default with probability proportional to each family's worker-pool sizes. With Grand Central on, the document in force shapes that draw for a model's requests:
+
+- The draw first asks the model's plan, where families of both kinds have weight: a model bound to the single plan alone is drawn among the regular families, and one bound to `pd-pair` or `epd` among the pair families. Where no binding places the model at all, the pools' sizes stand.
+- Under a labelled binding, each family the binding places is weighed by the workers of its pools that carry the labels, so a family that holds none takes no request of the model. A pair family weighs its two sides' labelled workers together, and weighs nothing where either side holds none; under `epd` its labelled encoders add to its weight but never empty it — a family whose encoders carry no label still takes requests, and its route sheds only the ones that carry a media item.
+- Three draws keep the families' sizes instead of the label counts: a request that names no model (the draw holds no model to find a binding by), a model whose first binding matches on a fact of the request — its prompt size, a header, [the caller](#matching-requests-by-their-caller) or the priority band — and a model whose labels leave no family a worker. The drawn family's router then holds each request to its binding's labels, or sheds it under `binding-labels` as above.
+
+A request to an [external provider](../../getting-started/external-providers.md) reads no binding, and neither does a call the gateway sends to every worker or to the first healthy one. A request that names no model is placed under the one model the gateway serves; where it serves several, it is placed under the wildcard `unknown`, which a labelled binding that names a model does not take.
 
 ### Shadow Profiles
 

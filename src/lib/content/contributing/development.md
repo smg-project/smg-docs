@@ -506,7 +506,7 @@ cargo test --locked -p smg-response-template --features symphony \
   --lib --test layout -- --nocapture
 ```
 
-Keep the three packages in one `cargo test` invocation, as CI does, so every `bellwether_*` target builds with the same features (the `smg/tokenizers-v1` spelling also needs `smg` among the selected packages). The response-template targets are a separate invocation, as in CI: the crate builds with its own `symphony` feature, which compiles the lowering the oracle tests check.
+Keep the three packages in one `cargo test` invocation, as CI does, so every `bellwether_*` target builds with the same features (the `smg/tokenizers-v1` spelling also needs `smg` among the selected packages). The response-template targets run in a separate invocation, as in CI: the crate builds with its own `symphony` feature, which compiles the lowering the oracle tests check.
 
 On the first run the tests download each model's tokenizer files from Hugging Face into the gitignored `.tokenizer_cache/bellwether/`.
 

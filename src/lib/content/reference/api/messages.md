@@ -545,7 +545,7 @@ messages.0.content.0: document source type 'file' is not supported; send the doc
 
 A document inside a `tool_result` is not refused: a tool result contributes its text and its images to the rendered prompt, never its documents, so a `file` source there is never read.
 
-A replayed server-tool result (`web_fetch_tool_result`, `code_execution_tool_result`, `bash_code_execution_tool_result`, or `text_editor_code_execution_tool_result`) or a `container_upload` block is refused wherever it stands — in a user, an assistant, or a `system`-role message: this pipeline runs no server tools, so the rendered prompt cannot carry the block. The refusal is `400` (`process_messages_failed`), before any worker takes part, and the error names the block and its position:
+A replayed server-tool result (`web_fetch_tool_result`, `code_execution_tool_result`, `bash_code_execution_tool_result`, or `text_editor_code_execution_tool_result`) or a `container_upload` block is refused wherever it stands — in a user, an assistant, or a `system`-role message. This pipeline runs no server tools, so the rendered prompt cannot carry the block. The refusal is `400` (`process_messages_failed`), before any worker takes part, and the error names the block and its position:
 
 ```text
 messages.1.content.1: block type 'bash_code_execution_tool_result' is not supported on an engine route, which runs no server tools; send the turn to a provider route or drop the block

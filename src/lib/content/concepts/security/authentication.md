@@ -111,6 +111,10 @@ smg \
 
 Without `--jwt-jwks-uri`, SMG fetches the discovery document at startup. Either way, SMG fetches the key set on first use and caches it for an hour.
 
+Only one fetch of the key set runs at a time: token validations that arrive while a fetch is underway wait for it and share its result, so a burst of validations costs the identity provider a single request.
+
+When a fetch fails, SMG waits before fetching again — 1 second after the first failure, doubling with each consecutive failure up to 60 seconds. Inside that wait, token validations that need the key set are rejected with the failed fetch's error, without a request to the identity provider. The first validation after the wait has passed triggers the next fetch, and a successful fetch ends the wait.
+
 The discovery document's `issuer` must be identical to the configured `--jwt-issuer`: a document naming another issuer — even one differing only in a trailing slash — is refused, and JWT initialization fails.
 
 Tokens must carry a `kid` header that names a key in the set. When a token names a key the cached set doesn't have, SMG fetches the set again, which is how a rotated key gets picked up. This refetch happens at most once a minute, and a failed fetch also counts against the minute. Until the minute has passed, tokens naming unknown keys are rejected without a request to the identity provider.

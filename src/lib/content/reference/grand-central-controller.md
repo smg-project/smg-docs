@@ -76,7 +76,7 @@ Startup checks the whole configuration and refuses to start, naming the first fa
 - `--tls-cert` without `--tls-key` or the reverse; a client CA without server TLS; `--identity-as-told` naming an unknown listener, or one whose scope has a client CA.
 - Lease timings out of order; a shared lease behind a wildcard gateway listener without `--advertise-address`; a malformed or wildcard advertise address; a Kubernetes lease duration that is not whole seconds; `--spec-store` beside a shared lease.
 - A zero `--shutdown-grace-period-secs`; a settle window over half the grace; a zero `--load-monitor-interval`; an overload threshold out of its bounds.
-- A flag for discovered workers — the worker key, the client identity and CAs, the check interval or the startup timing — without a provider ([worker discovery](#worker-discovery)); a worker key beside a key file; a client certificate without its key or the reverse; a credential file that does not read; a check interval or a startup timing out of its bounds.
+- A flag for discovered workers — the worker key, the client identity and CAs, the check interval or the startup timing — without a provider ([worker discovery](#worker-discovery)); a worker key beside a key file; a client certificate without its key or the reverse; a credential file that cannot be read; a check interval or a startup timing out of its bounds.
 
 ---
 

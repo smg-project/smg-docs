@@ -464,7 +464,7 @@ cargo test --locked -p smg-wasm
 
 The tests named `bellwether_*` in `crates/tokenizer/tests/`, `crates/symphony/tests/`, and `model_gateway/tests/` compare the tokenizer's encode and incremental decode, Symphony's output parsers, and the gateway's chat-template rendering with reference fixtures recorded by [bellwether](https://github.com/smg-project/bellwether): for each model at a pinned Hugging Face revision, what the checkpoint's own template and tokenizer produce. The tests are opt-in: without the `BELLWETHER_FIXTURES` environment variable each one prints a skip notice and passes, so a plain `cargo test` never exercises them.
 
-The response-template crate's tests read the same tree: the tree's `patterns/` directory records what Python's `regex` module gives for the patterns public response templates write, and the crate's unit tests and `layout` integration test check the crate's lowering to Symphony against that oracle. The tests that read the oracle skip with a notice when `BELLWETHER_FIXTURES` is unset, like the `bellwether_*` tests.
+The response-template crate's tests read the same tree: its `patterns/` directory records what Python's `regex` module gives for the patterns public response templates write, and the crate's unit tests and `layout` integration test check the crate's lowering to Symphony against that oracle. The tests that read the oracle skip with a notice when `BELLWETHER_FIXTURES` is unset, like the `bellwether_*` tests.
 
 CI runs all of these tests in the `Bellwether Fixtures` workflow when a PR touches the code they cover — `crates/protocols/`, `crates/worker/`, `crates/tokenizer/`, `crates/symphony/`, `crates/response_template/`, `model_gateway/src/routers/grpc/`, or the `bellwether_*` test files — or `Cargo.toml`, `Cargo.lock`, or the fixture pin. The fixtures come from the bellwether commit in `.github/versions/bellwether.ref`; a PR that changes that hash runs against the new fixtures.
 
@@ -500,8 +500,8 @@ export SOURCE_DATE_EPOCH=1791979200   # 2026-10-14 12:00 UTC
 cargo test --locked -p llm-tokenizer -p smg -p smg-symphony \
   --features smg/tokenizers-v1 --test 'bellwether_*' -- --nocapture
 
-# Run the response-template targets the lane runs beside them: the crate's
-# unit tests and its layout test
+# Run the response-template targets CI runs beside the bellwether_* tests:
+# the crate's unit tests and its layout test
 cargo test --locked -p smg-response-template --features symphony \
   --lib --test layout -- --nocapture
 ```

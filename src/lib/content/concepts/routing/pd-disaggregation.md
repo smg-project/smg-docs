@@ -605,7 +605,7 @@ The answer depends on whose fault the failure is. A fault of the request or its 
 | 400 | `invalid_request` | The encode worker refused the request itself without naming a media code — an item count above the encoder's own bound, for example. The message is the worker's own |
 | 502 | `encode_dispatch_failed` | Every other encode failure: a failure inside the encode worker, its unavailability, a timeout, or a connection that failed. One fixed message saying the request can be retried; the worker's own words stay in the gateway log |
 
-A failing encode usually brings the prefill or decode side down with it — the prepared input never arrives, or the prefill side exports no layout to decode. SMG then waits briefly for the encode worker's own error before answering, so the client normally reads the encode failure's answer above rather than the cascade's internal failure.
+A failing encode usually brings the prefill or decode side down with it — the prepared input never arrives, or the prefill side exports no layout to decode. When that cascade's failure reaches the gateway before the encode worker's own error, SMG waits briefly for the worker's error before answering, so the client normally reads the encode failure's answer above rather than the cascade's internal failure.
 
 ---
 

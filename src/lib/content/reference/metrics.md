@@ -1798,7 +1798,7 @@ Bookings a policy released at the per-poll reconciliation of its in-flight accou
 
 Shadow decisions of the policy engine beside live ones. A shadow is due beside each live decision of a binding that names a shadow profile: the engine decides the shadow alongside and counts how the two compare. Only the live decision serves the request.
 
-Under the [policy controller](../concepts/routing/load-balancing.md#policy-controller), a binding names its shadow in the policy document under `bindings[].shadow`: a profile name for a `single` binding, or a map of `prefill`/`decode` to profile names for a binding that plans a pair (`pd-pair` or `epd`). A side the map leaves out is not shadowed, and the encode side takes no shadow.
+Under [Grand Central](../concepts/routing/load-balancing.md#grand-central), a binding names its shadow in the policy document under `bindings[].shadow`: a profile name for a `single` binding, or a map of `prefill`/`decode` to profile names for a binding that plans a pair (`pd-pair` or `epd`). A side the map leaves out is not shadowed, and the encode side takes no shadow.
 
 The family is published only by a gateway that runs a policy engine: a gateway on the classic routing policies publishes no such series, and neither does one whose document names no shadow.
 

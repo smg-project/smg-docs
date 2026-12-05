@@ -748,14 +748,14 @@ Shared-memory tensor writes that failed and fell back to inline transport.
 
 #### `smg_mm_processing_total`
 
-Where a multimodal request's media was fetched and preprocessed (the `--mm-processing` decision for vLLM gRPC workers), and why.
+Where a multimodal request's media was fetched and preprocessed (the `--mm-processing` decision for vLLM and SGLang gRPC workers), and why.
 
 | Type | Labels |
 |------|--------|
 | Counter | `model`, `mode`, `reason` |
 
 - `mode`: `router`, `worker`
-- `reason`: `config` (set explicitly to `router` or `worker`); under `auto`: `auto_uniform` (every worker of the model accepts media references), `auto_mixed`, `auto_none` (no registered worker), `plan_not_forwardable`, `model_not_opted_in`
+- `reason`: `config` (set explicitly to `router` or `worker`); `pipeline_workers` (under `worker`: a family the engine's own processor does not expand, forwarded because every media-processing worker of the model runs SMG's own pipeline); under `auto`: `auto_uniform` (every worker of the model accepts media references), `auto_pipeline` (like `auto_uniform`, for a family that needs those workers' SMG pipeline), `auto_mixed`, `auto_none` (no registered worker), `plan_not_forwardable`, `model_not_opted_in`
 
 #### `smg_mm_processing_seconds`
 

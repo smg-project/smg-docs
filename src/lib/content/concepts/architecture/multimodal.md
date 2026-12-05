@@ -4,7 +4,7 @@ title: Multimodal Pipeline
 
 # Multimodal Pipeline
 
-With gRPC workers, SMG runs the multimodal front end for the engine. It fetches each image or video, preprocesses it the way the model's reference processor does, expands the prompt's placeholder tokens to the right length, and sends the encoder tensors to the worker. vLLM gRPC workers can instead receive the media URLs and process them on the engine.
+With gRPC workers, SMG runs the multimodal front end for the engine. It fetches each image or video, preprocesses it the way the model's reference processor does, expands the prompt's placeholder tokens to the right length, and sends the encoder tensors to the worker. vLLM and SGLang gRPC workers can instead receive the media URLs and process them on the worker.
 
 !!! note "HTTP workers"
     With HTTP workers, SMG forwards content parts as they are, and the engine's own OpenAI-compatible server fetches and processes the media. This page covers gRPC workers and, where noted, the direct ZMQ backends.
@@ -27,7 +27,7 @@ The default. SMG fetches, decodes, and preprocesses media in Rust, following eac
 
 ### :material-server-network: Worker-Side Processing
 
-vLLM gRPC workers that advertise a media processor receive media URLs instead and run vLLM's own processor (in process or in a Redis sidecar) or, on the Rust servicer, SMG's own pipeline.
+Workers that advertise a media processor receive media URLs instead. vLLM workers run vLLM's own processor (in process or in a Redis sidecar) or, on the Rust servicer, SMG's own pipeline; SGLang workers run SMG's own pipeline.
 
 </div>
 
@@ -67,7 +67,7 @@ On the gRPC path, a media request goes through these steps:
 
 1. **Plan and validate.** SMG collects the media parts in prompt order and picks the model's processor from the model name and its `config.json` `model_type`. A modality the model does not take, or more items than the per-request limit, is rejected before anything is fetched; so is a request whose model has no processor, unless its media can go to a worker that processes media itself (see below).
 2. **Render and check anchors.** The chat template renders one placeholder anchor per item (for example `<|image_pad|>` for Qwen3-VL). After tokenizing, SMG checks that the prompt holds exactly one anchor per item.
-3. **Choose where to process.** `--mm-processing` decides between the router and a vLLM worker (see [Where Media Is Processed](#where-media-is-processed)).
+3. **Choose where to process.** `--mm-processing` decides between the router and a worker (see [Where Media Is Processed](#where-media-is-processed)).
 4. **Fetch and decode.** Items are fetched concurrently. Images are decoded and videos are sampled into frames.
 5. **Preprocess and expand.** The model's processor turns each item into encoder tensors and a feature-token count. SMG replaces each anchor with the model's full placeholder run, including any per-frame markers and timestamps.
 6. **Select a worker.** The request is refused if the selected engine does not accept one of its modalities.
@@ -83,19 +83,19 @@ The processor configuration (`config.json`, `preprocessor_config.json`, and, whe
 
 ## Where Media Is Processed
 
-`--mm-processing` decides, per request, whether SMG preprocesses the media or forwards media references to a vLLM gRPC worker that processes them itself. Only vLLM gRPC workers take forwarded references; every other engine receives router-preprocessed media. SGLang EPD encode workers bypass the flag entirely: under any setting, they take the request's media directly (see [EPD](#epd-encode-prefill-decode)).
+`--mm-processing` decides, per request, whether SMG preprocesses the media or forwards media references to a gRPC worker that processes them itself. Only vLLM gRPC workers that advertise a media processor and SGLang gRPC workers running [SMG's own pipeline](#smgs-pipeline-on-the-sglang-servicer) take forwarded references; every other engine receives router-preprocessed media. SGLang EPD encode workers bypass the flag entirely: under any setting, they take the request's media directly (see [EPD](#epd-encode-prefill-decode)).
 
 | Mode | Behavior |
 |------|----------|
-| `auto` (default) | Forward references when the request is forwardable, the model supports worker-side expansion, and every registered worker of the model is a vLLM gRPC worker that advertises a media processor — or, on an EPD pool, every encode worker of the model is a vLLM worker that advertises a media processor and the encoder-cache transfer; the prefill and decode workers consume the expanded identity and need no processor (see [EPD](#epd-encode-prefill-decode)). Otherwise preprocess on the router. |
+| `auto` (default) | Forward references when the request is forwardable, the model supports worker-side expansion, and every registered worker of the model processes media references itself (a vLLM gRPC worker that advertises a media processor, or an SGLang gRPC worker running SMG's own pipeline) — or, on an EPD pool, every encode worker of the model is a vLLM worker that advertises a media processor and the encoder-cache transfer; the prefill and decode workers consume the expanded identity and need no processor (see [EPD](#epd-encode-prefill-decode)). A model without the worker-side expansion opt-in still forwards when every one of those workers runs SMG's own pipeline (`mm_processor=smg`), which expands image and video anchors exactly as the router would. Otherwise preprocess on the router. |
 | `router` | Always preprocess on the router. |
-| `worker` | Forward references. A request with per-item hints (`fps`, `max_long_side_pixel`) is preprocessed on the router instead when SMG can apply the hints itself (it has a processor for the model's family and every media part is an `image_url` or `video_url`), and refused with 400 `multimodal_hint_unsupported_in_worker_mode` when it cannot. Any other request that cannot be forwarded is refused with 400; when no worker of the model advertises a media processor, SMG returns 503 `no_media_ref_capable_worker`. |
+| `worker` | Forward references. A family the engine's own processor does not expand still forwards when every media-processing worker of the model runs SMG's own pipeline; worker selection then places the request on those workers only. A request with per-item hints (`fps`, `max_long_side_pixel`) is preprocessed on the router instead when SMG can apply the hints itself (it has a processor for the model's family and every media part is an `image_url` or `video_url`), and refused with 400 `multimodal_hint_unsupported_in_worker_mode` when it cannot. Any other request that cannot be forwarded is refused with 400; when no worker of the model advertises a media processor, SMG returns 503 `no_media_ref_capable_worker`. |
 
 A request is forwardable when every media part is an `image_url` or `video_url` without per-item hints (`fps`, `max_long_side_pixel`), or an audio part (`audio_url`, or `input_audio`, which is forwarded as a base64 `data:` URL). Audio is forwarded only when the model supports worker-side expansion of its audio anchor (Gemma 4, for example), and only to a worker running `--mm-processor inprocess` or `redis`: a worker running [SMG's own pipeline](#smgs-pipeline-on-the-rust-servicer) (`smg`) takes image and video references, never audio.
 
 The flag falls back to `SMG_MM_PROCESSING` (deprecated; env support ends in the next minor release), then `auto`. An unreadable `SMG_MM_PROCESSING` stops the gateway at startup.
 
-In `auto`, SMG consults every registered worker of the model, healthy or not, so a health flap does not move a model between modes. Each decision is counted in `smg_mm_processing_total{model,mode,reason}`, with reason `config`, `plan_not_forwardable`, `model_not_opted_in`, `auto_none` (no registered workers), `auto_uniform`, or `auto_mixed`.
+In `auto`, SMG consults every registered worker of the model, healthy or not, so a health flap does not move a model between modes. Each decision is counted in `smg_mm_processing_total{model,mode,reason}`, with reason `config`, `pipeline_workers` (under `worker`: a family forwarded because every media-processing worker runs SMG's own pipeline), `plan_not_forwardable`, `model_not_opted_in`, `auto_none` (no registered workers), `auto_uniform`, `auto_pipeline` (like `auto_uniform`, for a family that needs the workers' SMG pipeline), or `auto_mixed`.
 
 On the worker path:
 
@@ -183,6 +183,24 @@ SMG_VLLM_SERVICER_IMPL=rust SMG_VLLM_MM_PROCESSOR=smg \
 - An engine that normalizes pixels on device (vLLM's `mm_device_do_normalize`, on by default for the Qwen-VL family) takes raw `uint8` pixels, and the pipeline writes those for it. A model whose processor produces only normalized floats is refused at startup under that setting: start the engine with `--mm-device-do-normalize=false` or use `inprocess`. Otherwise pixels are written in the engine's own dtype.
 - The in-flight cap, the saturation refusal, and the PD prefill leg's `media_identity` behave as with the Python backends.
 
+### SMG's Pipeline on the SGLang Servicer
+
+SGLang gRPC workers can run the same pipeline: with `SMG_SGLANG_MM_PROCESSOR=smg` in its environment (on the [Rust SGLang servicer](../../getting-started/grpc-workers.md#rust-sglang-servicer), the default implementation), the worker fetches, decodes, preprocesses and expands forwarded image and video references itself and hands the scheduler the tensors SGLang's own processor would build. The router treats such a worker as one that processes media references (see [Where Media Is Processed](#where-media-is-processed)), so an SGLang worker can serve video and mixed image-and-video requests — modalities router-preprocessed SGLang media never include (see [Engine Support](#engine-support)).
+
+```bash
+SMG_SGLANG_MM_PROCESSOR=smg python -m sglang.launch_server \
+  --model-path zai-org/GLM-5.3-Flash --grpc-mode --port 50051
+```
+
+- The processor serves GLM-5.3-Flash and MiniMax-M3 (M3.1 included); a model outside these families refuses the worker's start with an error naming the supported ones. The variable takes `smg` or stays unset; any other value fails startup.
+- It takes image and video references, mixed in one request in either order; never audio, raw media bytes, or preprocessed tensors. Per-item hints (`fps`, `max_long_side_pixel`) never ride to an SGLang worker: a hinted request SMG can serve is preprocessed on the router instead (see [Where Media Is Processed](#where-media-is-processed)).
+- It needs the worker's tokenizer directory for placeholder expansion, and it cannot be combined with encode disaggregation (`--language-only`): either gap refuses the worker's start.
+- `SMG_SGLANG_MM_MAX_INFLIGHT` (default `64`) caps the preprocessing jobs the worker runs at once; further requests wait on the cap, and an aborted request keeps its slot until its decoder actually finishes. `SMG_SGLANG_MM_DTYPE` sets the dtype the pixel tensors are written in — `float32`, `bfloat16` or `float16` — and defaults to the engine's own model dtype (an engine dtype outside those three keeps `float32`, with a warning).
+- The worker advertises `mm_processor=smg` and `mm_media_ref_schemes=http,https,data`, and fetches from any host, so restrict its outbound network access for untrusted clients; `file` URLs are never accepted. Each fetch has a 10-second budget per image URL and 30 seconds per video URL. The worker holds a request to the engine's own per-modality item limits (`--limit-mm-data-per-request`). JPEG decoding follows `SMG_MM_TURBOJPEG` read from the worker's own environment, as on the gateway (see [JPEG decoding](#performance)).
+- MiniMax-M3 images and frames are sized and resized the way SGLang's own processor sizes them, which differs from vLLM's source-size policy, so answers can differ between a vLLM and an SGLang worker serving the same checkpoint.
+
+On a prefill-decode pair, both legs carry the references and each side normally processes them itself, in parallel. When both workers advertise the same media-reuse fingerprint (the same model, processor and media configuration), the prefill leg answers first with the processed identity — the expanded prompt tokens and per-item feature hashes, no pixels — and SMG waits up to five seconds for it and hands it to the decode leg, which then skips its own fetching and processing. When no usable identity arrives — the prefill's processing outlasts the wait, or validation fails — the decode leg processes its own references only after waiting, instead of in parallel with the prefill's processing, so a slow fetch or a long clip can take up to about five seconds longer than without reuse; `SMG_SGLANG_PD_MEDIA_REUSE=0` on the workers turns reuse off and keeps the two legs processing in parallel. A mixed image-and-video request or one with `n > 1` never uses reuse: both legs process the references.
+
 ---
 
 ## Supported Models
@@ -217,6 +235,8 @@ SMG picks a model's processor from the model name and its `config.json` `model_t
 
 ⁵ Each Gemma 4 checkpoint's config declares the modalities it takes: images with `image_token_id` (and its begin/end marker tokens), video with `video_token_id`, and audio with the audio tower (an `audio_config` plus `audio_token_id`).
 
+The worker-side expansion column is the opt-in for vLLM's own processor (`--mm-processor inprocess` or `redis`). A model whose media-processing workers all run SMG's own pipeline — `--mm-processor smg` on vLLM, or `SMG_SGLANG_MM_PROCESSOR=smg` on SGLang — forwards image and video references regardless of the column: that pipeline expands any family in this table the way the router would (see [Where Media Is Processed](#where-media-is-processed)).
+
 Audio (`audio_url`, `input_audio`) is accepted only on TokenSpeed workers for Qwen3-Omni, Qwen3-ASR, Inkling, Muse Spark, and Nemotron-H Omni, and only on the vLLM worker path for Gemma 4. None of these families sets an audio-clip count of its own: `SMG_AUDIO_MAX_COUNT` and the engine's advertised limit bound the count. Muse Spark serves audio on checkpoints that ship the audio tower; each clip is resampled to 24 kHz and zero-padded to a whole number of audio tokens (1,920 samples per token), and the clip's placeholder run in the prompt is that token count.
 
 Nemotron-H Omni serves audio on checkpoints whose config carries the sound tower (`sound_config`). Each audio input is resampled to the sound tower's `sampling_rate` and split into clips of at most 30 seconds, and its placeholder run in the prompt is one token per encoder position — each clip's mel frames (one per 160 samples) after the encoder's 8x subsampling. Audio longer than 600 seconds is refused, matching vLLM's default audio-decode limit.
@@ -229,11 +249,11 @@ Gemma 4 serves audio on checkpoints that ship the audio tower. SMG has no audio 
 |-------------|--------|-------|-------|----------------|
 | vLLM | :material-check: | :material-check: | Media references only | Preprocessed tensors with per-item content hashes, or media references on the worker path |
 | TokenSpeed | :material-check: | :material-check: | :material-check: | Preprocessed tensors, one set per item |
-| SGLang | :material-check: | :material-close: | :material-close: | Preprocessed float32 pixel tensors plus the original image bytes |
+| SGLang | :material-check: | Media references only | :material-close: | Preprocessed float32 pixel tensors plus the original image bytes, or media references on the worker path |
 | TensorRT-LLM | :material-check: | :material-close: | :material-close: | The original image bytes |
 | MLX | :material-close: | :material-close: | :material-close: | — |
 
-vLLM and TokenSpeed take several modalities in one request, such as images and video together. A modality the selected engine does not take is refused with 400 `multimodal_not_supported`.
+vLLM and TokenSpeed take several modalities in one request, such as images and video together; on the worker path, an SGLang worker running [SMG's own pipeline](#smgs-pipeline-on-the-sglang-servicer) takes images and video together too. A modality the selected engine does not take is refused with 400 `multimodal_not_supported`.
 
 ---
 
@@ -309,7 +329,7 @@ These deployment settings replace a family's own count:
 | `--mm-per-request-image-limit` | Images, every model | Replaces each model's image limit (at least 1), for example to match the engine's `--limit-mm-per-prompt`. Takes precedence over `SMG_IMAGE_MAX_COUNT` (smg-project/smg#2381). |
 | `SMG_IMAGE_MAX_COUNT`, `SMG_VIDEO_MAX_COUNT`, `SMG_AUDIO_MAX_COUNT` | One modality, every model | Environment overrides that raise or lower the limit; unset, zero, or non-numeric values are ignored (smg-project/smg#2153). |
 
-Neither setting enables a modality the model does not support, and neither raises the limit above what the workers advertise: when you raise a limit, raise the engine's own limit to match. On the worker path, the vLLM worker also enforces its own item limits.
+Neither setting enables a modality the model does not support, and neither raises the limit above what the workers advertise: when you raise a limit, raise the engine's own limit to match. On the worker path, the worker also enforces its own item limits.
 
 ### Sizes and Timeouts
 
@@ -362,7 +382,7 @@ Multimodal errors use the standard error body (`{"error": {"type": ..., "code": 
 | 400 | `multimodal_item_too_large` | One media item needs more feature tokens than the engine can place for a single item; the message names the item's feature-token count and the budget (see [Per-Item Encoder Budget](#per-item-encoder-budget)) |
 | 400 | `multimodal_processing_failed` | Preprocessing failed, or a processing failure the media codes do not cover |
 | 400 | `multimodal_not_supported` | The selected engine does not take the modality; media references cannot reach the worker (ZMQ, TokenSpeed EPD encode workers, or audio to a worker running the gateway's own `smg` pipeline); or the model has no processor and the chat template the request renders through takes one string per message, so nothing would anchor the media in the prompt — refused before any render or fetch (see [Request Flow](#request-flow)) |
-| 400 | `multimodal_worker_processing_unsupported_model` | `--mm-processing worker`, and vLLM cannot expand the model's anchor |
+| 400 | `multimodal_worker_processing_unsupported_model` | `--mm-processing worker`, the engine's own processor cannot expand the model's anchor, and not every media-processing worker of the model runs SMG's own pipeline (`mm_processor=smg`), which expands it |
 | 400 | `multimodal_hint_unsupported_in_worker_mode` | `--mm-processing worker`, and a part carries an `fps` or `max_long_side_pixel` hint that SMG cannot apply itself (it has no processor for the model's family, or the request also carries audio); a hinted request SMG can serve is preprocessed on the router instead |
 | 400 | `media_ref_too_large` | Worker path: an inline `data:` payload is above the byte cap |
 | 400 | `media_ref_scheme_not_accepted` | Worker path: the selected worker does not fetch that URL scheme |
@@ -374,7 +394,7 @@ Multimodal errors use the standard error body (`{"error": {"type": ..., "code": 
 
 While `no_media_ref_capable_worker` holds for a model with a worker that reports a vision encoder, the ready body of [`/readiness`](../reliability/health-checks.md#gateway-probe-endpoints) names the model under `models_without_media_processing`; the status stays ready, and the model leaves the list once a worker of it that processes media references registers.
 
-The status under `media_fetch_failed` tells whose fault the failure is: a 400 is the request's own mistake to fix; a 502 is the media host's trouble for now, so the client can retry later. SMG itself never retries the request — another attempt would fetch from the same host — and a worker that reports a media failure stays healthy and in rotation: the failure never counts against its circuit breaker. The split applies wherever SMG's own pipeline fetches — on the router or on a worker running `--mm-processor smg` — and, on the Rust servicer, to a `--mm-processor inprocess` fetch that fails for the reference's own reason. The Python servicer's `inprocess` and the `redis` sidecar answer as described under [Worker-Side Processing on vLLM](#worker-side-processing-on-vllm).
+The status under `media_fetch_failed` tells whose fault the failure is: a 400 is the request's own mistake to fix; a 502 is the media host's trouble for now, so the client can retry later. SMG itself never retries the request — another attempt would fetch from the same host — and a worker that reports a media failure stays healthy and in rotation: the failure never counts against its circuit breaker. The split applies wherever SMG's own pipeline fetches — on the router, or on a worker running `--mm-processor smg` (vLLM) or `SMG_SGLANG_MM_PROCESSOR=smg` (SGLang) — and, on the Rust servicer, to a `--mm-processor inprocess` fetch that fails for the reference's own reason. The Python servicer's `inprocess` and the `redis` sidecar answer as described under [Worker-Side Processing on vLLM](#worker-side-processing-on-vllm).
 
 When a worker reports a failed fetch under this split, the message the client reads is the gateway's own sentence for whose fault it is: the 400 says to check the reference and what it leads to; the 502 says the host did not answer in time or failed, and a retry may succeed. The worker's own words stay on the gateway's log line. Every other media failure a worker reports, such as `invalid_multimodal_request` or `media_too_large`, keeps the worker's words, which describe the request's payload.
 
@@ -424,7 +444,7 @@ The RDMA lane stages each pixel tensor in a pre-registered host-memory arena and
 
 ### Encoder Input Width
 
-vLLM workers receive the pixel tensor as float32 unless `SMG_VLLM_ENCODER_INPUT_DTYPE` asks for `bfloat16` or `float16`, or the worker carries a `multimodal_encoder_dtype` label (smg-project/smg#2591). The vLLM servicer accepts half-precision media since smg-project/smg#2590. TokenSpeed workers receive the width they advertise, or bfloat16 when they advertise none; `SMG_TOKENSPEED_ENCODER_INPUT_DTYPE` and the per-modality `SMG_TOKENSPEED_IMAGE_ENCODER_INPUT_DTYPE`, `SMG_TOKENSPEED_VIDEO_ENCODER_INPUT_DTYPE`, and `SMG_TOKENSPEED_AUDIO_ENCODER_INPUT_DTYPE` override it. SGLang always receives float32.
+vLLM workers receive the pixel tensor as float32 unless `SMG_VLLM_ENCODER_INPUT_DTYPE` asks for `bfloat16` or `float16`, or the worker carries a `multimodal_encoder_dtype` label; the vLLM servicer accepts half-precision media. TokenSpeed workers receive the width they advertise, or bfloat16 when they advertise none; `SMG_TOKENSPEED_ENCODER_INPUT_DTYPE` and the per-modality `SMG_TOKENSPEED_IMAGE_ENCODER_INPUT_DTYPE`, `SMG_TOKENSPEED_VIDEO_ENCODER_INPUT_DTYPE`, and `SMG_TOKENSPEED_AUDIO_ENCODER_INPUT_DTYPE` override it. SGLang receives router-preprocessed tensors as float32; on the worker path its own pipeline writes the dtype `SMG_SGLANG_MM_DTYPE` resolves (see [SMG's Pipeline on the SGLang Servicer](#smgs-pipeline-on-the-sglang-servicer)).
 
 ---
 
@@ -436,7 +456,7 @@ vLLM, TokenSpeed, and SGLang workers reached over the direct ZMQ backend take ro
 
 On TokenSpeed, media whose `image_grid_thw` or `video_grid_thw` tensors feed M-RoPE positions are served only for the Qwen3.5 lineage (Qwen3.5, Qwen3.5-MoE, Qwen4-Exp): SMG computes the lineage's M-RoPE position table itself, as the engine's input processor would, provided the engine's handshake declares the checkpoint's `spatial_merge_size`, `image_token_id`, and `video_token_id`. When a lineage engine's handshake omits any of them, every multimodal request is refused with a 400. Media of other M-RoPE families (such as Qwen3-VL or Qwen3-Omni) are refused with a 400; serve those models over gRPC. Muse Spark's grid tensors only describe the vision patch layout, so its images and video pass.
 
-On SGLang, images — the one modality the engine takes — are served with the same payload a gRPC SGLang worker gets; video and audio are refused with 400 `multimodal_not_supported` (see [Engine Support](#engine-support)).
+On SGLang, images are served with the same router-preprocessed payload a gRPC SGLang worker gets; video and audio are refused with 400 `multimodal_not_supported`. SGLang video is served over gRPC only, on workers that process media references themselves (see [Engine Support](#engine-support)).
 
 ### Prefill-Decode Disaggregation
 
@@ -444,6 +464,7 @@ With prefill-decode disaggregation, media are normally processed once, for the p
 
 - **Router path.** The prefill worker gets the pixels. On vLLM and TokenSpeed, the decode worker gets each item's identity (content hashes, placeholder ranges, and M-RoPE grid tensors) but not the pixels; on SGLang it gets no media data (smg-project/smg#2243, #2365, #2366). The exception is vLLM with `n > 1`: there is no KV handoff, so the decode leg keeps the full payload and encodes the media itself. On vLLM, the decode worker keys its cached KV blocks by the content hashes (through the cache salt when no grid tensors travel), so two different images behind the same text cannot share cached KV blocks.
 - **Worker path (vLLM).** The prefill worker processes the references and returns the processed identity with its result. SMG builds the decode leg from it, so the decode worker does not fetch or process the media again (smg-project/smg#2627). With `n > 1` there is no KV handoff, so the decode leg keeps the references and processes them itself.
+- **Worker path (SGLang).** Both legs carry the references, and each side normally processes them itself. When the pair advertises the same media-reuse fingerprint, the prefill leg returns the processed identity ahead of its tokens and SMG hands it to the decode leg, which skips its own processing (see [SMG's Pipeline on the SGLang Servicer](#smgs-pipeline-on-the-sglang-servicer)).
 - **Language-model-only decode workers.** vLLM decode workers started with `--language-model-only` report `supports_vision=false` and get the prefill-expanded prompt plus the content hashes, with no media payload (smg-project/smg#2640). Three combinations cannot be served and are refused with a non-retryable 400: models that need M-RoPE grids (`pd_decode_language_model_only_mrope`), media references (`pd_decode_language_model_only_media_refs`), and `n > 1` (`pd_decode_language_model_only_n_samples`).
 
 See [PD Disaggregation](../routing/pd-disaggregation.md) for how the legs are paired and dispatched.
@@ -480,7 +501,7 @@ On SGLang — selected explicitly with `--backend sglang` beside `--epd-disaggre
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--mm-processing` | `auto` | Where media for vLLM gRPC workers is processed: `auto`, `router`, or `worker` |
+| `--mm-processing` | `auto` | Where media for vLLM and SGLang gRPC workers is processed: `auto`, `router`, or `worker` |
 | `--mm-per-request-image-limit` | Model limit | Image limit applied to every model |
 | `--multimodal-max-inflight-bytes` | Unbounded | Cap on preprocessed media held in flight (429 when busy, 413 when too large) |
 | `--mm-pixel-cache-mb` | `0` (off) | Pixel cache budget in MiB |

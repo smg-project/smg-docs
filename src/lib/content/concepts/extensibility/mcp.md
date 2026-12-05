@@ -212,7 +212,7 @@ Every MCP tool call has a 120-second deadline. A call that runs longer fails wit
 Tool call timed out after 120s on server 'docs' while executing 'search_docs'; the outcome is unknown and the call was not retried
 ```
 
-The deadline covers the whole call: the first attempt, any wait for the server to [reconnect](#static-servers) after a disconnect, and the re-issue after it share the one deadline instead of each starting a fresh one. The value comes from `pool.call_timeout`, but the gateway does not apply the `pool` section of the configuration file, so the timeout is always 120 seconds (see [Accepted but Not Applied](#accepted-but-not-applied)).
+The deadline covers the whole call: the first attempt, any wait for the server to [reconnect](#static-servers) after a disconnect, and the re-issue that follows all share one deadline instead of each starting a fresh one. The value comes from `pool.call_timeout`, but the gateway does not apply the `pool` section of the configuration file, so the timeout is always 120 seconds (see [Accepted but Not Applied](#accepted-but-not-applied)).
 
 ### Interrupted Calls
 

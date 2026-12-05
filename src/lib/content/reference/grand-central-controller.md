@@ -103,7 +103,7 @@ A call off the listener's scope is refused `PERMISSION_DENIED`, and the scope is
 | Control | `StepDown`, `WatchRegime` | Admitted, then answered `UNIMPLEMENTED`. |
 | Replication | `Replicate` | A standby follows the leader's term, replays retained events or restores a snapshot. A replica that does not lead dials the leader's advertised host at the same replication port every replica listens on, in cleartext, and only when `--identity-as-told` names `replication`. |
 
-The policy documents the controller runs are the documents the embedded engine takes; [Grand Central](../concepts/routing/load-balancing.md#grand-central) covers the document itself. The controller reports each lease's issue, dispatch, completion and release to the document's stages, so a document may name stages that need those reports — the `bucket` scorer among them. A field the controller's build does not take is refused by the field's path: `match.uncached_tokens` is one, because no gateway's frame carries the estimate it matches by.
+The policy documents the controller runs are the documents the embedded engine takes; [Grand Central](../concepts/routing/load-balancing.md#grand-central) covers the document itself. The controller reports each lease's issue, dispatch, completion and release to the document's stages, so a document may name stages that need those reports — the `bucket` scorer among them. A document field the controller does not take is refused by the field's path: `match.uncached_tokens` is one, because no `Decide` request carries the uncached-token estimate it matches by — the embedded engine takes that estimate itself as it places a request.
 
 ---
 

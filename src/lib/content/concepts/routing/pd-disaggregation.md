@@ -546,7 +546,7 @@ Encode calls are dispatched alongside the prefill/decode pair:
 
 - An encode call in flight counts in its encode worker's load, just as prefill and decode calls count in their workers' loads; the per-worker `smg_worker_requests_active` gauge (see [Monitoring](#monitoring)) shows it.
 - Encode calls end with their request: when the request is over — answered, failed, or the client disconnected — a call the encode worker still holds is cancelled rather than left running, and the load it counted is released with it.
-- A failed encode dispatch fails the attempt at once: a call no encode worker took — the connection failed, or the worker refused the request — means the embeddings will never reach the prefill worker's rendezvous, so SMG gives up on the prefill side right away instead of waiting out its silence bound and answers 502 `encode_dispatch_failed`. The gateway never retries the attempt and charges the failure to neither the prefill nor the decode worker; the client can send the request again. The failure's own words stay in the gateway log.
+- A failed encode dispatch fails the attempt at once: a call no encode worker took — the connection failed, or the worker refused the request — means the embeddings will never reach the prefill worker's rendezvous, so SMG gives up on the prefill side right away instead of waiting out its [silence bound](#failures-cancellation-and-streaming), and answers 502 `encode_dispatch_failed`. The gateway never retries the attempt and charges the failure to neither the prefill nor the decode worker; the client can send the request again. The failure's own words stay in the gateway log.
 
 ### Encoder-Cache Handoff (vLLM)
 
@@ -601,7 +601,7 @@ The answer depends on whose fault the failure is. A fault of the request or its 
 |--------|------|---------|
 | 400 | `invalid_multimodal_request` | The encode worker refused the media as sent: a corrupt or undecodable payload, or a shape its preprocessing refuses (an extreme aspect ratio, for example). The message is the worker's own |
 | 400 | `media_too_large` | The media is over one of the encode worker's size caps. The message is the worker's own |
-| 400 or 502 | `media_fetch_failed` | The encode worker could not fetch the request's media reference. The [media fetch split](../architecture/multimodal.md#errors) applies: a 400 is the reference's own mistake to fix, a 502 is the host's trouble for now, so a client retry may succeed |
+| 400 or 502 | `media_fetch_failed` | The encode worker could not fetch the request's media reference. The [media fetch split](../architecture/multimodal.md#errors) applies: a 400 is the reference's own mistake to fix, a 502 is the host's trouble for now, so a client retry may succeed. The message is the gateway's sentence for whose fault it is; the worker's words stay in the gateway log |
 | 400 | `invalid_request` | The encode worker refused the request itself without naming a media code — an item count above the encoder's own bound, for example. The message is the worker's own |
 | 502 | `encode_dispatch_failed` | Every other encode failure: a failure inside the encode worker, its unavailability, a timeout, or a connection that failed. One fixed message saying the request can be retried; the worker's own words stay in the gateway log |
 

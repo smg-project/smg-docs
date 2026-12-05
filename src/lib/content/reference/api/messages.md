@@ -408,7 +408,7 @@ Threads are best effort, and `thread_not_found` is the normal way one ends. Retr
 
 ### Request IDs on Thread Turns
 
-On a thread turn, the `rid` in the body never becomes the message's `id`: SMG replaces it with a fresh `msg_` id before routing, so a repeated client `rid` cannot make two turns share an id. The client's `rid` still comes back as the answer's `request-id` header — the header the Anthropic SDKs read the request id from — when it is 1 to 128 visible-ASCII characters and the response does not already carry that header.
+On a thread turn, the `rid` in the body never becomes the message's `id`: SMG replaces it with a fresh `msg_` id before routing, so a repeated client `rid` cannot make two turns share an id. The client's `rid` still comes back as the answer's `request-id` header — the header the Anthropic SDKs read the request ID from — when it is 1 to 128 visible-ASCII characters and the response does not already carry that header. A turn without a usable `rid` is answered like any other Messages response: `x-request-id` carries the gateway's ID, and so does `request-id` unless the response already carries that header (see [Response Headers](#response-headers)).
 
 !!! note "Streamed-through bodies"
     Like the other [request-body rules](#request-body), threads need a parsed body, and the beta header guarantees one: the HTTP router buffers every `/v1/messages` request that names the message-threads beta, with or without a `thread` field, so a request carrying the header is never [streamed through unparsed](../../concepts/performance/request-streaming.md). Without the header there is no thread turn: a parsed body with a `thread` field is refused with `400` (`thread_beta_required`), and a body the HTTP router streams through unparsed is forwarded to the worker with its `thread` field intact, with nothing stored or rebuilt.
@@ -509,6 +509,14 @@ For HTTP and PD workers, SMG forwards only these request headers (it sets `Conte
 | `x-override-priority` | SGLang's request priority, read by an engine started with `SGLANG_ENABLE_REQUEST_HEADER_OVERRIDES=true` and not by SMG; newer than v1.13.0 (smg-project/smg#3510) |
 
 Every other request header, including `x-api-key`, is dropped. The Anthropic API backend forwards a different set — `Authorization`, `x-api-key`, `anthropic-version`, and `anthropic-beta` — and nothing else. When the request carries neither `Authorization` nor `x-api-key` (a gateway key is removed at authentication), SMG adds the worker's stored key as `x-api-key`, with `anthropic-version: 2023-06-01` when that header is absent. gRPC and ZMQ workers receive a tokenized request, not HTTP headers.
+
+---
+
+## Response Headers
+
+Every response carries the request ID SMG used, whether received or generated, in the `x-request-id` header (see [Request ID Propagation](../../getting-started/logging.md#request-id-propagation)). A response to a request in the Messages API's shape — one on `/v1/messages` or any path under it (`/v1/messages/count_tokens` included), or on any endpoint called with the `anthropic-version` header the Anthropic SDKs send on every call — carries the same ID in the `request-id` header as well: the header those SDKs read, as `_request_id` on a success and as an error's `request_id`. Successes, errors, and SSE streams alike carry both headers. With `--cors-allowed-origins` set, browser clients can read the ID under both names.
+
+A `request-id` already on the response is kept, so the two headers can differ: an HTTP worker's relayed response can carry the worker's own ID, a stream the Anthropic API backend relays keeps the provider's (see [Provider Response Headers](../../getting-started/external-providers.md#provider-response-headers)), and a thread turn echoes the client's `rid` (see [Request IDs on Thread Turns](#request-ids-on-thread-turns)). `x-request-id` always names the ID the gateway chose.
 
 ---
 

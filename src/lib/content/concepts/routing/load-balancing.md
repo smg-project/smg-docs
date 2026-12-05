@@ -814,7 +814,7 @@ A document in which any binding matches by `match.tenant` or `match.priority` al
 
 ### Holding a Binding to Labelled Workers
 
-A document's binding can hold its requests to the workers that carry **labels**. `view.labels` declares the label selectors the document may use: up to 64, each a `key` or a `key=value` with no empty side. A binding lists the selectors it holds its workers to in `match.labels`, each an entry of `view.labels` written the same way, listed at most once.
+A document's binding can hold its requests to the workers that carry **labels**. `view.labels` declares the label selectors the document may use: up to 64 unique selectors, each a `key` or a `key=value` with no empty side. A binding names its selectors in `match.labels`: each is an entry of `view.labels`, written the same way and listed at most once.
 
 A worker's labels are the `labels` map of its [worker spec](../../getting-started/multiple-workers.md#worker-configuration-options): `key=value` asks for that exact value, a bare `key` takes the label under any value, and a worker must carry every selector the binding lists.
 

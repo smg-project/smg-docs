@@ -224,7 +224,7 @@ smg --policy random --worker-urls http://w1:8000 http://w2:8000
 
 ## Passthrough
 
-Sends every request to the first available worker, with no balancing and no KV-event subscription. Use it when the gateway fronts a single worker; with more workers, the others receive traffic only while the first is unavailable. `smg serve` switches to it automatically when it launches one worker.
+Sends every request to the first available worker, with no balancing and no KV-cache event tracking (a gRPC worker's default `SubscribeKvEvents` stream carries load records alone under this policy, for load monitoring rather than routing). Use it when the gateway fronts a single worker; with more workers, the others receive traffic only while the first is unavailable. `smg serve` switches to it automatically when it launches one worker.
 
 ```bash
 smg launch --policy passthrough --worker-urls http://w1:8000

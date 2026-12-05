@@ -92,7 +92,7 @@ Complexity is the selection cost per request over `n` available workers; `power_
 Load-aware policies read one or both of two signals:
 
 - **In-flight requests.** The gateway counts the requests it has sent to each worker that have not finished yet; a streamed response counts until its body ends. The count is kept for every request under every policy, on the HTTP, gRPC and PD paths alike, and is exported as `smg_worker_requests_active`. Each gateway replica counts only its own traffic. `prefix_hash` and the `cache_aware` spill gate compare these counts, `least_load` and `power_of_two` fall back to them for workers without a load report, and [`--power-of-two-load-metric`](#comparison-metric) can make them `power_of_two`'s primary comparison.
-- **Load reports.** The gateway polls each worker's load every `--load-monitor-interval` seconds (default `10`). HTTP workers are asked for `/v1/loads` whatever the engine, falling back to the engine's Prometheus `/metrics` (SGLang, vLLM) when that route does not answer; gRPC and ZMQ workers report over their engine connection (`GetLoads`). A report carries the worker's waiting requests and KV-cache usage, plus queued tokens, generation throughput and resident context tokens where the engine exposes them. `least_load`, `power_of_two` and `cache_aware` read these reports. See [Load Monitoring](../../reference/configuration.md#load-monitoring-configuration) for the polling options.
+- **Load reports.** The gateway polls each worker's load every `--load-monitor-interval` seconds (default `10`). HTTP workers are asked for `/v1/loads` whatever the engine, falling back to the engine's Prometheus `/metrics` (SGLang, vLLM) when that route does not answer; gRPC and ZMQ workers report over their engine connection (`GetLoads`). A gRPC worker also streams its load records over its `SubscribeKvEvents` stream — riding the KV events under `cache_aware`, in loads-only mode under every other policy — and is not polled in a round where every streaming rank's record arrived within the interval; the poll stands in when the stream goes quiet. A report carries the worker's waiting requests and KV-cache usage, plus queued tokens, generation throughput and resident context tokens where the engine exposes them. `least_load`, `power_of_two` and `cache_aware` read these reports. See [Load Monitoring](../../reference/configuration.md#load-monitoring-configuration) for the polling options.
 
 In `least_load`, `power_of_two` and `cache_aware`, scores that tie exactly are broken uniformly at random, so equally idle workers share traffic instead of the first worker taking every tie.
 
@@ -571,7 +571,7 @@ smg --policy random --worker-urls http://w1:8000 http://w2:8000
 
 ## Passthrough
 
-Forwards every request to the first available worker. It does no balancing and never reads worker load or cache state, and because only `cache_aware` subscribes to KV-cache events, it adds no event subscription either. It is built for a gateway in front of a single worker, where a balancing policy has nothing to choose between.
+Forwards every request to the first available worker. It does no balancing and never reads worker load or cache state, and because only `cache_aware` subscribes to KV-cache events, it feeds no KV index: a gRPC worker's default `SubscribeKvEvents` stream is loads-only, carrying load records for the gateway's load monitor, not events for routing. It is built for a gateway in front of a single worker, where a balancing policy has nothing to choose between.
 
 ```bash
 smg launch --policy passthrough --worker-urls http://w1:8000
@@ -585,7 +585,7 @@ smg launch --policy passthrough --worker-urls http://w1:8000
 
 - No scoring or per-request state
 - No load or cache state to maintain
-- No KV-event subscription on gRPC workers
+- No KV-cache event tracking or index
 
 </div>
 
@@ -601,7 +601,7 @@ smg launch --policy passthrough --worker-urls http://w1:8000
 
 </div>
 
-If more than one worker is registered, the gateway logs a warning once and keeps sending everything to the first available worker. `smg serve` switches to `passthrough` on its own when it launches a single worker (`--data-parallel-size 1`, the default), overriding `--router-policy`. By default the gateway still polls worker loads, for engine metrics and overload protection; with `--disable-load-monitoring` it polls only when something else, such as `--engine-metrics` or overload protection, needs the data.
+If more than one worker is registered, the gateway logs a warning once and keeps sending everything to the first available worker. `smg serve` switches to `passthrough` on its own when it launches a single worker (`--data-parallel-size 1`, the default), overriding `--router-policy`. By default the gateway still monitors worker loads, for engine metrics and overload protection — polling HTTP workers, and streaming a gRPC worker's load records with the poll as fallback; with `--disable-load-monitoring` it does so only when something else, such as `--engine-metrics` or overload protection, needs the data.
 
 **Use when:** The gateway fronts exactly one worker.
 

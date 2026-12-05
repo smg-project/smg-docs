@@ -24,7 +24,7 @@ target/release/smg-grand-central --controller-id controller-0 --spec-file policy
   --identity-as-told gateway,control
 ```
 
-The published image also builds the `kubernetes` feature, which adds the Kubernetes `Lease` election backend (`--lease-name`).
+The published image also builds the `kubernetes` feature, which adds the Kubernetes `Lease` election backend (`--lease-name`), and the `discovery` feature, under which the controller can find its workers itself ([Worker Discovery](#worker-discovery)).
 
 ---
 
@@ -76,6 +76,7 @@ Startup checks the whole configuration and refuses to start, naming the first fa
 - `--tls-cert` without `--tls-key` or the reverse; a client CA without server TLS; `--identity-as-told` naming an unknown listener, or one whose scope has a client CA.
 - Lease timings out of order; a shared lease behind a wildcard gateway listener without `--advertise-address`; a malformed or wildcard advertise address; a Kubernetes lease duration that is not whole seconds; `--spec-store` beside a shared lease.
 - A zero `--shutdown-grace-period-secs`; a settle window over half the grace; a zero `--load-monitor-interval`; an overload threshold out of its bounds.
+- A flag for discovered workers — the worker key, the client identity and CAs, the check interval or the startup timing — without a provider ([worker discovery](#worker-discovery)); a worker key beside a key file; a client certificate without its key or the reverse; a credential file that cannot be read; a check interval or a startup timing out of its bounds.
 
 ---
 
@@ -139,9 +140,19 @@ The policy documents the controller runs are the same documents the embedded eng
 
 ## Worker Discovery
 
-A controller built with the `discovery` cargo feature can find its workers itself instead of waiting for `RegisterWorker` calls: the replica that leads registers each worker a pass finds and removes each one its source lists no more. The feature is off by default, and the published controller image does not build it.
+A controller built with the `discovery` cargo feature can find its workers itself instead of waiting for `RegisterWorker` calls: the replica that leads runs the provider and registers each worker a pass finds, and removes each one its source lists no more. The published controller image builds the feature; a build from a checkout leaves it off — add `discovery` beside `controller` in the [build command above](#deploying-the-controller).
 
-Such a build takes the gateway's worker-discovery flags under the same names and defaults: `--discovery-provider` selects `kubernetes`, `file`, `slurm` or `consul`, and unset, the controller runs no provider. See [Service Discovery](configuration.md#service-discovery-kubernetes) for the shared flags. Three differences from the gateway: `--router-selector` and `--model-alias` stay with the gateway; the controller keeps no worker API key, so `--api-key` and `--api-key-file` are refused at startup; and a found worker is dialed with no client identity and no private CA, so a worker served over TLS under a private CA, or one that requires mutual TLS, is never registered.
+The controller takes the gateway's worker-discovery flags under the same names and defaults: `--discovery-provider` selects `kubernetes`, `file`, `slurm` or `consul` (`--service-discovery` is the Kubernetes shorthand; give one of the two, not both), and unset, the controller runs no provider. See [Service Discovery](configuration.md#service-discovery-kubernetes) for the shared flags — `--discovery-check-interval-secs` and each provider's own among them. Two flags stay with the gateway: `--router-selector` and `--model-alias`.
+
+A found worker that is still starting is waited for under the gateway's `--worker-startup-timeout-secs`, `--worker-startup-delay` and `--worker-startup-check-interval` ([Worker Startup Configuration](configuration.md#worker-startup-configuration)). One bound is the controller's own: a startup delay or a startup check interval over 31536000 seconds (one year) is refused at startup — the gateway takes such a value under the same flag.
+
+**The Slurm provider cannot start on the published image.** It runs the `squeue` and `scontrol` commands, and the image carries neither: run `--discovery-provider slurm` from an image that adds the Slurm client commands. A provider that cannot start is logged as an error and tried again after the check interval.
+
+**A worker key for the workers discovery finds.** `--api-key` (env `SMG_API_KEY`) gives the key the controller calls discovered workers with, and `--api-key-file` (env `SMG_API_KEY_FILE`) reads it from a file that holds the key alone, such as a mounted secret. Each flag beats its variable, and a key (from the flag or the variable) together with a key file is refused at startup. The key rides a found HTTP worker's calls — the registration's reads, then the health probes and load polls behind it; a gRPC call carries no key, and a worker registered through `RegisterWorker` is called with none. The key stays in the process: no worker row, log line, watch, snapshot or replication frame carries it. Start every replica with the same key: a standby calls each found worker with what its own start gave, and an engine that requires the key refuses the calls of a replica started without it — while such a replica leads, those workers' load polls fail and no new worker that requires the key is registered.
+
+**A client identity and private CAs for a found worker's dial.** `--client-cert-path` and `--client-key-path`, given together or not at all, name the PEM client certificate and key the controller presents to discovered workers, and `--ca-cert-paths` names PEM CA certificates their TLS certificates are verified against beside the host's trust store — several paths per flag, and the flag repeats. So a worker served under a private CA, or one that requires mutual TLS, can be found and registered. The files are read once, at startup; a file that cannot be read or is empty, a CA file that holds no readable certificate, and a certificate and key that make no identity are each refused, under the flag that names them. They act on a found HTTP worker's dials — the registration's, then the health probes and load polls behind it; a found gRPC worker's channel is cleartext and takes neither, and a worker registered through `RegisterWorker` is dialed without them. Start every replica with the same files, as with the key.
+
+The worker key, the client identity and CAs, the check interval and the three startup-timing flags are for discovered workers alone: each needs a discovery provider and is refused at startup without one, and the two key variables are read only when a provider is selected.
 
 ---
 

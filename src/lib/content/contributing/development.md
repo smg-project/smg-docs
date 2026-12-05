@@ -160,7 +160,7 @@ Features of the `smg` package (`model_gateway/Cargo.toml`):
 | `mm-rdma` | no | The real NIXL transport for multimodal pixel RDMA; without it the gateway compiles a no-op stub |
 | `jemalloc-profiling` | no | Builds jemalloc with heap-profiling support |
 | `vendored-openssl` | no | Builds OpenSSL from source instead of linking the system library; `make python-build` uses it for wheels |
-| `tokenizers-v1` | no | Encode acceleration only: supported BPE tokenizers encode through the `tokenizers` 1.0 release candidate's pipeline; decoding and streaming are identical in every build. A tokenizer the pipeline declines falls back to the tokenizer crate's direct byte-level encoder, then to `tokenizers` 0.23 — the only encode paths in a build without this feature. The `Bellwether Fixtures` CI workflow runs its tests with this feature (see [Bellwether Fixture Tests](#bellwether-fixture-tests)) |
+| `tokenizers-v1` | no | Encode acceleration only: supported BPE tokenizers encode through the `tokenizers` 1.0 release candidate's pipeline; decoding and streaming are identical in every build. A tokenizer the pipeline declines falls back to the tokenizer crate's direct byte-level encoder, then to `tokenizers` 0.23 — the only encode paths in a build without this feature. The `Bellwether Fixtures` CI workflow runs its `bellwether_*` tests with this feature (see [Bellwether Fixture Tests](#bellwether-fixture-tests)) |
 | `test-util` | no | A client-injection seam for the crate's own Kubernetes discovery tests. The crate's test targets turn it on automatically; production builds never do |
 
 The provider routers live in `crates/external_router` and are compiled per provider (smg-project/smg#2449). IGW mode registers every router the build contains. To build a gateway for self-hosted engines only:
@@ -464,11 +464,15 @@ cargo test --locked -p smg-wasm
 
 The tests named `bellwether_*` in `crates/tokenizer/tests/`, `crates/symphony/tests/`, and `model_gateway/tests/` compare the tokenizer's encode and incremental decode, Symphony's output parsers, and the gateway's chat-template rendering with reference fixtures recorded by [bellwether](https://github.com/smg-project/bellwether): for each model at a pinned Hugging Face revision, what the checkpoint's own template and tokenizer produce. The tests are opt-in: without the `BELLWETHER_FIXTURES` environment variable each one prints a skip notice and passes, so a plain `cargo test` never exercises them.
 
-CI runs them in the `Bellwether Fixtures` workflow when a PR touches the code they cover — `crates/protocols/`, `crates/tokenizer/`, `crates/symphony/`, `model_gateway/src/routers/grpc/`, or the `bellwether_*` test files — or `Cargo.toml`, `Cargo.lock`, or the fixture pin. The fixtures come from the bellwether commit in `.github/versions/bellwether.ref`; a PR that changes that hash runs against the new fixtures.
+The same tree also holds an oracle for the response-template crate: its `patterns/` directory records what Python's `regex` module gives for the patterns that public response templates write, and tests in the crate's unit-test target and its `layout` integration test check the crate's lowering to Symphony against those recordings. The tests that read the oracle skip with a notice when `BELLWETHER_FIXTURES` is unset, like the `bellwether_*` tests.
+
+CI runs all of these tests in the `Bellwether Fixtures` workflow when a PR touches the code they cover — `crates/protocols/`, `crates/worker/`, `crates/tokenizer/`, `crates/symphony/`, `crates/response_template/`, `model_gateway/src/routers/grpc/`, or the `bellwether_*` test files — or `Cargo.toml`, `Cargo.lock`, or the fixture pin. The fixtures come from the bellwether commit in `.github/versions/bellwether.ref`; a PR that changes that hash runs against the new fixtures.
 
 To reproduce the lane locally, check out bellwether at the pinned commit and unpack the fixture tree with [uv](https://docs.astral.sh/uv/); bellwether is public, so no token is needed. The unpack step fetches the compressed sets through [Git LFS](https://git-lfs.com/), so install `git-lfs` and run `git lfs install` once first.
 
-CI runs the tests with the `smg/tokenizers-v1` feature (see [Cargo Features](#cargo-features)), so pass it too — without it, the BPE tokenizers the feature accelerates take a different encode path than the one CI tests:
+CI runs the `bellwether_*` tests with the `smg/tokenizers-v1` feature (see [Cargo Features](#cargo-features)), so pass it too — without it, the BPE tokenizers the feature accelerates take a different encode path than the one CI tests.
+
+CI also sets `SOURCE_DATE_EPOCH` for the test step: some of the recorded templates write the day of the render into the prompt with `strftime_now`, so their reference prompts carry the day they were recorded. With the variable set (seconds since the Unix epoch), the gateway renders that instant instead of today — it reads the variable once, at the first render — so the comparison does not depend on the day the tests run. The value is noon UTC of the day the pinned fixtures' dated references were recorded, and it moves with the fixture pin; the current value is in the test step of `.github/workflows/bellwether-fixtures.yml`. `strftime_now` formats the instant in the machine's local time, and noon UTC falls on the recorded day in any zone west of UTC+12; in a zone at or past UTC+12, set `TZ=UTC` as well.
 
 ```bash
 # Check out bellwether at the commit CI pins. GIT_LFS_SKIP_SMUDGE keeps the
@@ -487,13 +491,22 @@ uv run --locked --project .bellwether bellwether unpack \
   --fixtures .bellwether/fixtures --out .bellwether/fixtures-plain \
   --plain --sample-sets 3500
 
+# Point the tests at the unpacked tree, and pin the render day to the one
+# the pinned fixtures' dated references carry (CI's value; see above)
+export BELLWETHER_FIXTURES=$PWD/.bellwether/fixtures-plain
+export SOURCE_DATE_EPOCH=1791979200   # 2026-10-14 12:00 UTC
+
 # Run every bellwether_* test against the unpacked tree, with the feature CI enables
-BELLWETHER_FIXTURES=$PWD/.bellwether/fixtures-plain \
-  cargo test --locked -p llm-tokenizer -p smg -p smg-symphony \
+cargo test --locked -p llm-tokenizer -p smg -p smg-symphony \
   --features smg/tokenizers-v1 --test 'bellwether_*' -- --nocapture
+
+# Run the response-template targets CI runs beside the bellwether_* tests:
+# the crate's unit tests and its layout test
+cargo test --locked -p smg-response-template --features symphony \
+  --lib --test layout -- --nocapture
 ```
 
-Keep the three packages in one `cargo test` invocation, as CI does, so every `bellwether_*` target builds with the same features (the `smg/tokenizers-v1` spelling also needs `smg` among the selected packages).
+Keep the three packages in one `cargo test` invocation, as CI does, so every `bellwether_*` target builds with the same features (the `smg/tokenizers-v1` spelling also needs `smg` among the selected packages). The response-template targets run in a separate invocation, as in CI: the crate builds with its own `symphony` feature, which compiles the lowering the oracle tests check.
 
 On the first run the tests download each model's tokenizer files from Hugging Face into the gitignored `.tokenizer_cache/bellwether/`.
 
@@ -747,7 +760,7 @@ On `main` between releases, every crate and package changed since the last relea
 | `e2e-*` | GPU lanes against real engines, a CPU lane against the scripted mock worker (`e2e-cpu-mock`), and CPU lanes against third-party providers | [End-to-End Tests](#end-to-end-tests) |
 | `go-unit-tests`, `go-bindings-e2e` | The Go bindings | [Go Bindings](#go-bindings) |
 | `finish` | Fails if any job above failed; required for merge | — |
-| `Bellwether Fixtures` | The `bellwether_*` fixture tests, when the protocol, tokenizer, or Symphony crates, the gRPC router, or the dependency manifests change | [Bellwether Fixture Tests](#bellwether-fixture-tests) |
+| `Bellwether Fixtures` | The `bellwether_*` fixture tests and the response-template crate's unit and `layout` tests, when the protocol, worker, tokenizer, Symphony, or response-template crates, the gRPC router, or the dependency manifests change | [Bellwether Fixture Tests](#bellwether-fixture-tests) |
 | `PR Grand Central Image` | The Grand Central controller image, the Helm chart's controller cases on the image's binary, and the example controller's image, when `docker/grand-central.Dockerfile`, the `grand_central` crate (source, manifest, build script, or contracts), the `kv_index` crate, the shared engine proto (`crates/worker/proto/common.proto`), the toolchain pin, `.cargo/config.toml`, the chart's controller cases with their pytest configuration and the chart files `helm template` reads, or the example controller (`examples/grand-central/`) change | `docker build -f docker/grand-central.Dockerfile -t smg-grand-central .`, then `SMG_GRAND_CENTRAL_BIN=<binary> pytest bindings/python/tests/test_helm_chart_grand_central.py` |
 | `benchmark-*`, `benchmarks` | Performance; the `benchmark-*` workflows fail on a regression against the PR's base branch; gateway-perf and the GPU `benchmarks` job are advisory; the GPU job runs only on a manual `PR Test (SMG)` dispatch with its `benchmarks` input | [Benchmarks](#benchmarks) |
 

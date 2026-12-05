@@ -112,7 +112,7 @@ smg launch \
 SMG checks the token's signature (RS256, RS384, RS512, ES256, or ES384, with the JWKS key named by the token's `kid`), issuer, audience, expiry, and not-before (`nbf`). The expiry and not-before checks share a 30-second clock-skew leeway, and a token without an `nbf` claim passes the not-before check. SMG then assigns a role:
 
 - The role comes from the claim named by `--jwt-role-claim` (default `roles`). `--jwt-role-claim` is a flag of the Rust `smg` binary; the Python launcher (`pip install smg`, and the container image) always uses `roles`.
-- Without `--jwt-role-mapping`, only that claim is read: a value of `admin` or `user` (ignoring case) in it is used as the role. A token without that claim gets the `user` role — an `admin` in its `groups` or any other claim counts for nothing.
+- Without `--jwt-role-mapping`, only that claim is read: the first of its values equal to `admin` or `user` (ignoring case) sets the role. A token without that claim gets the `user` role — an `admin` in its `groups` or any other claim counts for nothing.
 - With mappings, only mapped values count — an unmapped `admin` is ignored. When the token lacks the configured claim, SMG falls back to the `role`, `roles`, `groups`, and `group` claims, collecting the values of all of them in that order. A token with no mapped value gets the `user` role: it may `GET` and `HEAD` control-plane routes (except the admin-only reads `GET /config` and `GET /rate-limits/tenants`), and any other method answers it with `403`.
 
 Optional explicit JWKS URI:

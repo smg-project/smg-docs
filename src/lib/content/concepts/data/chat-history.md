@@ -241,6 +241,14 @@ smg --history-backend redis \
 
 </div>
 
+### Retention and Item Listing
+
+An item expired by retention is never served by [`GET /v1/conversations/{conversation_id}/items`](../../reference/api/responses.md#list-conversation-items) and does not count toward the page's `limit`: the read continues past expired entries and fills the page from the items still retained.
+
+The one exception is a run of 32 or more consecutive expired items, which can end the read as if the list were complete. An `order=asc` listing of a conversation whose oldest items have expired can therefore return a short or empty page with `has_more: false` even though newer items remain. The default newest-first (`desc`) order never skips retained items, because retention expires the oldest items first.
+
+This listing behavior is specific to Redis: the in-memory backend removes a dropped item from every conversation it was added to, and PostgreSQL and Oracle keep items until they are deleted. Once the conversation record itself has expired, the conversation's item routes answer `404` as for an unknown conversation.
+
 ---
 
 ## Oracle Backend

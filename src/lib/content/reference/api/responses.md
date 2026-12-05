@@ -1447,16 +1447,35 @@ curl "http://localhost:30000/v1/conversations/conv_abc123/items?limit=20&order=a
 }
 ```
 
-`has_more` is `true` only when a stored item follows the page. The page that holds the
-list's last items returns `has_more: false` even when it holds exactly `limit` items,
-so pagination ends without an extra request for an empty page. To walk the whole list,
-pass each page's `last_id` as the next request's `after` until `has_more` is `false`.
+Apart from retention expiry on the Redis backend (below), `has_more` is `true` only
+when a stored item follows the page. The page that holds the list's last items returns
+`has_more: false` even when it holds exactly `limit` items, so pagination ends without
+an extra request for an empty page. To walk the whole list, pass each page's
+`last_id` as the next request's `after` until `has_more` is `false`.
 
 The list serves only the items the caller may see (see
 [Tenant Scope](../../concepts/data/chat-history.md#tenant-scope)): a linked item of
 another tenant is skipped as if it were not linked, and the page is filled from the
 items that remain, so `first_id`, `last_id`, and `has_more` describe the returned
 `data`.
+
+On the Redis backend, an item expired by retention (`--redis-retention-days`) is
+likewise never listed and does not count toward the page's `limit`: the read continues
+past expired entries to fill the page from the items still retained.
+
+The one exception is a run of 32 or more consecutive expired items, which can end the
+read as if the list were complete. An `order=asc` list of a conversation whose oldest
+items have expired can therefore return a short or empty page with `has_more: false`
+even though newer items remain.
+
+The default `desc` order never skips retained items, since retention expires the
+oldest items first. A full `desc` page can still answer `has_more: true` when every
+item after it has expired; the next request then returns an empty page with
+`has_more: false`.
+
+Once the conversation record itself has expired, the route answers `404` as for an
+unknown conversation. See
+[Retention and Item Listing](../../concepts/data/chat-history.md#retention-and-item-listing).
 
 ---
 

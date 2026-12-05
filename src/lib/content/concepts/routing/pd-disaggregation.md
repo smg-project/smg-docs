@@ -546,6 +546,7 @@ Encode calls are dispatched alongside the prefill/decode pair:
 
 - An encode call in flight counts in its encode worker's load, just as prefill and decode calls count in their workers' loads; the per-worker `smg_worker_requests_active` gauge (see [Monitoring](#monitoring)) shows it.
 - Encode calls end with their request: when the request is over — answered, failed, or the client disconnected — a call the encode worker still holds is cancelled rather than left running, and the load it counted is released with it.
+- A failed encode dispatch fails the attempt at once: a call no encode worker took — the connection failed, or the worker refused the request — means the embeddings will never reach the prefill worker's rendezvous, so SMG gives up on the prefill side right away instead of waiting out its silence bound and answers 502 `encode_dispatch_failed`. The gateway never retries the attempt and charges the failure to neither the prefill nor the decode worker; the client can send the request again. The failure's own words stay in the gateway log.
 
 ### Encoder-Cache Handoff (vLLM)
 
@@ -589,6 +590,22 @@ When a request with media carries something the prepared-input handoff cannot ta
 A request with several media items fans out: when at least two of its compatible encoders are lightly loaded (fewer than two in-flight requests each), the items are split into contiguous chunks over distinct encoders, the first chunk keyed by the first item so a multi-turn conversation keeps its encoder affinity. With one or no encoder lightly loaded, all of the request's items go to a single encoder, so a saturated fleet is not slowed by extra transfer overhead.
 
 Launch commands are in Getting Started: [TokenSpeed PD and EPD](../../getting-started/pd-disaggregation.md#tokenspeed-pd-and-epd-grpc), [vLLM EPD](../../getting-started/pd-disaggregation.md#vllm-epd-grpc), and [SGLang EPD](../../getting-started/pd-disaggregation.md#sglang-epd-grpc).
+
+#### Encode Failures
+
+A request the handoff takes can still fail on its encode worker. A failed encode fails the attempt at once: the prepared input the prefill worker waits for is not coming, so SMG gives up on the prefill side right away instead of waiting out its silence bound (see [Failures, Cancellation, and Streaming](#failures-cancellation-and-streaming)), and the decode side is retired with it. The gateway never replays a failed encode on another pair — every answer below is final for the [retry layer](../reliability/retries.md) — and charges the failure to neither the prefill nor the decode worker's [circuit breaker](../reliability/circuit-breakers.md).
+
+The answer depends on whose fault the failure is. A fault of the request or its media is answered under the failure's own HTTP status and one of the codes below; every other failure answers one fixed 502:
+
+| Status | Code | Meaning |
+|--------|------|---------|
+| 400 | `invalid_multimodal_request` | The encode worker refused the media as sent: a corrupt or undecodable payload, or a shape its preprocessing refuses (an extreme aspect ratio, for example). The message is the worker's own |
+| 400 | `media_too_large` | The media is over one of the encode worker's size caps. The message is the worker's own |
+| 400 or 502 | `media_fetch_failed` | The encode worker could not fetch the request's media reference. The [media fetch split](../architecture/multimodal.md#errors) applies: a 400 is the reference's own mistake to fix, a 502 is the host's trouble for now, so a client retry may succeed |
+| 400 | `invalid_request` | The encode worker refused the request itself without naming a media code — an item count above the encoder's own bound, for example. The message is the worker's own |
+| 502 | `encode_dispatch_failed` | Every other encode failure: a failure inside the encode worker, its unavailability, a timeout, or a connection that failed. One fixed message saying the request can be retried; the worker's own words stay in the gateway log |
+
+A failing encode usually brings the prefill or decode side down with it — the prepared input never arrives, or the prefill side exports no layout to decode. SMG then waits briefly for the encode worker's own error before answering, so the client normally reads the encode failure's answer above rather than the cascade's internal failure.
 
 ---
 

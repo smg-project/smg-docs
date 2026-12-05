@@ -251,6 +251,27 @@ A snapshot downloaded from the HuggingFace Hub loads `tekken.json` first,
 then `tokenizer.json`, then a tiktoken file, then a `vocab.json` plus
 `merges.txt` pair.
 
+A Hub snapshot fetches the tokenizer files the repository lists, plus
+`config.json` and `generation_config.json` by name beside them, and is
+bounded: at most 50 tokenizer files, and at most 500 MiB across all of
+these files together, the two config files included. A repository outside
+either bound is refused before any file is fetched — over the file count
+with an error that the model "lists more tokenizer files than one snapshot
+fetches", over the byte bound with one that it "announces more bytes than
+one snapshot fetches". The tokenizer bundle a worker serves over gRPC is
+held to the same two limits.
+
+Each file counts the size the Hub announces for it; a file already in the
+local HuggingFace cache counts its size on disk instead, and a config file
+the repository does not ship counts nothing. Any other failure to read a
+file's size refuses the snapshot.
+
+When the repository's root lists a `tokenizer.json` or
+`tokenizer_config.json`, tokenizer files below a subfolder that lists its
+own copy of either — a training checkpoint folder, say — are skipped: no
+load would read them, so they are neither counted against the bounds nor
+fetched.
+
 A path to a single `.json` file loads as a tekken vocabulary when its file
 name contains `tekken`, and as a HuggingFace tokenizer otherwise.
 

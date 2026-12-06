@@ -103,7 +103,7 @@ Multiple users with same instructions. Amortized prefill cost across sessions.
 | Index | Used for | Keys on | Reflects |
 |-------|----------|---------|----------|
 | **KV-event index** | Requests with token IDs, once the model's KV-event index has data | Full blocks of token IDs | Blocks each engine reports it has stored or evicted |
-| **Token tree** | Requests with token IDs when the model has no KV-event data | Token IDs, in whole pages of `--block-size` tokens; a gRPC PD prefill key marks gateway-processed images by their content (see below) | Where the gateway sent earlier requests |
+| **Token tree** | Requests with token IDs when the model has no KV-event data | Token IDs, in whole pages of `--block-size` tokens; a gRPC prefill/decode deployment's prefill key marks gateway-processed images by their content (see below) | Where the gateway sent earlier requests |
 | **String tree** | Requests without token IDs | Request text; a Chat Completions request carries a marker in place of each non-text part | Where the gateway sent earlier requests |
 | **Hash index** | Requests with token IDs, when `--cache-index hash` replaces the other three | Token-ID heads cut at `--cache-boundaries` | Where the gateway sent each head within `--cache-ttl-secs` |
 
@@ -123,7 +123,7 @@ On the prefill leg of a gRPC [prefill/decode](pd-disaggregation.md) deployment, 
 
 Requests whose prompts differ only in an image stop sharing the prefill key at that image's span, while requests carrying the same image keep sharing it, even under two different URLs: where the string tree keys a part's reference, this key is derived from the image's content. The content hash identifies the decoded image, so the same bytes sent under a different [`max_long_side_pixel`](../architecture/multimodal.md#frame-sampling) hint count as a different image. The marker IDs lie outside any model vocabulary, so they never match ordinary tokens; substituted in place, the markers keep the key's length and pages and count toward the match ratio like the IDs they replace. A retry reuses its first selection's markers.
 
-Everything else keeps the plain token-ID key: decode selection, regular (non-PD) and EPD selection, other prefill policies, forwarded media references, and requests whose media includes audio or video. So does a request with an image placeholder span shorter than four tokens, with two spans starting less than four tokens apart, or with prompt IDs already in the markers' reserved range. The KV-event and hash indexes never carry the markers.
+Everything else keeps the plain token-ID key: decode selection, regular (non-PD) and [EPD](pd-disaggregation.md#epd-encode-prefill-decode) selection, other prefill policies, forwarded media references, and requests whose media includes audio or video. So does a request with an image placeholder span shorter than four tokens, with two spans starting less than four tokens apart, or with prompt IDs already in the markers' reserved range. The KV-event and hash indexes never carry the markers.
 
 !!! note "Request bodies"
     Because `cache_aware` needs the request's text and media-part references, the gateway buffers and parses HTTP request bodies before routing them. A request with a valid `x-smg-routing-tokens` hint may instead be forwarded without body parsing (see [Request Streaming](../performance/request-streaming.md)); it then routes on the hint alone and without a [cache partition](#cache-partitions).

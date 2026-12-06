@@ -251,11 +251,11 @@ A snapshot downloaded from the HuggingFace Hub loads `tekken.json` first,
 then `tokenizer.json`, then a tiktoken file, then a `vocab.json` plus
 `merges.txt` pair.
 
-A Hub snapshot fetches the tokenizer files the repository lists, plus
-`config.json` and `generation_config.json` by name beside them. The
+A Hub snapshot fetches the tokenizer files the repository lists, plus the
+`config.json` and `generation_config.json` at the repository's root. The
 snapshot is bounded two ways: at most 50 tokenizer files, and at most
 500 MiB across all of these files, the two config files included. A repository
-outside either bound is refused before any file is fetched, with an error
+that exceeds either bound is refused before any file is fetched, with an error
 saying the model "lists more tokenizer files than one snapshot fetches" or
 "announces more bytes than one snapshot fetches". The tokenizer bundle a
 worker serves over gRPC is held to the same two limits.

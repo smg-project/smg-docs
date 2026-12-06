@@ -252,7 +252,7 @@ then `tokenizer.json`, then a tiktoken file, then a `vocab.json` plus
 `merges.txt` pair.
 
 A Hub snapshot fetches the tokenizer files the repository lists, plus the
-`config.json` and `generation_config.json` at the repository's root, when it
+`config.json` and `generation_config.json` at its root, when the repository
 ships them. The snapshot is bounded two ways: at most 50 tokenizer files, and
 at most 500 MiB across all of these files, the two config files included. A
 repository that exceeds either bound is refused before any file is fetched,

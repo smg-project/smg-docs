@@ -542,7 +542,7 @@ The manifest is reread in full whenever it changes and on every periodic pass, i
 
 The parse is strict, and a manifest is applied whole or not at all: an unknown or misspelled field, an unknown worker type, an unsupported version, a duplicate `id`, or two records naming the same endpoint rejects the whole file, with a log line naming the record and the reason. `{"version": 1, "workers": []}` is valid and means an intentionally empty fleet.
 
-A gateway writes this format too: [`GET /workers?format=manifest`](../../reference/api/admin.md#export-a-worker-manifest) answers its registered fleet as a manifest that a second gateway's file provider reads, with no `id`s written, no credentials carried, and each dropped credential named in `warnings`.
+A gateway writes this format too: [`GET /workers?format=manifest`](../../reference/api/admin.md#export-a-worker-manifest) answers its registered fleet as a manifest that a second gateway's file provider reads, with no `id`s written, no credentials carried, and each omission named in `warnings`.
 
 ### Updating the Manifest
 

@@ -224,7 +224,7 @@ A call to any other tool fails with:
 Tool call outcome unknown: server 'orders' disconnected while executing 'place_order'; the call was not retried because the tool is not marked idempotent or read-only
 ```
 
-Such a call still sets off the [reconnection of a dropped static server](#static-servers), restarting a stdio server's process; the reconnection runs in the background and outlives the call, so later calls run on the new connection. A dynamic (pooled) server's dropped connection is not rebuilt, and its interrupted calls are never re-issued, whatever the tool's annotations. A later request with the same `server_url` and credentials connects anew, dropping the closed connection from the pool (see [Dynamic Servers](#dynamic-servers)).
+Such a call still sets off the [reconnection of a dropped static server](#static-servers), restarting a stdio server's process, and returns the error above only once the reconnection ends — or at its own deadline, when the server is not back in time. The deadline ends the call's wait, not the reconnection: it carries on in the background, so later calls run on the new connection. A dynamic (pooled) server's dropped connection is not rebuilt, and its interrupted calls are never re-issued, whatever the tool's annotations. A later request with the same `server_url` and credentials connects anew, dropping the closed connection from the pool (see [Dynamic Servers](#dynamic-servers)).
 
 ### Ambiguous Pooled Connections
 

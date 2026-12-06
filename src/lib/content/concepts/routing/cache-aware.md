@@ -103,7 +103,7 @@ Multiple users with same instructions. Amortized prefill cost across sessions.
 | Index | Used for | Keys on | Reflects |
 |-------|----------|---------|----------|
 | **KV-event index** | Requests with token IDs, once the model's KV-event index has data | Full blocks of token IDs | Blocks each engine reports it has stored or evicted |
-| **Token tree** | Requests with token IDs when the model has no KV-event data | Token IDs, in whole pages of `--block-size` tokens | Where the gateway sent earlier requests |
+| **Token tree** | Requests with token IDs when the model has no KV-event data | Token IDs, in whole pages of `--block-size` tokens; a gRPC PD prefill key marks gateway-processed images by their content (see below) | Where the gateway sent earlier requests |
 | **String tree** | Requests without token IDs | Request text; a Chat Completions request carries a marker in place of each non-text part | Where the gateway sent earlier requests |
 | **Hash index** | Requests with token IDs, when `--cache-index hash` replaces the other three | Token-ID heads cut at `--cache-boundaries` | Where the gateway sent each head within `--cache-ttl-secs` |
 
@@ -118,6 +118,12 @@ Every other HTTP request routes on its text. Text and token requests for the sam
 For a Chat Completions request, the text is the messages' text in order, with a 256-character marker in place of each part that is not text: an image, an audio or video part, or a part of an unknown kind such as a file. Each marker is a digest of the part's reference as the request carries it — the URL, the inline data or an unknown part's fields, reading at most 1,024 bytes — never of the media behind it. Requests that differ only in one such part therefore stop sharing the key at that part's place, while requests carrying identical parts keep sharing it; the same image under two different URLs is keyed as two different images.
 
 A request carries at most 32 markers; further non-text parts are left out of the key, so a conversation's key stays a prefix of its next turn's. The markers are ordinary characters of the key: they count toward `--max-tree-size` and the match ratio like the text around them.
+
+On the prefill leg of a gRPC [prefill/decode](pd-disaggregation.md) deployment, the token tree also tells images apart — by their content. When three conditions hold — the prefill policy is `cache_aware` under the classic policies (not [Grand Central](load-balancing.md#grand-central)), the gateway processed the request's media itself (see [Where Media Is Processed](../architecture/multimodal.md#where-media-is-processed)), and that media is images only — the prefill key carries a four-token marker at the head of each image's placeholder span, derived from the image's bytes together with the span's length and leading placeholder IDs.
+
+Requests whose prompts differ only in an image stop sharing the prefill key at that image's span, while requests carrying the same image keep sharing it, even under two different URLs — unlike the string tree, which keys the reference, this key has the bytes behind it. The marker IDs lie outside any model vocabulary, so they never match ordinary tokens; the key keeps its length, pages and match ratio, and a retry reuses its first selection's markers.
+
+Everything else keeps the plain token-ID key: decode selection, regular (non-PD) and EPD selection, other prefill policies, forwarded media references, and requests mixing images with audio or video; the KV-event and hash indexes never carry the markers. A request with an image placeholder span shorter than four tokens, with two spans starting less than four tokens apart, or with prompt IDs already in the markers' reserved range also keeps the plain key.
 
 !!! note "Request bodies"
     Because `cache_aware` needs the request's text and media-part references, the gateway buffers and parses HTTP request bodies before routing them. A request with a valid `x-smg-routing-tokens` hint may instead be forwarded without body parsing (see [Request Streaming](../performance/request-streaming.md)); it then routes on the hint alone and without a [cache partition](#cache-partitions).

@@ -188,7 +188,7 @@ smg launch \
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `--worker-overload-protection` | on | On by default, so the flag changes nothing; it is still accepted, and command lines written for earlier releases parse unchanged. |
+| `--worker-overload-protection` | on | Changes nothing — protection is already on by default — but is still accepted, so command lines written for earlier releases parse unchanged. |
 | `--disable-worker-overload-protection` | off | Switches both gateway thresholds off: no worker is left out of routing for its waiting queue or KV usage. Per-worker `overload` blocks still apply. |
 | `--worker-overload-waiting-requests` | `8` | Waiting requests, summed across DP ranks, at or above which a worker is overloaded. Integer `>= 1`. |
 | `--worker-overload-token-usage` | `0.8` | Mean KV token usage at or above which a worker is overloaded. Fraction in `(0.0, 1.0]`. |
@@ -277,12 +277,6 @@ X-SMG-Error-Code: worker_overload_protection_shed
 
 !!! note "Changed in v1.11.0"
     In v1.10.x an overload shed used the generic `503 no_available_workers` code. Since v1.11.0 sheds carry their own `worker_overload_protection_shed` code, so alerts and upstream proxies can tell a shed apart from an availability failure.
-
-!!! note "Changed in v1.12.0"
-    Before v1.12.0, overload protection was opt-in: `--worker-overload-protection` turned it on at `0.9` KV usage with no queue ceiling, either threshold alone turned it on, and a request whose every candidate was overloaded was always shed with `503`. Since v1.12.0 it is on by default at `8` waiting requests and `0.8` KV usage, `--disable-worker-overload-protection` switches it off, and the shed is the opt-in `--worker-overload-shed`; without it the request is steered to the least-loaded worker.
-
-!!! note "Changed in v1.14.0"
-    Before v1.14.0, the overload veto also moved a request that `consistent_hashing` placed by routing key: each time the key's ring owner crossed a threshold, the conversation moved to the next ring node and came back when the veto cleared, losing its cached prefix both ways. Since v1.14.0 such a request stays on its owner unless `--worker-overload-shed` is set.
 
 ---
 

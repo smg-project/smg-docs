@@ -546,7 +546,8 @@ Encode calls are dispatched alongside the prefill/decode pair:
 
 - An encode call in flight counts in its encode worker's load, just as prefill and decode calls count in their workers' loads; the per-worker `smg_worker_requests_active` gauge (see [Monitoring](#monitoring)) shows it.
 - Encode calls end with their request: when the request is over — answered, failed, or the client disconnected — a call the encode worker still holds is cancelled rather than left running, and the load it counted is released with it.
-- A failed encode dispatch fails the attempt at once: a call its encode worker did not take — the connection failed, or the worker refused the request — means the embeddings will never reach the prefill worker's rendezvous, so SMG gives up on the prefill side instead of waiting out its [silence bound](#failures-cancellation-and-streaming), and answers 502 `encode_dispatch_failed`. The gateway never retries the attempt, and the failure is charged to neither the prefill nor the decode worker; the client can send the request again. The failure's own words stay in the gateway log.
+
+A failed encode dispatch fails the attempt at once: a call its encode worker did not take — the connection failed, or the worker refused the request — means the embeddings will never reach the prefill worker's rendezvous, so SMG gives up on the prefill side instead of waiting out its [silence bound](#failures-cancellation-and-streaming), and answers 502 `encode_dispatch_failed`. The answer is final for the [retry layer](../reliability/retries.md) — the gateway never replays the attempt — and the failure is charged to neither the prefill nor the decode worker; the client can send the request again. The failure's own words stay in the gateway log.
 
 ### Encoder-Cache Handoff (vLLM)
 

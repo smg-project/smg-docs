@@ -302,7 +302,7 @@ Set `"separate_reasoning": false` in a request to leave the reasoning text in `c
 
 Streaming detokenization holds bytes back in a similar way while a multi-byte character is split across tokens: a token that ends mid-character emits nothing until the character's remaining bytes arrive. When generation itself ends mid-character — for example, when `max_tokens` runs out partway through a multi-byte character's tokens — the end of the stream releases any complete text the decoder still holds and drops the incomplete trailing character rather than rendering it as a replacement character (`U+FFFD`). Stray invalid bytes that are not the start of a character still render as `U+FFFD`. Non-streaming responses decode the same way.
 
-Decoding the same token IDs all at once, as a [`/v1/detokenize`](../../getting-started/tokenization-and-parsing.md#detokenize) call does, does not drop the cut character: its incomplete bytes render as replacement characters, and with some tokenizers, characters next to them decode as replacement characters too. Detokenized text can therefore differ from the response text at the very end.
+Decoding the same token IDs all at once, for example with a [`/v1/detokenize`](../../getting-started/tokenization-and-parsing.md#detokenize) call, does not drop the cut character: its incomplete bytes render as replacement characters, and with some tokenizers, characters next to them decode as replacement characters too. Detokenized text can therefore differ from the response text at the very end.
 
 ---
 

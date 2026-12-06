@@ -65,13 +65,21 @@ Media URLs can be `http://`, `https://`, or base64 `data:` URLs.
 
 On the gRPC path, a media request goes through these steps:
 
-1. **Plan and validate.** SMG collects the media parts in prompt order and picks the model's processor from the model name and its `config.json` `model_type`. A modality the model does not take, or more items than the per-request limit, is rejected before anything is fetched; so is a request whose model has no processor, unless its media can go to a worker that processes media itself (see below).
+1. **Plan and validate.** SMG lists the media parts in the order the rendered prompt holds them (see below) and picks the model's processor from the model name and its `config.json` `model_type`. A modality the model does not take, or more items than the per-request limit, is rejected before anything is fetched; so is a request whose model has no processor, unless its media can go to a worker that processes media itself (see below).
 2. **Render and check anchors.** The chat template renders one placeholder anchor per item (for example `<|image_pad|>` for Qwen3-VL). After tokenizing, SMG checks that the prompt holds exactly one anchor per item.
 3. **Choose where to process.** `--mm-processing` decides between the router and a worker (see [Where Media Is Processed](#where-media-is-processed)).
 4. **Fetch and decode.** Items are fetched concurrently. Images are decoded and videos are sampled into frames.
 5. **Preprocess and expand.** The model's processor turns each item into encoder tensors and a feature-token count. SMG replaces each anchor with the model's full placeholder run, including any per-frame markers and timestamps.
 6. **Select a worker.** The request is refused if the selected engine does not accept one of its modalities.
 7. **Assemble and send.** The tensors are serialized for that engine and sent inline, through shared memory, or over RDMA. With `--multimodal-max-inflight-bytes` set, the request first reserves room for its media.
+
+Media bind to the prompt's placeholders by position — the first item SMG lists fills the prompt's first placeholder — so SMG lists media in the order the rendered prompt holds the messages that carry them. That is the request's own order unless the renderer merges messages: when the template this request renders through has no branch for a `developer` or `root` message (see [Chat Templates and Native Renderers](grpc-pipeline.md#chat-templates-and-native-renderers)), the renderer hands that message to the template as a `system` message and merges the conversation's system messages into one at the front. A conversation whose only system message after the rewrite already stands first is left as it is.
+
+On a template that takes each message's content as one string, the media of the merged messages are written into the merged text, so they bind to the prompt's leading placeholders — in the merged messages' request order, except that when developer and root messages both merge, the developer messages' media come last among them.
+
+On a template that takes message content as a list of parts, the merged system message carries the merged messages' texts alone, so the media of a merged message would reach no placeholder. Such a request is refused with 400 `unsupported_content_part` before anything is counted, fetched, or sent; the error message names the role and says the model's chat template renders that message as text alone and carries none of its media.
+
+One path is stricter: SGLang EPD's prepared input (see [EPD](#epd-encode-prefill-decode)) lists media in request order, so it takes media parts in user and tool messages only — roles the merge never moves — and refuses a media part in a system, developer, or root message under either template format. The refusal is the same 400 `unsupported_content_part`, with a message saying media parts are taken in user and tool messages.
 
 A model SMG has no processor for can still serve media when the media go to a worker that processes them itself (see [Where Media Is Processed](#where-media-is-processed)). The decision is made before any render or fetch, by the chat template the request renders through: a template that takes message content as a list of parts writes the engine's own placeholders into the prompt, so the request goes on to the worker, and SMG checks no anchors of its own — the worker's engine checks its placeholders against the media it fetches. A template that takes one string per message leaves the anchors to SMG, which knows none for this model, so the request is refused with 400 `multimodal_not_supported`, with a message naming the request's modalities and the model.
 
@@ -374,7 +382,7 @@ Multimodal errors use the standard error body (`{"error": {"type": ..., "code": 
 
 | Status | Code | Cause |
 |--------|------|-------|
-| 400 | `unsupported_content_part` | A content part type the gRPC path does not know |
+| 400 | `unsupported_content_part` | A content part type the gRPC path does not know; a media part in an assistant message; a media part in a system, developer, or root message the chat template renders as text alone; or, on SGLang EPD's prepared-input path, a media part anywhere but a user or tool message (see [Request Flow](#request-flow)) |
 | 400 | `invalid_multimodal_request` | The model does not take the modality, the request has too many items, or the model has no multimodal processor under `--mm-processing router` (the other modes may send its media to a worker that processes media itself — see [Request Flow](#request-flow)); an over-limit refusal names the limit and what set it (for example `the request carries 11 image items, above this model's limit of 10 (--mm-per-request-image-limit)`) |
 | 400 | `multimodal_prompt_contract_mismatch` | The rendered prompt does not hold exactly one anchor per media item: a chat template that drops media, or a literal anchor token in user text |
 | 400 | `media_fetch_failed` | The request's own media failed: a URL that cannot be parsed or resolved, a host that refuses the connection, an origin 4xx, a malformed `data:` URL, a payload that is not the media it claims to be, a clip too short for the model's video sampling (see [Frame Sampling](#frame-sampling)), or an invalid `fps` or `max_long_side_pixel` |

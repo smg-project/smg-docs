@@ -182,7 +182,7 @@ Register, inspect, update, and remove backend workers at runtime.
 | Method | Path | Purpose |
 |--------|------|---------|
 | `POST` | `/workers` | [Register a worker](#create-worker) |
-| `GET` | `/workers` | [List workers](#list-workers) |
+| `GET` | `/workers` | [List workers](#list-workers), or [export them as a worker manifest](#export-a-worker-manifest) |
 | `GET` | `/workers/{worker_id}` | [Get one worker and its job status](#get-worker) |
 | `PATCH` | `/workers/{worker_id}` | [Change priority, cost, labels, API key, or health settings](#update-worker-partial) |
 | `PUT` | `/workers/{worker_id}` | [Replace the spec and re-run registration](#replace-worker-full) |
@@ -439,7 +439,7 @@ Worker endpoints report errors as `{"error": "<message>", "code": "<CODE>"}`, no
 
 | Status | `code` | When |
 |--------|--------|------|
-| `400` | `BAD_REQUEST` | `worker_id` is not a UUID. The `url` is empty, does not start with a lowercase `http://`, `https://`, `grpc://`, `grpcs://`, or `ipc://` scheme, is not a valid URL or has no host, or is an `ipc://` URL without a path. A label key is under `smg.ai/discovery-`, the prefix reserved for [service discovery](../../concepts/architecture/service-discovery.md); the message names the label. A `PUT` changes the URL or is sent to a gateway running with `--dp-aware`. |
+| `400` | `BAD_REQUEST` | `worker_id` is not a UUID. The `url` is empty, does not start with a lowercase `http://`, `https://`, `grpc://`, `grpcs://`, or `ipc://` scheme, is not a valid URL or has no host, or is an `ipc://` URL without a path. A label key is under `smg.ai/discovery-`, the prefix reserved for [service discovery](../../concepts/architecture/service-discovery.md); the message names the label. A `PUT` changes the URL or is sent to a gateway running with `--dp-aware`. A `GET /workers` query gives `format` or `origin` a value the route does not take. |
 | `400` | `PROVIDER_NOT_COMPILED` | The spec targets a provider whose router is not compiled into this build. |
 | `404` | `WORKER_NOT_FOUND` | No worker has this ID. |
 | `409` | `WORKER_ALREADY_EXISTS` | `POST` for a URL that is already registered. The message names the existing ID. |
@@ -466,9 +466,18 @@ Other problems surface in the background job, after the `202`:
 ```
 GET /workers
 GET /workers?model={model_id}
+GET /workers?origin={local|discovery}
+GET /workers?format=manifest
 ```
 
-Returns every registered worker. `model` keeps only workers that serve that model ID or alias; workers without a model list match any model. The `stats` counts cover the returned workers (`encode` workers are counted in `total` only). Workers whose registration job is still running are not listed.
+Returns every registered worker. Two parameters filter the list, and they combine:
+
+- `model` keeps only workers that serve that model ID or alias; workers without a model list match any model.
+- `origin` keeps only workers of one origin: `local`, registered by the start-up flags or through this API, or `discovery`, registered and owned by a [service discovery](../../concepts/architecture/service-discovery.md) provider (Kubernetes, file, Slurm, or Consul).
+
+`format=manifest` answers the resulting list as a [worker manifest](#export-a-worker-manifest) instead of the worker records below.
+
+The `stats` counts cover the returned workers (`encode` workers are counted in `total` only). Workers whose registration job is still running are not listed.
 
 **Response:** `200 OK` (abridged: discovered labels and card fields vary by engine)
 ```json
@@ -525,7 +534,47 @@ Each worker object carries its spec fields (never `api_key`) plus:
 | `pd_pairing` | Prefill and decode workers only: the key used to pair them for KV transfer, either the explicit `pairing_protocol` or `runtime/transport/layout`. |
 | `engine_load` | The engine's last polled load report (per-DP-rank queue and KV-cache figures). Absent until the load monitor has polled the worker. |
 
-A registered URL may carry a credential, so the response shows each worker's address in masked form: anything in the URL's `user:password@` part is masked whole, and a query or fragment is cut. A worker registered as `http://user:secret@gpu1:8000` is listed as `http://***@gpu1:8000`; an address with none of these parts is returned byte for byte as registered, like the one in the example above. The rule covers `url` and, on data-parallel workers, `dp_base_url`; the rank suffix at the end of a data-parallel rank worker's URL (`...@0`, `...@1`) stays after the masked address. The same rule masks worker addresses in log lines; see [Worker Address Masking](../../getting-started/logging.md#worker-address-masking).
+A registered URL may carry a credential, so the worker records show each worker's address in masked form: anything in the URL's `user:password@` part is masked whole, and a query or fragment is cut. A worker registered as `http://user:secret@gpu1:8000` is listed as `http://***@gpu1:8000`; an address with none of these parts is returned byte for byte as registered, like the one in the example above. The rule covers `url` and, on data-parallel workers, `dp_base_url`; the rank suffix at the end of a data-parallel rank worker's URL (`...@0`, `...@1`) stays after the masked address. The same rule masks worker addresses in log lines; see [Worker Address Masking](../../getting-started/logging.md#worker-address-masking).
+
+---
+
+### Export a Worker Manifest
+
+```
+GET /workers?format=manifest
+```
+
+Answers the list — with any `model` and `origin` filter applied — as a worker manifest, the JSON that [file-based discovery](../../concepts/architecture/service-discovery.md#file-based-discovery) reads. A second gateway started with `--discovery-provider file` follows this gateway's fleet by reading the export from its manifest path; write it there [through a rename](../../concepts/architecture/service-discovery.md#updating-the-manifest).
+
+**Response:** `200 OK`
+```json
+{
+  "version": 1,
+  "workers": [
+    {
+      "url": "grpc://gpu2:50051",
+      "worker_type": "regular",
+      "model_id": "meta-llama/Llama-3.1-8B-Instruct"
+    },
+    {
+      "url": "http://10.0.0.23:8001",
+      "worker_type": "regular",
+      "model_id": "meta-llama/Llama-3.1-8B-Instruct"
+    }
+  ],
+  "warnings": [
+    "http://10.0.0.23:8001: api_key not exported"
+  ]
+}
+```
+
+Each record carries the [manifest fields](../../concepts/architecture/service-discovery.md#manifest-format) the worker has a value for: `url`, `worker_type`, and — where set — `model_id`, `kv_connector`, `kv_role`, `kv_engine_id`, and, on prefill and encode workers only, `bootstrap_port`. Nothing else of a [List Workers](#list-workers) record (health, status, load, labels, priority) is part of the manifest, and:
+
+- **No `id` is written.** The reading gateway derives a stable identity from each address, so a fresh export of the same fleet does not re-register it.
+- **No credential leaves the gateway.** A URL's `user:password@` part is removed — removed rather than masked, so the address still parses when read back — and a worker's `api_key` is dropped, since the manifest has no field for it. Each omission is one `warnings` line naming the worker. The array appears only when there is something to report, and a reading gateway accepts and ignores it.
+- **A data-parallel group is one record**, at the base address the group was registered with, without rank suffixes.
+
+Filtering the export narrows the manifest: `GET /workers?origin=local&format=manifest` exports only this gateway's own workers, so a fleet it discovered from another manifest is not re-published.
 
 ---
 

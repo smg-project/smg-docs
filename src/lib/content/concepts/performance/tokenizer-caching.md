@@ -263,7 +263,8 @@ bundle a gRPC worker serves is held to the same two limits.
 The byte bound counts the size the Hub announces for each file; a file
 already in the local HuggingFace cache counts its size on disk instead,
 and a config file the repository does not ship counts nothing. Any other
-failure to read a file's size refuses the snapshot.
+failure to read a file's size refuses the snapshot, with an error naming
+the file.
 
 When the repository's root lists a `tokenizer.json` or
 `tokenizer_config.json`, tokenizer files below a subfolder that lists its

@@ -182,7 +182,7 @@ Register, inspect, update, and remove backend workers at runtime.
 | Method | Path | Purpose |
 |--------|------|---------|
 | `POST` | `/workers` | [Register a worker](#create-worker) |
-| `GET` | `/workers` | [List workers](#list-workers) |
+| `GET` | `/workers` | [List workers](#list-workers), or [export them as a worker manifest](#export-a-worker-manifest) |
 | `GET` | `/workers/{worker_id}` | [Get one worker and its job status](#get-worker) |
 | `PATCH` | `/workers/{worker_id}` | [Change priority, cost, labels, API key, or health settings](#update-worker-partial) |
 | `PUT` | `/workers/{worker_id}` | [Replace the spec and re-run registration](#replace-worker-full) |

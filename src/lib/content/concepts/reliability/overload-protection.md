@@ -6,7 +6,7 @@ title: Overload Protection
 
 Inference engines accept work past saturation. Once an engine's running batch is full, new requests wait in its scheduler queue, and every request routed there waits a little longer. Load balancing spreads traffic *relative* to the other workers, so when the whole fleet saturates, every engine's queue deepens together until latency collapses, and routing alone never turns a request away. **Worker overload protection** puts an *absolute*, per-worker ceiling on the load each engine reports: a worker at or above its ceiling is left out of routing, while another worker is under it, until its load drops back under; a request whose every candidate worker is over the ceiling goes to the least-loaded of them, or, with `--worker-overload-shed`, is rejected immediately with a `503` and a `Retry-After` hint instead of joining an engine queue.
 
-Overload protection is **on by default** since v1.12.0, at `8` waiting requests and `0.8` KV usage, and it steers: a request is never refused for it unless `--worker-overload-shed` is set. `--disable-worker-overload-protection` switches it off. The load monitoring that feeds it is on by default as well.
+Overload protection is **on by default**, at `8` waiting requests and `0.8` KV usage, and it steers: a request is never refused for it unless `--worker-overload-shed` is set. `--disable-worker-overload-protection` switches it off. The load monitoring that feeds it is on by default as well.
 
 ---
 
@@ -99,11 +99,11 @@ The gateway's load monitor keeps one report per worker, refreshed by polls and, 
 | HTTP, any other runtime without a native route | None | No report. |
 | gRPC SGLang, vLLM, TokenSpeed | `GetLoads` RPC, or the same figures streamed | A current servicer pushes the worker's load records over its gRPC stream; the poll covers what the stream does not (see [Polling](#polling)). SGLang reports every DP rank. vLLM reports every DP rank it serves, each from that rank's latest stats snapshot; a rank with no snapshot (before its first engine step, or always with `--disable-log-stats`) is reported with zero waiting requests and KV usage. The [deprecated Python vLLM servicer](../../getting-started/grpc-workers.md#rust-vllm-servicer) leaves such a rank out instead; when no rank has a snapshot, the poll returns an empty report, which counts as no report (see [When a Worker Does Not Report](#when-a-worker-does-not-report)). |
 | gRPC TRT-LLM, MLX | None | `GetLoads` is not implemented for these backends. |
-| ZMQ (`ipc://`) vLLM, TokenSpeed, SGLang | Load attached to the engine's output batches | No request is sent. A rank has no report until it has produced output, and a TokenSpeed build that does not attach load reports nothing. SGLang over ZMQ needs v1.12.0 or later. |
+| ZMQ (`ipc://`) vLLM, TokenSpeed, SGLang | Load attached to the engine's output batches | No request is sent. A rank has no report until it has produced output, and a TokenSpeed build that does not attach load reports nothing. |
 
 ### Polling
 
-- Workers are polled in groups (same model, worker type, and connection mode) every `--load-monitor-interval` seconds (default `10`), with a floor of 1 second. The worker spec's `load_monitor_interval_secs` field applies since v1.12.0: a group polls at the smallest value its workers set, `--load-monitor-interval` when none does, never under one second; v1.11.0's worker registration did not copy it onto the worker.
+- Workers are polled in groups (same model, worker type, and connection mode). A group polls at the smallest `load_monitor_interval_secs` its workers' specs set, or every `--load-monitor-interval` seconds (default `10`) when none sets one; either way the interval is never under one second.
 - Only `Ready` workers are polled. HTTP load requests time out after 5 seconds.
 - A gRPC worker's streamed load records stand in for the poll. Each record is a load report in its own right, scored on arrival like a poll's report. A worker whose every streaming rank delivered a record within the poll interval is not polled that round; one whose stream has never delivered a record, or whose records have gone quiet on any rank, is polled as usual. The workers that stream records are described under [When a Worker Goes Silent Entirely](#when-a-worker-goes-silent-entirely).
 - The overload check runs once per load report of each worker — a poll's, or a streamed record — against that worker's own thresholds, and the verdict is stored on the worker. Selection only reads the stored flag, so the check adds nothing per request. Only a load report can set the flag. A report can also clear it, and so can the events listed under [When a Worker Does Not Report](#when-a-worker-does-not-report).
@@ -188,7 +188,7 @@ smg launch \
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `--worker-overload-protection` | on | The default since v1.12.0. The flag is still accepted, so command lines written for earlier releases parse unchanged. |
+| `--worker-overload-protection` | on | Changes nothing — protection is already on by default — but is still accepted, so command lines written for earlier releases parse unchanged. |
 | `--disable-worker-overload-protection` | off | Switches both gateway thresholds off: no worker is left out of routing for its waiting queue or KV usage. Per-worker `overload` blocks still apply. |
 | `--worker-overload-waiting-requests` | `8` | Waiting requests, summed across DP ranks, at or above which a worker is overloaded. Integer `>= 1`. |
 | `--worker-overload-token-usage` | `0.8` | Mean KV token usage at or above which a worker is overloaded. Fraction in `(0.0, 1.0]`. |
@@ -277,12 +277,6 @@ X-SMG-Error-Code: worker_overload_protection_shed
 
 !!! note "Changed in v1.11.0"
     In v1.10.x an overload shed used the generic `503 no_available_workers` code. Since v1.11.0 sheds carry their own `worker_overload_protection_shed` code, so alerts and upstream proxies can tell a shed apart from an availability failure.
-
-!!! note "Changed in v1.12.0"
-    Before v1.12.0, overload protection was opt-in: `--worker-overload-protection` turned it on at `0.9` KV usage with no queue ceiling, either threshold alone turned it on, and a request whose every candidate was overloaded was always shed with `503`. Since v1.12.0 it is on by default at `8` waiting requests and `0.8` KV usage, `--disable-worker-overload-protection` switches it off, and the shed is the opt-in `--worker-overload-shed`; without it the request is steered to the least-loaded worker.
-
-!!! note "Changed in v1.14.0"
-    Before v1.14.0, the overload veto also moved a request that `consistent_hashing` placed by routing key: each time the key's ring owner crossed a threshold, the conversation moved to the next ring node and came back when the veto cleared, losing its cached prefix both ways. Since v1.14.0 such a request stays on its owner unless `--worker-overload-shed` is set.
 
 ---
 

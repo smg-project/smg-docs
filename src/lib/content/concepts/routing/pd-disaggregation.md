@@ -593,7 +593,7 @@ Launch commands are in Getting Started: [TokenSpeed PD and EPD](../../getting-st
 
 #### Encode Failures
 
-A request the handoff takes can still fail on its encode worker. A failed encode fails the attempt at once: the prepared input the prefill worker waits for is not coming, so SMG gives up on the prefill side instead of waiting out its silence bound (see [Failures, Cancellation, and Streaming](#failures-cancellation-and-streaming)), and the decode side is retired with it. The gateway never replays a failed encode on another pair — every answer below is final for the [retry layer](../reliability/retries.md) — and the failure is charged to neither the prefill worker's nor the decode worker's [circuit breaker](../reliability/circuit-breakers.md).
+A request the prepared-input handoff takes can still fail on its encode worker. A failed encode fails the attempt at once: the prepared input the prefill worker waits for is not coming, so SMG gives up on the prefill side instead of waiting out its [silence bound](#failures-cancellation-and-streaming), and the decode side is retired with it. The gateway never replays a failed encode on another pair — every answer below is final for the [retry layer](../reliability/retries.md) — and the failure is charged to neither the prefill worker's nor the decode worker's [circuit breaker](../reliability/circuit-breakers.md).
 
 The answer depends on whose fault the failure is. A fault of the request or its media is answered under the failure's own HTTP status and one of the codes below; every other failure answers one fixed 502:
 

@@ -544,7 +544,7 @@ A registered URL may carry a credential, so the worker records show each worker'
 GET /workers?format=manifest
 ```
 
-Answers the list — with any `model` and `origin` filter applied — as a worker manifest, the JSON that [file-based discovery](../../concepts/architecture/service-discovery.md#file-based-discovery) reads. A second gateway started with `--discovery-provider file` follows this gateway's fleet by reading the export from its manifest path; write it there [through a rename](../../concepts/architecture/service-discovery.md#updating-the-manifest).
+Answers the list — with any `model` and `origin` filter applied — as a worker manifest, the JSON that [file-based discovery](../../concepts/architecture/service-discovery.md#file-based-discovery) reads. A second gateway started with `--discovery-provider file` follows this gateway's fleet by reading the export from its `--discovery-file` path; write it there [through a rename](../../concepts/architecture/service-discovery.md#updating-the-manifest).
 
 **Response:** `200 OK`
 ```json

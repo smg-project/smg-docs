@@ -555,7 +555,7 @@ messages.1.content.1: block type 'bash_code_execution_tool_result' is not suppor
 
 Send such a conversation to a backend that takes the blocks — the Anthropic API or an HTTP worker — or drop the blocks from the request.
 
-`server_tool_use`, `web_search_tool_result`, and `tool_search_tool_result` blocks are not refused: they are dropped from the rendered prompt.
+The other server-tool blocks — `server_tool_use`, `web_search_tool_result`, and `tool_search_tool_result` — are not refused: they are dropped from the rendered prompt.
 
 MLX workers answer `400` to a request with images, with `stop_sequences`, with a structured output format (`output_config.format` or `output_format`), or with a `tool_choice` of `any` or `tool`.
 

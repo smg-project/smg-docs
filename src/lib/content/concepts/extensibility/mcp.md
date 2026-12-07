@@ -218,7 +218,7 @@ The deadline covers the whole call: the first attempt, any wait for the server t
 
 If the connection to an MCP server drops while a call is in flight, SMG cannot tell whether the server ran it, so it re-issues the call only when the tool is declared safe to run twice: when the server listed it with the `readOnlyHint` or `idempotentHint` annotation set to `true`. A tool listed without annotations, or with neither hint set to `true`, is not eligible.
 
-An eligible call waits for SMG to [reconnect the static server](#static-servers) and then runs once more on the new connection, under whatever is left of the call's [deadline](#per-call-timeout). The wait is bounded by that deadline too: a call whose server is not back in time fails with the timed-out error shown under [Per-Call Timeout](#per-call-timeout), whether it started the reconnection or queued behind one that another call started. The reconnection keeps running in the background, so a later call can find the server already reconnected. A reconnection that fails before the deadline fails the call with the connection error.
+An eligible call waits for SMG to [reconnect the static server](#static-servers) and then runs once more on the new connection, under whatever is left of the call's deadline. The wait is bounded by that deadline too: a call whose server is not back in time fails with the timed-out error shown under [Per-Call Timeout](#per-call-timeout), whether it started the reconnection or queued behind one that another call started. The reconnection keeps running in the background, so a later call can find the server already reconnected. A reconnection that fails before the deadline fails the call with the connection error.
 
 A call to any other tool fails with:
 

@@ -84,7 +84,7 @@ Human-readable lines: UTC timestamp, level, the enclosing request span with its 
 
 Each event stays one line: in every value — the message, an error, a field value such as a model name or an echoed header — the text format spells out a line feed and a carriage return as `\n` and `\r`, so the output can be parsed line by line. The characters a terminal could read as the start of an escape sequence are spelled out too, so a logged value cannot start one when you tail the log on a terminal.
 
-In the message, in an error, and in an unquoted field value (`method=POST` above), ESC, BEL, BS, FF, and DEL become `\xNN` escapes (`\x1b` for ESC) and the C1 controls (U+0080–U+009F) become `\u{NN}` escapes. A string field value is written between quotes (`module="smg"` above) with the same characters escaped in Rust's string spelling (`\u{1b}` for ESC). The escaping is not redaction: it respells control characters but removes nothing from a value's text.
+In the message, in an error, and in an unquoted field value (`method=POST` above), ESC, BEL, BS, FF, and DEL become `\xNN` escapes (`\x1b` for ESC), and the C1 controls (U+0080–U+009F) become `\u{NN}` escapes. A string field value is written between quotes (`module="smg"` above) with the same characters escaped in Rust's string spelling (`\u{1b}` for ESC). The escaping is not redaction: it respells control characters but removes nothing from a value's text.
 
 ### JSON Format
 

@@ -103,7 +103,7 @@ Multiple users with same instructions. Amortized prefill cost across sessions.
 | Index | Used for | Keys on | Reflects |
 |-------|----------|---------|----------|
 | **KV-event index** | Requests with token IDs, once the model's KV-event index has data | Full blocks of token IDs | Blocks each engine reports it has stored or evicted |
-| **Token tree** | Requests with token IDs when the model has no KV-event data | Token IDs, in whole pages of `--block-size` tokens; a gRPC prefill/decode deployment's prefill key marks gateway-processed images by their content (see below) | Where the gateway sent earlier requests |
+| **Token tree** | Requests with token IDs when the model has no KV-event data | Token IDs, in whole pages of `--block-size` tokens; a gRPC prefill/decode deployment's prefill key tells gateway-processed images apart by their content (see below) | Where the gateway sent earlier requests |
 | **String tree** | Requests without token IDs | Request text; a Chat Completions request carries a marker in place of each non-text part | Where the gateway sent earlier requests |
 | **Hash index** | Requests with token IDs, when `--cache-index hash` replaces the other three | Token-ID heads cut at `--cache-boundaries` | Where the gateway sent each head within `--cache-ttl-secs` |
 

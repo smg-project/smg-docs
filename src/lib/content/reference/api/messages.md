@@ -553,7 +553,7 @@ A replayed server-tool result (`web_fetch_tool_result`, `code_execution_tool_res
 messages.1.content.1: block type 'bash_code_execution_tool_result' is not supported on an engine route, which runs no server tools; send the turn to a provider route or drop the block
 ```
 
-Send such a conversation to a backend that takes the blocks — the Anthropic API or an HTTP worker — or drop the blocks from the history.
+Send such a conversation to a backend that takes the blocks — the Anthropic API or an HTTP worker — or drop the blocks from the request.
 
 `server_tool_use`, `web_search_tool_result`, and `tool_search_tool_result` blocks are not refused: they are dropped from the rendered prompt.
 

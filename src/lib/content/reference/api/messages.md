@@ -91,7 +91,7 @@ Content blocks in `messages` may be `text`, `image`, `document`, `tool_use`, `to
 
 `web_fetch_tool_result`, `code_execution_tool_result`, `bash_code_execution_tool_result`, and `text_editor_code_execution_tool_result` replay the results of server tools the Anthropic API ran — web fetch, code execution, bash, and the text editor — for example when an earlier answer is appended as an assistant message. Each carries the `tool_use_id` of its call and a `content` kept exactly as the answer wrote it, plus an optional `cache_control` and, when the answer reported one, the call's `caller`. A `container_upload` block hands a file to the code execution container, named by its `file_id`, with an optional `cache_control`.
 
-All five block types pass validation on `/v1/messages` and `/v1/messages/count_tokens` alike, and HTTP workers and the Anthropic API receive them exactly as sent, like the rest of the request. gRPC and ZMQ workers run no server tools, so a request that carries any of the five is refused there with `400` naming the block; see [gRPC and ZMQ Workers](#grpc-and-zmq-workers).
+All five block types pass validation on `/v1/messages` and `/v1/messages/count_tokens` alike, and HTTP workers and the Anthropic API receive them exactly as sent, like the rest of the request. gRPC and ZMQ workers run no server tools, so a request that carries any of the five is refused there with `400` naming the block and its position; see [gRPC and ZMQ Workers](#grpc-and-zmq-workers).
 
 A block whose `type` is not on this list, or any block SMG cannot read, is refused with `400`; so is a `content` that is neither a string nor an array of blocks. The error message names the failure by its position and its own reason:
 

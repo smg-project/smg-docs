@@ -188,7 +188,7 @@ smg launch \
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `--worker-overload-protection` | on | Kept so command lines written for earlier releases parse unchanged; protection is on by default, so the flag changes nothing. |
+| `--worker-overload-protection` | on | Protection is on by default, so the flag changes nothing; it is kept so command lines written for earlier releases parse unchanged. |
 | `--disable-worker-overload-protection` | off | Switches both gateway thresholds off: no worker is left out of routing for its waiting queue or KV usage. Per-worker `overload` blocks still apply. |
 | `--worker-overload-waiting-requests` | `8` | Waiting requests, summed across DP ranks, at or above which a worker is overloaded. Integer `>= 1`. |
 | `--worker-overload-token-usage` | `0.8` | Mean KV token usage at or above which a worker is overloaded. Fraction in `(0.0, 1.0]`. |

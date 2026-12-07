@@ -596,7 +596,7 @@ Launch commands are in Getting Started: [TokenSpeed PD and EPD](../../getting-st
 
 A request the prepared-input handoff takes can still fail on its encode worker. A failed encode fails the attempt at once: the prepared input the prefill worker waits for is not coming, so SMG gives up on the prefill side instead of waiting out its [silence bound](#failures-cancellation-and-streaming), and the decode side is retired with it. The gateway never replays a failed encode on another pair — every answer below is final for the [retry layer](../reliability/retries.md) — and the failure is charged to neither the prefill worker's nor the decode worker's [circuit breaker](../reliability/circuit-breakers.md).
 
-The answer depends on what failed. A failure of the request or its media is answered under the failure's own HTTP status and one of the first four codes below; every other failure answers the fixed 502 in the last row:
+The answer depends on what failed. A failure of the request or its media is answered under the failure's own HTTP status and one of the first four codes below; every other failure is answered with the fixed 502 in the last row:
 
 | Status | Code | Meaning |
 |--------|------|---------|
@@ -606,7 +606,7 @@ The answer depends on what failed. A failure of the request or its media is answ
 | 400 | `invalid_request` | The encode worker refused the request itself without naming a media code — an item count above the encoder's own bound, for example. The message is the worker's own |
 | 502 | `encode_dispatch_failed` | Every other encode failure: a failure inside the encode worker, its unavailability, a timeout, or a connection that failed. One fixed message saying the client can retry the request; the failure's own words stay in the gateway log |
 
-A failing encode can bring the prefill and decode sides down before its own error is read: the prepared input never arrives at the prefill worker, and a failing prefill takes the decode side's rendezvous down in turn. When that cascade's failure reaches the gateway first, SMG waits briefly for the encode worker's own error before answering, so the client normally reads the encode failure's answer above rather than the cascade's internal failure.
+A failing encode can bring the prefill and decode sides down before its own error reaches the gateway: the prepared input never arrives at the prefill worker, and a failing prefill takes the decode side's rendezvous down in turn. When the cascade's failure arrives first, SMG waits briefly for the encode worker's own error before answering, so the client normally reads the encode failure's answer above rather than the cascade's internal failure.
 
 ---
 

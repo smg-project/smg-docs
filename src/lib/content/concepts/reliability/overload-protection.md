@@ -103,7 +103,7 @@ The gateway's load monitor keeps one report per worker, refreshed by polls and, 
 
 ### Polling
 
-- Workers are polled in groups (same model, worker type, and connection mode). A group polls at the smallest `load_monitor_interval_secs` its workers' specs set — whole seconds, raised to one — or every `--load-monitor-interval` seconds (default `10`) when none sets one.
+- Workers are polled in groups (same model, worker type, and connection mode). A group polls at the smallest `load_monitor_interval_secs` its workers' specs set — whole seconds, never under one — or every `--load-monitor-interval` seconds (default `10`) when none sets one.
 - Only `Ready` workers are polled. HTTP load requests time out after 5 seconds.
 - A gRPC worker's streamed load records stand in for the poll. Each record is a load report in its own right, scored on arrival like a poll's report. A worker whose every streaming rank delivered a record within the poll interval is not polled that round; one whose stream has never delivered a record, or whose records have gone quiet on any rank, is polled as usual. The workers that stream records are described under [When a Worker Goes Silent Entirely](#when-a-worker-goes-silent-entirely).
 - The overload check runs once per load report of each worker — a poll's, or a streamed record — against that worker's own thresholds, and the verdict is stored on the worker. Selection only reads the stored flag, so the check adds nothing per request. Only a load report can set the flag. A report can also clear it, and so can the events listed under [When a Worker Does Not Report](#when-a-worker-does-not-report).

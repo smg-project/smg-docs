@@ -568,7 +568,7 @@ Answers the list — with any `model` and `origin` filter applied — as a worke
 }
 ```
 
-Each record carries the [manifest fields](../../concepts/architecture/service-discovery.md#manifest-format) the worker has a value for: `url`, `worker_type`, and — where set — `model_id`, `kv_connector`, `kv_role`, `kv_engine_id`, and, on prefill and encode workers only, `bootstrap_port`. Nothing else of a [List Workers](#list-workers) record (health, status, load, labels, priority) is part of the manifest.
+Each record carries `url` and `worker_type`, plus the [manifest fields](../../concepts/architecture/service-discovery.md#manifest-format) the worker has a value for: `model_id`, `kv_connector`, `kv_role`, `kv_engine_id`, and — on prefill and encode workers only — `bootstrap_port`. Nothing else of a [List Workers](#list-workers) record (health, status, load, labels, priority) is part of the manifest.
 
 - **No `id` is written.** The reading gateway derives a stable identity from each address, so a fresh export of the same fleet does not re-register it.
 - **No credential leaves the gateway.** A URL's `user:password@` part is removed — removed rather than masked, so the manifest holds the worker's real address, not a `***` placeholder — and a worker's `api_key` is dropped, since the manifest has no field for it. Each omission is one `warnings` line naming the worker. The array appears only when there is something to report, and a reading gateway accepts and ignores it.

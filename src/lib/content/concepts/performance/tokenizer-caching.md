@@ -271,8 +271,9 @@ own copy of either — a training checkpoint folder, say — are skipped: no
 load would read them, so they are neither counted against the bounds nor
 fetched.
 
-The tokenizer bundle a gRPC worker serves is held to the same two limits:
-at most 50 files, and at most 500 MiB together.
+The tokenizer bundle a registering gRPC worker serves is held to the same
+two limits: at most 50 files, and at most 500 MiB together, measured
+uncompressed.
 
 A path to a single `.json` file loads as a tekken vocabulary when its file
 name contains `tekken`, and as a HuggingFace tokenizer otherwise.

@@ -257,8 +257,7 @@ ships them. The snapshot is bounded two ways: at most 50 tokenizer files, and
 at most 500 MiB across the tokenizer files and the two config files together.
 A repository that exceeds either bound is refused before any file is fetched,
 with an error saying the model "lists more tokenizer files than one snapshot
-fetches" or "announces more bytes than one snapshot fetches". The tokenizer
-bundle a gRPC worker serves is held to the same two limits.
+fetches" or "announces more bytes than one snapshot fetches".
 
 The byte bound counts the size the Hub announces for each file; a file
 already in the local HuggingFace cache counts its size on disk instead,
@@ -271,6 +270,9 @@ When the repository's root lists a `tokenizer.json` or
 own copy of either — a training checkpoint folder, say — are skipped: no
 load would read them, so they are neither counted against the bounds nor
 fetched.
+
+The tokenizer bundle a gRPC worker serves is held to the same two limits:
+at most 50 files, and at most 500 MiB together.
 
 A path to a single `.json` file loads as a tekken vocabulary when its file
 name contains `tekken`, and as a HuggingFace tokenizer otherwise.

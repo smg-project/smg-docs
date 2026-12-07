@@ -579,8 +579,8 @@ a single JSON body.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `model` | string | Yes | Model identifier. A name configured with `--model-alias` is accepted and resolved to its canonical model |
-| `input` | string/array | Yes | The evidence every question is answered against: a plain string, or an array of `user` messages (see [Decision Input](#decision-input)) |
-| `questions` | array | Yes | Questions to answer; answers come back in the same order (see [Decision Questions](#decision-questions)) |
+| `input` | string/array | Yes | The evidence every question is answered against: a plain string (at most 10,485,760 characters), or an array of `user` messages (see [Decision Input](#decision-input)) |
+| `questions` | array | Yes | Questions to answer, at most 2,048 per request; answers come back in the same order (see [Decision Questions](#decision-questions)) |
 | `safety_identifier` | string | No | Opaque end-user identifier, at most 128 characters |
 
 Fields SMG does not model — on the request and on its messages, parts, questions, choices,
@@ -595,7 +595,7 @@ As an array, each `input` message has:
 |-------|------|----------|-------------|
 | `role` | string | Yes | Must be `user` |
 | `type` | string | No | `message`, when present |
-| `content` | string/array | Yes | Text, or an array of `input_text` and `input_image` parts |
+| `content` | string/array | Yes | Text (at most 10,485,760 characters), or an array of `input_text` and `input_image` parts |
 
 | Part `type` | Payload | Limits |
 |-------------|---------|--------|
@@ -603,7 +603,8 @@ As an array, each `input` message has:
 | `input_image` | `image_url`, optional `detail` (`low`, `high`, `auto`, `original`) | Must be an inline base64 image data URL (`data:image/png;base64,...`); external URLs and file IDs are rejected. At most 128 images per request |
 
 `model`, `instructions`, `name`, `description`, and `label` values each take at most
-1,048,576 characters. A limit violation is rejected with `400` before routing.
+1,048,576 characters. A request takes at most 2,048 questions, since each question is
+scored as a prompt of its own. A limit violation is rejected with `400` before routing.
 
 #### Decision Questions
 
@@ -715,7 +716,7 @@ this answers `400`.
 
 | Status | `code` | Returned when |
 |--------|--------|---------------|
-| 400 | The failure's code (see [Error Format](#error-format)) | The body is not valid JSON (`invalid_json`), does not match the schema (`invalid_value` for a non-`user` role or an unknown question `type`, `invalid_type` for a numeric choice `value`, ...), or fails a limit (`invalid_value` for a length limit, `too_many_images`, `invalid_image_url`); `param` names the offending field when one is known |
+| 400 | The failure's code (see [Error Format](#error-format)) | The body is not valid JSON (`invalid_json`), does not match the schema (`invalid_value` for a non-`user` role or an unknown question `type`, `invalid_type` for a numeric choice `value`, ...), or fails a limit (`invalid_value` for a length limit, `array_above_max_length` for more than 2,048 questions, `too_many_images`, `invalid_image_url`); `param` names the offending field when one is known |
 | 400 | `unsupported_decisions_request` | An SGLang worker was selected and the request needs something SGLang Decisions does not support (see [Decision Workers](#decision-workers)) |
 | 404 | `model_not_found` | No worker serves the model |
 | 501 | `decisions_not_supported` | No regular HTTP worker and no regular SGLang gRPC worker serves the model |

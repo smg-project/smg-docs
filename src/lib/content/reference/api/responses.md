@@ -1412,9 +1412,9 @@ GET /v1/conversations/{conversation_id}/items
 | `order` | string | `desc` | Sort order: `asc` or `desc` |
 | `after` | string | - | Cursor for pagination |
 
-A `limit` above 100 is accepted but capped at 100: the page holds at most 100 items,
-and its `has_more` and `last_id` continue pagination as from any full page. A `limit`
-of `0` returns an empty page whose `has_more` reports whether a stored item follows it.
+A `limit` above 100 is accepted but capped: the page holds at most 100 items, and its
+`has_more` and `last_id` continue pagination as from any full page. A `limit` of `0`
+returns an empty page whose `has_more` reports whether a stored item follows it.
 
 ### Example Request
 

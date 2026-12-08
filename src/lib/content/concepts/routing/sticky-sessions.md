@@ -276,7 +276,7 @@ The map stops recording new keys once it holds 4,194,304 entries (concurrent ins
 
 ---
 
-## Issued Session Ids
+## Issued Session IDs
 
 The `manual` policy and the override pin a key the client brings; a request without a key is never pinned. Under [Grand Central](load-balancing.md#grand-central), a supplied policy document closes that gap: a binding whose `sessions` rule sets `issue_session_id: true` makes the gateway issue a **session id** to each request that brings no key, pin the request under it, and hand the id to the client on the response. [Load Balancing](load-balancing.md#issued-session-ids) covers the document side; the rule's part is:
 

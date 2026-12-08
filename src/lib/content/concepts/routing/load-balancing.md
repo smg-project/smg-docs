@@ -756,7 +756,7 @@ A supplied document is validated at startup: one that names a stage this build d
 
 In PD mode, the [pairing strictness](pd-disaggregation.md) is read from the document's `plans.pd-pair.pairing` instead of `--pd-pairing-mode`.
 
-### Issued Session Ids
+### Issued Session IDs
 
 A supplied document's binding can carry a `sessions` rule: the policy engine's own [sticky sessions](sticky-sessions.md), which read the request's key from the headers the rule names and pin each key to a worker. By default a request that brings no key is placed by the binding's profile and nothing is pinned. A rule that sets `issue_session_id: true` issues such a request a session id instead:
 

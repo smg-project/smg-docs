@@ -82,9 +82,9 @@ The one exception to the skip is a request targeted with [`X-SMG-Target-Worker`]
 
 A worker that has returned a success status and started streaming its response is never retried, even if the stream fails later.
 
-HTTP-router responses relayed from a worker carry an `x-smg-routed-worker-id` header with the URL of the worker that produced them (the decode worker in PD mode), so a client can see where the final attempt landed.
+When the gateway runs with `--debug-headers`, HTTP-router responses relayed from a worker carry an `x-smg-routed-worker-id` header naming the worker that produced them (the decode worker in PD mode), so a client can see where the final attempt landed; without the flag, no response carries the header. The value is the worker's registered URL, with any credentials in it masked.
 
-Responses served by gRPC and ZMQ workers carry the same header when the final attempt succeeds, naming that attempt's worker by its registered `grpc://` or `ipc://` URL (the decode worker in PD mode). Their error responses, and Responses API responses, do not carry it. The [Routed Worker Header](../routing/sticky-sessions.md#routed-worker-header) section covers the header in detail, including version availability.
+Responses served by gRPC and ZMQ workers carry the same header when the final attempt succeeds, naming that attempt's worker by its registered `grpc://` or `ipc://` URL (the decode worker in PD mode). Their error responses, and Responses API responses, do not carry it. The [Routed Worker Header](../routing/sticky-sessions.md#routed-worker-header) section covers the header in detail, the flag and the masking included.
 
 ### Retries Stay on the First Attempt's Runtime and Transport
 

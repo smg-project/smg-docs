@@ -290,13 +290,16 @@ The hint header format is in the [Request Headers reference](../../reference/api
 
 ### Routed Worker Header
 
-Inference responses from HTTP workers carry `x-smg-routed-worker-id`: the URL of the worker that served the request, as registered with the gateway, including the `@<rank>` suffix for data-parallel workers. For a prefill/decode pair it names the decode worker. Compare it across turns to confirm that a conversation sticks.
+When the gateway runs with `--debug-headers`, inference responses from HTTP workers carry `x-smg-routed-worker-id`: the URL of the worker that served the request, including the `@<rank>` suffix for data-parallel workers. For a prefill/decode pair it names the decode worker. Compare it across turns to confirm that a conversation sticks.
+
+The flag is off by default — the header names a worker's address, which a client outside the deployment should not see — and without it the gateway removes the header from every response. The access log records the same value either way under [`--access-log-fields worker`](../../getting-started/logging.md#optional-access-log-fields).
+
+The header carries the URL exactly as registered when it has no userinfo, query, or fragment, so it can be matched byte for byte against the registered address. A URL registered with credentials has its userinfo masked whole, a bare username or token included, with the `@<rank>` suffix kept: a worker registered as `http://user:secret@w2:8000` is named `http://***@w2:8000`. A query or fragment may carry a token, so the value is cut at the path. This is the same [masked form](../../getting-started/logging.md#worker-address-masking) the gateway's logs use.
 
 Responses served by gRPC and ZMQ workers carry the header too, on streaming and non-streaming requests alike, with the same decode-worker rule. The value keeps the worker's registered scheme: `grpc://` for a gRPC worker, `ipc://` for a ZMQ worker. From these workers, only successful responses carry the header; error responses and Responses API responses do not.
 
-In v1.11.0 and earlier, responses from gRPC and ZMQ workers never carry it.
-
 ```bash
+# Gateway started with --debug-headers
 curl -s -D - -o /dev/null http://localhost:30000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -H "x-smg-routing-key: user-1234" \

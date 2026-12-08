@@ -103,7 +103,11 @@ A call off the listener's scope is refused `PERMISSION_DENIED`, and the scope is
 | Control | `StepDown`, `WatchRegime` | Admitted, then answered `UNIMPLEMENTED`. |
 | Replication | `Replicate` | A standby follows the leader's term, replays retained events or restores a snapshot. A replica that does not lead dials the leader's advertised host at the same replication port every replica listens on, in cleartext, and only when `--identity-as-told` names `replication`. |
 
-The policy documents the controller runs are the same documents the embedded engine takes, with one difference: the standalone service refuses a document that names the `bucket` scorer. [Grand Central](../concepts/routing/load-balancing.md#grand-central) covers the document itself.
+The policy documents the controller runs are the same documents the embedded engine takes, a few fields aside; a document that states a field the controller does not take is refused by that field's path. [Grand Central](../concepts/routing/load-balancing.md#grand-central) covers the document itself.
+
+One difference is `match.uncached_tokens`: the embedded engine takes it on a binding of any plan, while the controller takes it on a `single` binding alone and refuses `override: allowed` both on the binding that states the field and on a later binding that can take the same request. No `Decide` request states the estimate the field matches by: the controller takes the estimate itself, by its own index of cache events, only where it decides a `single` request.
+
+The controller reports each lease's issue, dispatch, completion and release to the document's stages, so a document may name stages that need those reports — the [`bucket`](../concepts/routing/load-balancing.md#bucket) scorer among them.
 
 ---
 

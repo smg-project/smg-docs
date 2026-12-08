@@ -82,9 +82,9 @@ Human-readable lines: UTC timestamp, level, the enclosing request span with its 
 2026-09-24 10:30:45  INFO http_request{method=POST path=/v1/chat/completions version=HTTP/1.1 module="smg" request_id="chatcmpl-4qD9pXvR2mT7sLk0aZ3nB8wE" status_code=200 latency=1523}: smg::response: model_gateway/src/middleware/logging.rs:465: finished processing request
 ```
 
-Each event stays one line: in every value — the message, an error, a field value such as a model name or an echoed header — the text format escapes a line feed and a carriage return as `\n` and `\r`, so the output can be parsed line by line. The characters a terminal could read as the start of an escape sequence are escaped too, so a logged value cannot start one when you tail the log on a terminal.
+Each event stays one line: the text format escapes a line feed and a carriage return as `\n` and `\r` in every value — the message, an error, a field value such as a model name or an echoed header — so the output can be parsed line by line. The characters a terminal could read as the start of an escape sequence are escaped too, so a logged value cannot start one when you tail the log on a terminal.
 
-In the message, in an error, and in an unquoted field value (`method=POST` above), ESC, BEL, BS, FF, and DEL become `\xNN` escapes (`\x1b` for ESC), and the C1 controls (U+0080–U+009F) become `\u{NN}` escapes. A string field value is written between quotes (`module="smg"` above) with the same characters escaped as in a Rust string literal (`\u{1b}` for ESC). The escaping is not redaction: control characters are rewritten as escapes, but nothing is removed from a value's text.
+In the message, an error, and an unquoted field value (`method=POST` above), ESC, BEL, BS, FF, and DEL become `\xNN` escapes (`\x1b` for ESC), and the C1 controls (U+0080–U+009F) become `\u{NN}` escapes. A string field value is written between quotes (`module="smg"` above) with the same characters escaped as in a Rust string literal (`\u{1b}` for ESC). The escaping is not redaction: control characters are rewritten as escapes, but nothing is removed from a value's text.
 
 ### JSON Format
 

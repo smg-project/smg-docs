@@ -603,8 +603,8 @@ As an array, each `input` message has:
 | `input_image` | `image_url`, optional `detail` (`low`, `high`, `auto`, `original`) | Must be an inline base64 image data URL (`data:image/png;base64,...`); external URLs and file IDs are rejected. At most 128 images per request |
 
 `model`, `instructions`, `name`, `description`, and `label` values each take at most
-1,048,576 characters. A request carries at most 2,048 questions, since each question is
-scored as a prompt of its own. A limit violation is rejected with `400` before routing.
+1,048,576 characters. Each question is scored as a prompt of its own, so a request takes
+at most 2,048 questions. A limit violation is rejected with `400` before routing.
 
 #### Decision Questions
 

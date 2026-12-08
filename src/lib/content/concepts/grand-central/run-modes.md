@@ -63,6 +63,8 @@ In **remote mode**, each gateway asks a standalone program, the **controller**, 
 
 You can run several copies of the controller, called **replicas**. One replica is the **leader**: it decides for every gateway. Each other replica is a **standby**: it copies the leader's state, and takes over when the leader stops. The [lease flags](../../reference/grand-central-controller.md#command-line-flags) of the controller set this up.
 
+A standby copies the leader's worker list only where each controller's `--identity-as-told` lists `replication`. Otherwise a standby that takes over starts with no worker.
+
 ### What happens to a request
 
 Take two gateways and one controller. A request reaches the first gateway:
@@ -87,6 +89,8 @@ A copy of Grand Central runs inside each gateway, called the gateway's own engin
 | The controller names workers, and the gateway can send to none of them. | Its own engine decides. |
 | The controller answers `Busy`, its word that it decided nothing. | Its own engine decides. |
 
+For a few kinds of request the gateway never asks the controller. Its own engine decides each of those too.
+
 So a gateway that has a worker list still serves its requests when the controller is slow or away. A refusal by the controller is the request's answer: the gateway refuses the request too.
 
 A request of a band that a queue holds is the exception. The gateway does not decide it alone when no answer comes. It holds the request and asks the controller again, until the request's wait in the queue ends.
@@ -102,7 +106,7 @@ target/release/smg-grand-central --controller-id controller-0 --spec-file policy
   --identity-as-told gateway,control
 ```
 
-2. Give the controller its workers, in one of two ways. It can discover them itself, with `--discovery-provider`. Or a program of yours calls `RegisterWorker` on the control listener for each worker. SMG ships no command for that call. [gRPC Calls by Scope](../../reference/grand-central-controller.md#grpc-calls-by-scope) lists it.
+2. Give the controller its workers, in one of two ways. It can discover them itself, with `--discovery-provider`. A build from a checkout needs the `discovery` feature for that: see [Worker Discovery](../../reference/grand-central-controller.md#worker-discovery). Or a program of yours calls `RegisterWorker` on the control listener for each worker. SMG ships no command for that call. [gRPC Calls by Scope](../../reference/grand-central-controller.md#grpc-calls-by-scope) lists it.
 3. Start each gateway with the controller's gateway listener as its address:
 
 ```bash
@@ -117,21 +121,23 @@ The gateway then follows the controller's worker list, and runs the spec that th
 Grand Central decides in remote mode: this gateway asks the controller at 127.0.0.1:30100, and runs the policy spec that the routing settings mean until that controller sends its own
 ```
 
-The gateway refuses to start with `--grand-central-address` in these cases:
+The gateway refuses to start with `--grand-central-address` in these cases, and [A Gateway Under the Controller](../../reference/grand-central-controller.md#a-gateway-under-the-controller) lists every case:
 
 - Without `--grand-central on`.
 - On a system other than Linux or macOS.
 - With its own worker URLs: `--worker-urls`, `--encode`, `--prefill` or `--decode`.
 - With `--service-discovery`, `--discovery-provider` or `--enable-mesh`.
 
-By default, the gateway connects to the controller without TLS. With `--grand-central-ca-cert-path PATH`, it connects over TLS, trusts only that root certificate, and checks the controller's certificate against the address's host. The gateway presents no certificate of its own. So the controller takes the name that the gateway gives, and its `--identity-as-told` flag must list the `gateway` listener.
+By default, the gateway connects to the controller without TLS. With `--grand-central-ca-cert-path PATH`, it connects over TLS, trusts only that root certificate, and checks the controller's certificate against the address's host. Start the controller with `--tls-cert` and `--tls-key` in that case.
+
+The gateway presents no certificate of its own. So the controller takes the name that the gateway gives, and its `--identity-as-told` flag must list the `gateway` listener.
 
 ### What changes on a gateway under a controller
 
 - Adding, changing or removing a worker at the gateway gets `409` with the code `WORKER_CONTROLLER_OWNED`. Do it at the controller.
 - `/loads` and `/get_loads` get `409` with the code `LOADS_CONTROLLER_OWNED`. The gateway polls no worker's load.
 - `/readiness` answers `503` until the controller's first worker list has arrived.
-- The gateway's health-check, load and overload settings apply to no worker of the list. The controller probes and polls those workers. Give the controller `--load-monitor-interval` and the two `--worker-overload-*` flags instead.
+- The gateway's health-check, load and overload settings apply to no worker of the list. The controller probes and polls those workers. Give the controller `--load-monitor-interval`, `--worker-overload-waiting-requests` and `--worker-overload-token-usage` instead.
 - The gateway's circuit breaker still applies to each worker of the list.
 - The gateway gives the controller a name: the value of `HOSTNAME`, a dash and its listen port, such as `smg-router-0-30000`. Two gateways with one name keep ending each other's connection, so give two gateways on one host two ports.
 - `/policy/explain/{request_id}` reads only the decisions of the gateway's own engine. The controller's `Explain` call reads the decisions that the controller made.
@@ -143,6 +149,8 @@ The controller keeps one count for all its gateways, and charges each request th
 A rate limit `by: tenant` counts each request under the tenant key that its gateway states. So give every gateway the same API keys, `--trust-tenant-header` and `--tenant-header-name`.
 
 The controller keeps one queue for all its gateways, and judges the workers' load once for all of them. A held request waits at its gateway with a **ticket** from the controller: its place in the queue. When the ticket's turn comes, the gateway asks the controller again. A gateway whose priority scheduler is on refuses a spec with a queue in `enforce` mode, also when the controller sends one.
+
+A gateway holds at most one request fewer than its `--max-concurrent-requests`. A request over that count gets `429` with the code `policy_hold_full` at once, and `Retry-After: 1`. Under a controller, no gateway refuses a spec by that bound.
 
 ### What remote mode cannot do yet
 
@@ -162,7 +170,12 @@ The controller keeps one queue for all its gateways, and judges the workers' loa
 | Speak HTTP/2 over clear text to a worker of the controller's list | The gateway uses HTTP/1.1, also under `--upstream-http2`, unless the controller's discovery found the worker at an `http://` address. |
 | Keep a worker's count of failed health checks when another replica becomes the leader | The new leader counts from zero. |
 | Read cache events from an engine that requires an API key | A controller sends no key to an engine. |
+| Have the controller place an encode request whose media item names its worker by a number | The gateway decides that request itself. |
+| Tell the controller that a gateway's liveness check doubts a worker | Under a controller the gateway runs no liveness check. It sends its circuit breaker's verdict alone. |
+| Keep the lease for a named successor for more than one renew period | Every other standby waits one renew period for it, and then takes the lease itself. |
 | Run an audit as a dry run. An audit tries a new spec beside the running one, and serves no request. | Not built. A dry run checks a spec only as one to put in force. |
+
+Two more limits concern a host that runs its own code against the controller.
 
 ---
 

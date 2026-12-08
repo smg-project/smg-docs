@@ -84,7 +84,7 @@ Routing flags configure the default policy (`--policy`). In PD mode, `--prefill-
 |--------|-----------------------|
 | `random` | A random healthy worker. |
 | `round_robin` | Cycles through healthy workers. |
-| `passthrough` | Always the first healthy worker. It reads no load reports (so it never forces load polling under `--disable-load-monitoring`) and starts no KV-event subscription, and is meant for single-backend gateways; with several workers registered it logs one warning and still sends everything to the first. |
+| `passthrough` | Always the first healthy worker. It reads no load reports (so it never forces load polling under `--disable-load-monitoring`) and subscribes to no KV-cache events (a gRPC worker's default `SubscribeKvEvents` stream is loads-only, serving load monitoring rather than this policy), and is meant for single-backend gateways; with several workers registered it logs one warning and still sends everything to the first. |
 | `cache_aware` | The worker holding the longest matching prompt prefix. Below `--cache-threshold`, or when the spill gate fires, it falls back to least-load expected-wait selection. See [Cache-Aware Routing](../concepts/routing/cache-aware.md). |
 | `power_of_two` | Samples two healthy workers and takes the one with the lower least-load expected wait. Needs at least two workers unless service discovery, IGW mode or `--dp-aware` (each URL registers one worker per DP rank) is on. |
 | `least_load` | The worker with the lowest expected wait: queued plus in-flight token work divided by throughput, plus a KV-pressure term. See [Least Load Policy Options](#least-load-policy-options). |
@@ -305,12 +305,12 @@ In PD and EPD mode `/readiness` answers `200` only while every role has enough h
 
 ## Load Monitoring Configuration
 
-The load monitor polls every worker group for load reports. The reports feed the load-aware policies (`cache_aware`, `least_load`, `power_of_two`), worker overload protection, and the `smg_engine_*` gauges. `--help` also lists the PD admission wait under this heading; that gate uses the running window each decode engine advertises at registration rather than the load reports.
+The load monitor polls every worker group for load reports. A gRPC worker also streams its load records over its `SubscribeKvEvents` stream — riding the KV events under a cache-aware policy, in loads-only mode under any other — and is not polled in a round where every streaming rank's record arrived within the poll interval; the poll stands in when the stream goes quiet. The reports feed the load-aware policies (`cache_aware`, `least_load`, `power_of_two`), worker overload protection, and the `smg_engine_*` gauges. `--help` also lists the PD admission wait under this heading; that gate uses the running window each decode engine advertises at registration rather than the load reports.
 
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--load-monitor-interval` | `10` | Seconds between load polls of each worker group. This is the global poll interval for all of the consumers above, even though `--help` still describes it as "for PowerOfTwo routing". The overload shed advertises it as `Retry-After`. Must be greater than 0. The worker spec's `load_monitor_interval_secs` field overrides it per group: a group polls at the smallest value its workers set, floored to one second. |
-| `--disable-load-monitoring` | `false` | Poll a worker group only when something needs the data: a load-aware policy, `--dp-minimum-tokens-scheduler`, `--engine-metrics`, or overload protection on one of its workers. By default every group is polled from registration onward. |
+| `--disable-load-monitoring` | `false` | Monitor a worker group's loads only when something needs the data: a load-aware policy, `--dp-minimum-tokens-scheduler`, `--engine-metrics`, or overload protection on one of its workers. The same answer decides the polls and whether a gRPC worker's loads-only stream is opened. By default every group is monitored from registration onward. |
 | `--engine-metrics` | `false` | Force load polling for the `smg_engine_*` Prometheus gauges even when nothing else needs it. Every successful poll is exported anyway, so this matters only together with `--disable-load-monitoring`. |
 | `--pd-admission-wait-secs` | `30` | Seconds a prefill/decode dispatch waits for a free slot in the decode engine's running window (`--max-num-seqs` / `--max-running-requests`) before shedding with `503` `worker_overload_protection_shed`. Keep it well under the engine's bootstrap deadline (120 seconds on TokenSpeed) so a request that waits still dispatches with the deadline ahead of it. `0` sheds immediately. Engines that report no running window are never gated. |
 

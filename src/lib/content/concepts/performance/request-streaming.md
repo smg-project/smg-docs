@@ -91,6 +91,8 @@ A valid `x-smg-routing-tokens` hint lifts both needs — the prompt's and the id
 
 Rules 8–10 apply when the only reason to buffer is to keep the request retryable. Router retries count as enabled when `--retry-max-retries` is greater than `1` and `--disable-retries` is not set, or when a [per-worker override](../reliability/retries.md#per-worker-overrides) still allows retries for any model: the model name sits inside the unread body, so one retryable model keeps every eligible request buffered.
 
+A body under `Content-Encoding: gzip` alone (see [Compressed Request Bodies](../../reference/api/openai.md#compressed-request-bodies)) never streams: only the buffered path's JSON parsing decodes it, so when the rules above pick the streamed path, the request is handed back to the buffered path, counted as `content_encoding`. The worker then receives the decoded, re-serialized JSON. A body under any other `Content-Encoding` streams like a plain body: the `415` for a coding the gateway does not decode is answered where the body is parsed, and a streamed body is never parsed, so it reaches the worker as it came — the compressed bytes under `Content-Type: application/json`, without the `Content-Encoding` header, which is not in the [forwarded set](../../reference/api/openai.md#request-headers).
+
 Once a request is headed for the streamed path, the router selects a worker from the headers alone. If no worker can be selected that way, or the fleet changed in the meantime (a body-rewriting worker or a second model registered), the request falls back to the buffered path, counted as `no_available_worker`, `worker_mutates_body`, or `model_ambiguous`.
 
 !!! note "The default policy buffers"
@@ -100,7 +102,7 @@ Once a request is headed for the streamed path, the router selects a worker from
 
 | | Buffered | Streamed |
 |---|----------|----------|
-| Body sent to the worker | Re-serialized from the parsed request: a model alias becomes the canonical model ID, and DP-aware workers get their rank inserted | The client's bytes, unchanged, sent with `Content-Type: application/json` and no `Content-Length` header (chunked over HTTP/1.1) |
+| Body sent to the worker | Re-serialized from the parsed request: a model alias becomes the canonical model ID, DP-aware workers get their rank inserted, and a gzip-compressed body is sent decoded | The client's bytes, unchanged, sent with `Content-Type: application/json` and no `Content-Length` header (chunked over HTTP/1.1) |
 | JSON validation | Router; an invalid request is rejected before it reaches a worker | Worker |
 | Router retries | Yes, up to `--retry-max-retries` attempts | No: one attempt |
 | Worker selection input | Prompt text or token IDs, body `rid`, headers | Headers only, including an `x-smg-routing-tokens` or routing-key hint |
@@ -140,7 +142,7 @@ Buffering more keeps more requests retryable, at the cost of router memory for e
 
 ## Memory Bounds
 
-**Request bodies.** A body larger than `--max-payload-size` (default `536870912`, 512 MiB) is rejected with `413`, whether it is buffered or streamed. A request whose `Content-Length` header already exceeds the limit is refused before routing. In every case the error code is `request_body_too_large`, carried in the JSON error envelope and the `X-SMG-Error-Code` header; the `/v1/messages` routes keep the header but answer with the Messages API's error shape.
+**Request bodies.** A body larger than `--max-payload-size` (default `536870912`, 512 MiB) is rejected with `413`, whether it is buffered or streamed. A request whose `Content-Length` header already exceeds the limit is refused before routing. A buffered body under [`Content-Encoding: gzip`](../../reference/api/openai.md#compressed-request-bodies) is counted by its decoded bytes as they are produced, so a compressed upload within the limit on the wire that decodes past it is rejected the same way. In every case the error code is `request_body_too_large`, carried in the JSON error envelope and the `X-SMG-Error-Code` header; the `/v1/messages` routes keep the header but answer with the Messages API's error shape.
 
 **Early release.** When router retries are disabled for a request's model, the HTTP routers free the parsed request and its routing inputs (prompt text, token IDs) as soon as the upstream body is serialized, before the send. A serialized body of 1 MiB or more is then handed to the connection as a one-shot stream, still with a `Content-Length` header, so it is freed when the upload finishes rather than when the worker's response headers arrive, which for a non-streaming generation is when generation ends. With retries enabled, the request stays in memory until the router has its final response, so it can be replayed. The gRPC pipeline always frees the parsed request once it has built the worker request, and keeps only that built request for retries. `smg_router_request_buffers_released_early_bytes_total` counts the bytes freed early.
 

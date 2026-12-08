@@ -96,7 +96,7 @@ A request whose `x-tier` header is `gold` or `silver` uses `reserved`. Every oth
 - With `values`, the header must equal one of them, byte for byte.
 - Without `values`, the header only has to be present. A header with an empty value counts as present.
 - When a request sends the header twice, the first one is read.
-- `view.headers` cannot list credential headers, such as `authorization`, `cookie` or `x-api-key`.
+- `view.headers` cannot list seven credential headers, `authorization`, `cookie` and `x-api-key` among them. The [spec reference](../../reference/grand-central-policy-spec.md#view) lists all seven.
 
 ### By caller and priority
 
@@ -187,10 +187,10 @@ Every `chat-` request uses `reserved`, on a worker whose `tier` label is `gold`.
 
 - List each label under `view.labels` too, as `key` or `key=value`. A bare `key` matches the label under any value. `view.labels` holds 64 labels at most.
 - A worker must carry every label that the binding lists.
-- **When no worker carries the labels**, the request is refused, not sent to an unlabelled worker. The client gets `503` with the code `no_available_workers` and a `Retry-After` header. The refusal's name is `binding-labels`. The next request reaches a worker that registers with the labels.
+- **When no worker carries the labels**, the request is refused, not sent to an unlabelled worker. The client gets `503` with the code `no_available_workers` and `Retry-After: 1`. The refusal's name is `binding-labels`. A [decision record](../../reference/api/admin.md#routing-decisions) shows the name as `emptied_by`. The next request reaches a worker that registers with the labels.
 - **A session pin** is followed only among the labelled workers. A **pin** is the record, kept by a binding's `sessions` rule, of the worker that a session's requests go to. A pin on any other worker is not followed. The request is placed among the labelled workers and pinned there.
-- **A request that names its worker by a number** still counts every worker of the list. A number that reaches an unlabelled worker refuses the request under the name `target-worker`. A request names its worker this way through a binding's `routing_key` with a `target` source. A **routing key** is a value in the request, such as a header, that keeps related requests on one worker.
-- **Overload** is judged among the labelled workers alone.
+- **A request that names its worker by a number** still counts every worker of the list. A number that reaches an unlabelled worker refuses the request with the same `503`, under the name `target-worker`. A request names its worker this way through a binding's `routing_key` with a `target` source. A **routing key** is a value in the request, such as a header, that keeps related requests on one worker.
+- **Overload**: when every labelled worker is overloaded, the request still goes to one of them. Where the binding sets `overload.shed_when_all_vetoed: true`, it is refused with `503` and the code `worker_overload_protection_shed`. An unlabelled worker with room does not take it.
 - **Under a prefill-decode plan**, the labels hold each side on its own: the prefill workers, the decode workers and the encode workers.
 
 ### Labels when the gateway runs several routers
@@ -229,7 +229,7 @@ A binding's **plan** says how many workers one decision picks:
 
 A **prefill** worker reads the prompt, and a **decode** worker writes the answer from it. An **encode** worker turns an image or other media item into input for the prefill. Each side of a plan runs its own profile.
 
-A gateway with separate prefill and decode workers needs a `pd-pair` or `epd` binding. See [PD Disaggregation](../routing/pd-disaggregation.md). Over HTTP, such a gateway's token-count request, `/v1/messages/count_tokens`, is a single request. Give it a `single` binding too, or it is refused with `501`.
+A gateway with separate prefill and decode workers needs a `pd-pair` or `epd` binding. See [PD Disaggregation](../routing/pd-disaggregation.md). Over HTTP, such a gateway's token-count request, `/v1/messages/count_tokens`, is a single request. Give it a `single` binding too, or it is refused with `501` and the code `no_policy_plan_for_model`.
 
 This spec places every model's requests as a pair, and still serves the token-count request over HTTP:
 
@@ -309,25 +309,25 @@ Every `chat-` request is decided by `live`, and `candidate` decides beside it. T
 
 The shadow decides on the request's own path, before the request is sent. So each shadowed request also waits while the shadow's stages run.
 
-- A `single` binding names one shadow profile. A `pd-pair` or `epd` binding names one for each side, as in `shadow: { prefill: trial-prefill, decode: trial-decode }`. The encode side takes no shadow.
+- A `single` binding names one shadow profile. A `pd-pair` or `epd` binding names one by side, for `prefill`, `decode` or both, as in `shadow: { prefill: trial-prefill, decode: trial-decode }`. A side that the map leaves out is not shadowed. The encode side takes no shadow.
 - The shadow must be a profile that no binding uses live. A live profile is refused, with the reason `a profile unused by live decisions`.
 - In a spec where a binding matches on a fact of the request, such as `match.tenant` or `match.prompt_tokens`, some shadows are refused. These are a shadow profile that holds `prefix-affinity` or `warmup-slice`, and on a side of a pair also `consistent-hash`. These stages need worker data of their own, and in such a spec nothing hands that data to a shadow.
 
-The gateway counts what each shadow said in the metric `smg_policy_shadow_decisions_total`, by the binding's position:
+The gateway counts what each shadow said in the metric `smg_policy_shadow_decisions_total`, by the binding's position, from 0, and by its side. Under a controller, the controller counts it on its own metrics endpoint, under the same name:
 
 | `kind` | Meaning |
 |--------|---------|
 | `agreed` | The same first worker, or the same outcome without a pick. |
 | `other-target` | Both picked, and the first workers differ. |
-| `other-outcome` | One picked, while the other refused or queued. |
-| `skipped` | The shadow was due but was not decided, so there is nothing to compare. The list under this table gives the cases. |
+| `other-outcome` | The outcomes differ, and at least one is not a pick. It is a pick beside a refusal or a queue, or a refusal beside a queue. |
+| `skipped` | The shadow was due but was not decided, so there is nothing to compare. The list under this table gives five of the cases. |
 
 The cases in which a shadow is counted as `skipped` include these:
 
 - The request has less than 1 ms left of a time budget that it states. It keeps that time for its answer. A request that states no budget is never skipped for this reason.
 - The shadow needs worker data of its own that the live profile does not read. So the `cache_aware` preset's profile is not shadowed behind the `least_load` or `random` preset's.
 - The two profiles read worker data in different ways, such as a different sample, warm-up rule or record of sent prompt starts.
-- The worker list holds no worker.
+- A pair's worker list holds no worker. Each side is then counted as `skipped`.
 - A pair's shadow is due beside a live decision that picked nothing, such as a pair that was refused.
 
 A side of a pair that the binding's `sessions` rule places is still shadowed, under the same rule. Its shadow starts from the session pins that the live side read, and writes none.
@@ -359,9 +359,11 @@ bindings:
 |----------|---------------------------------|
 | `percent` | A share from 1 to 100. A request with a routing key is drawn by its key, so a session stays on one side while the share stays the same. |
 | `tenants` | The requests of the listed tenant keys. |
-| `header` | The requests whose header matches, as in `header: { name: x-canary, values: ["on"] }`. |
+| `header` | The requests whose header matches, as in `header: { name: x-canary, values: ["on"] }`. List the header under `view.headers` first, as for `match.header`. |
 
-Raising `percent` only moves keys to the canary. Lowering it only moves keys back. A binding can name a canary and a shadow together. The shadow then decides beside the requests that the canary does not take.
+Raising `percent` only moves keys to the canary. Lowering it only moves keys back.
+
+A binding can name a canary and a shadow together. The shadow then decides beside the requests that the canary does not take. Beside a shadow, `percent` stays under 100.
 
 ---
 

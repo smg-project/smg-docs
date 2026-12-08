@@ -89,7 +89,9 @@ SMG validates the body before routing and answers `400` when a required field is
 
 Content blocks in `messages` may be `text`, `image`, `document`, `tool_use`, `tool_result`, `thinking`, `redacted_thinking`, `server_tool_use`, `search_result`, `web_search_tool_result`, `tool_search_tool_result`, `tool_reference`, `mcp_tool_use`, `mcp_tool_result`, `web_fetch_tool_result`, `code_execution_tool_result`, `bash_code_execution_tool_result`, `text_editor_code_execution_tool_result`, or `container_upload`. `mcp_tool_use` and `mcp_tool_result` replay the tool exchange of an earlier [MCP](#mcp-tools) answer; see [Replaying MCP Blocks](#replaying-mcp-blocks) for what each backend does with them. A `system`-role message inside `messages` is accepted, because some clients send one mid-conversation.
 
-`web_fetch_tool_result`, `code_execution_tool_result`, `bash_code_execution_tool_result`, and `text_editor_code_execution_tool_result` replay the results of server tools the Anthropic API ran — web fetch, code execution, bash, and the text editor — for example when an earlier answer is appended as an assistant message. Each carries the `tool_use_id` of its call and a `content` kept exactly as the answer wrote it, plus an optional `cache_control` and, when the answer reported one, the call's `caller`. A `container_upload` block hands a file to the code execution container, named by its `file_id`, with an optional `cache_control`. All five pass validation on `/v1/messages` and `/v1/messages/count_tokens` alike, and HTTP workers and the Anthropic API receive them exactly as sent, like the rest of the request.
+`web_fetch_tool_result`, `code_execution_tool_result`, `bash_code_execution_tool_result`, and `text_editor_code_execution_tool_result` replay the results of server tools the Anthropic API ran — web fetch, code execution, bash, and the text editor — for example when an earlier answer is appended as an assistant message. Each carries the `tool_use_id` of its call and a `content` kept exactly as the answer wrote it, plus an optional `cache_control` and, when the answer reported one, the call's `caller`. A `container_upload` block hands a file to the code execution container, named by its `file_id`, with an optional `cache_control`.
+
+All five block types pass validation on `/v1/messages` and `/v1/messages/count_tokens` alike, and HTTP workers and the Anthropic API receive them exactly as sent, like the rest of the request. gRPC and ZMQ workers run no server tools, so a request that carries any of the five is refused there with `400` naming the block and its position; see [gRPC and ZMQ Workers](#grpc-and-zmq-workers).
 
 A block whose `type` is not on this list, or any block SMG cannot read, is refused with `400`; so is a `content` that is neither a string nor an array of blocks. The error message names the failure by its position and its own reason:
 
@@ -526,7 +528,7 @@ With gRPC workers (SGLang, vLLM, TensorRT-LLM, TokenSpeed, or MLX), and ZMQ work
 
 | Request field | Handling |
 |---------------|----------|
-| `system`, `messages` | Rendered with the chat template. Text, `image`, and `document` blocks in user turns, `tool_use` and `thinking` blocks in assistant turns, and `tool_result` blocks are converted. A `system`-role message inside `messages` keeps its position. An `image` or `document` block in an assistant turn or a `system`-role message is refused with `400` naming the block and its position — image and document blocks are supported in user messages only. A replayed `mcp_tool_use` or `mcp_tool_result` block is refused with `400`; see [Replaying MCP Blocks](#replaying-mcp-blocks). A `file`-source `image`, or a `file`-source `document` outside a `tool_result`, is refused with `400` naming the block; see below. Images go through SMG's [multimodal pipeline](../../concepts/architecture/multimodal.md). |
+| `system`, `messages` | Rendered with the chat template. Text, `image`, and `document` blocks in user turns, `tool_use` and `thinking` blocks in assistant turns, and `tool_result` blocks are converted. A `system`-role message inside `messages` keeps its position. An `image` or `document` block in an assistant turn or a `system`-role message is refused with `400` naming the block and its position — image and document blocks are supported in user messages only. A replayed `mcp_tool_use` or `mcp_tool_result` block is refused with `400`; see [Replaying MCP Blocks](#replaying-mcp-blocks). A replayed server-tool result (`web_fetch_tool_result`, `code_execution_tool_result`, `bash_code_execution_tool_result`, or `text_editor_code_execution_tool_result`) or a `container_upload` block is refused with `400` naming the block and its position, while `server_tool_use`, `web_search_tool_result`, and `tool_search_tool_result` blocks are dropped from the rendered prompt; see below. A `file`-source `image`, or a `file`-source `document` outside a `tool_result`, is refused with `400` naming the block; see below. Images go through SMG's [multimodal pipeline](../../concepts/architecture/multimodal.md). |
 | `max_tokens`, `temperature`, `top_p`, `top_k` | Sent to the engine as sampling parameters. A `max_tokens` of `0` never reaches the engine; see [`max_tokens` of 0](#max_tokens-of-0). |
 | `stop_sequences` | Sent as stop strings to vLLM, TensorRT-LLM, and TokenSpeed gRPC workers. For SGLang gRPC workers and ZMQ workers, SMG matches them itself and sends only single-token stops to the engine, as stop token IDs. |
 | `tools` | Custom tools (those with an `input_schema`) are passed to the chat template and the tool parser; with a `tool_choice` of `tool`, only that tool is passed to the chat template. Other tool types, such as `mcp_toolset`, bash, text editor, web search, and tool search, are dropped. |
@@ -544,6 +546,16 @@ messages.0.content.0: document source type 'file' is not supported; send the doc
 ```
 
 A document inside a `tool_result` is not refused: a tool result contributes its text and its images to the rendered prompt, never its documents, so a `file` source there is never read.
+
+A replayed server-tool result (`web_fetch_tool_result`, `code_execution_tool_result`, `bash_code_execution_tool_result`, or `text_editor_code_execution_tool_result`) or a `container_upload` block is refused wherever it stands — in a user, an assistant, or a `system`-role message. This pipeline runs no server tools, so the rendered prompt cannot carry the block. The refusal is `400` (`process_messages_failed`), before any worker takes part, and the error names the block and its position:
+
+```text
+messages.1.content.1: block type 'bash_code_execution_tool_result' is not supported on an engine route, which runs no server tools; send the turn to a provider route or drop the block
+```
+
+Send such a conversation to a backend that takes the blocks — the Anthropic API or an HTTP worker — or drop the blocks from the request.
+
+The other server-tool blocks — `server_tool_use`, `web_search_tool_result`, and `tool_search_tool_result` — are not refused: they are dropped from the rendered prompt.
 
 MLX workers answer `400` to a request with images, with `stop_sequences`, with a structured output format (`output_config.format` or `output_format`), or with a `tool_choice` of `any` or `tool`.
 

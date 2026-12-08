@@ -232,7 +232,6 @@ smg/
 │   ├── mock_worker/            # mock-worker: mock HTTP, gRPC, and ZMQ workers for local and scale testing
 │   ├── multimodal/             # llm-multimodal: image, video, and audio preprocessing
 │   ├── protocols/              # openai-protocol: OpenAI-compatible API types
-│   ├── radix_tree/             # smg-radix-tree: prefix-membership radix tree
 │   ├── reasoning_parser/       # reasoning-parser: reasoning output extraction
 │   ├── response_template/      # smg-response-template: Rust port of the transformers response-template parser
 │   ├── rl/                     # smg-rl: RL control plane

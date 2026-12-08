@@ -26,6 +26,16 @@ export const conceptsNav: DocsNavSection[] = [
 		]
 	},
 	{
+		label: 'Grand Central',
+		items: [
+			{ label: 'Overview', href: `${base}/concepts/grand-central/overview` },
+			{ label: 'Routing Profiles', href: `${base}/concepts/grand-central/profiles` },
+			{ label: 'Bindings', href: `${base}/concepts/grand-central/bindings` },
+			{ label: 'Admission', href: `${base}/concepts/grand-central/admission` },
+			{ label: 'Run Modes', href: `${base}/concepts/grand-central/run-modes` }
+		]
+	},
+	{
 		label: 'Performance',
 		items: [
 			{ label: 'Tokenizer Caching', href: `${base}/concepts/performance/tokenizer-caching` },

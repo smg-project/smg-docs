@@ -19,6 +19,9 @@ export const referenceNav: DocsNavSection[] = [
 			{ label: 'Configuration', href: `${base}/reference/configuration` },
 			{ label: 'Tenant Rate Limiting', href: `${base}/reference/tenant-rate-limiting` },
 			{ label: 'Priority Scheduler', href: `${base}/reference/priority-scheduler` },
+			{ label: 'Grand Central Policy Spec', href: `${base}/reference/grand-central-policy-spec` },
+			{ label: 'Grand Central Gateway', href: `${base}/reference/grand-central` },
+			{ label: 'Grand Central Controller', href: `${base}/reference/grand-central-controller` },
 			{ label: 'Metrics', href: `${base}/reference/metrics` },
 			{ label: 'Servicer Metrics', href: `${base}/reference/servicer-metrics` },
 			{ label: 'Internal MCP Servers', href: `${base}/reference/mcp-internal-servers` }

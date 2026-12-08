@@ -1803,9 +1803,8 @@ response2 = client.responses.create(
 A request naming a `previous_response_id` replays the chain of stored responses behind
 it — each response's input items followed by its output items, oldest first — ahead of
 the request's own input. The replay is bounded: only the newest 100 stored responses of
-the chain are sent, on every history backend. Older responses stay stored and
-retrievable but do not reach the model; to keep context from older turns in play, repeat
-it in the request's `input`.
+the chain are sent. Older responses stay stored and retrievable but do not reach the
+model; to keep context from older turns in play, repeat it in the request's `input`.
 
 A chained turn does not have to add a message: after a response ends in `function_call`
 items, the next request's `input` can be only their `function_call_output` items (see

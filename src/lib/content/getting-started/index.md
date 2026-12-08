@@ -270,6 +270,7 @@ curl http://localhost:30000/v1/responses \
 ### Advanced Features
 
 - [Load Balancing](load-balancing.md)
+- [Grand Central](grand-central.md)
 - [KV Events Cache-Aware Routing](kv-events-cache-aware.md)
 - [Tokenizer Caching](tokenizer-caching.md)
 - [MCP in Responses API](mcp.md)
@@ -805,6 +806,7 @@ curl http://localhost:30000/workers
 ### Advanced Features
 
 - [Load Balancing](load-balancing.md) — policy selection and tuning
+- [Grand Central](grand-central.md) — route requests by a policy spec, with rate limits and a queue
 - [KV Events Cache-Aware Routing](kv-events-cache-aware.md) — prefix routing driven by engine KV cache events
 - [Tokenizer Caching](tokenizer-caching.md) — L0/L1 cache setup for gRPC mode
 - [MCP in Responses API](mcp.md) — configure and execute MCP tools through `/v1/responses`

@@ -473,7 +473,7 @@ GET /workers?format=manifest
 Returns every registered worker. Two parameters filter the list, and they combine:
 
 - `model` keeps only workers that serve that model ID or alias; workers without a model list match any model.
-- `origin` keeps only workers of one origin: `local`, registered by the start-up flags or through this API, or `discovery`, registered and owned by a [service discovery](../../concepts/architecture/service-discovery.md) provider (Kubernetes, file, Slurm, or Consul).
+- `origin` keeps only workers of one origin: `local`, registered by the startup flags or through this API, or `discovery`, registered and owned by a [service discovery](../../concepts/architecture/service-discovery.md) provider (Kubernetes, file, Slurm, or Consul).
 
 `format=manifest` answers the resulting list as a [worker manifest](#export-a-worker-manifest) instead of the worker records below.
 

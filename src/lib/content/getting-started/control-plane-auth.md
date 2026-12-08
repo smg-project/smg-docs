@@ -109,7 +109,7 @@ smg launch \
 
 `--jwt-issuer` and `--jwt-audience` are required together: SMG refuses to start with only one of them. It also refuses to start on a malformed `--jwt-role-mapping` entry (one without `=`, or with a gateway role other than `admin` or `user`).
 
-SMG checks the token's signature (RS256, RS384, RS512, ES256, or ES384, with the JWKS key named by the token's `kid`), issuer, audience, expiry, and not-before (`nbf`). The expiry and not-before checks share a 30-second clock-skew leeway, and a token without an `nbf` claim passes the not-before check. SMG then assigns a role:
+SMG checks the token's signature (RS256, RS384, RS512, ES256, or ES384, with the JWKS key named by the token's `kid`), issuer, audience, expiry, and not-before (`nbf`). The `exp`, `iss`, and `aud` claims are required: a token that omits any of them gets `401`. Only `nbf` is optional — a token without it passes the not-before check. The expiry and not-before checks share a 30-second clock-skew leeway. SMG then assigns a role:
 
 - The role comes from the claim named by `--jwt-role-claim` (default `roles`). `--jwt-role-claim` is a flag of the Rust `smg` binary; the Python launcher (`pip install smg`, and the container image) always uses `roles`.
 - Without `--jwt-role-mapping`, only that claim is read: the first of its values equal to `admin` or `user` (ignoring case) sets the role. A token without that claim gets the `user` role — an `admin` in its `groups` or any other claim counts for nothing.

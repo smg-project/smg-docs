@@ -64,7 +64,7 @@ A worker is **overloaded** when its queue reaches 8 requests or its KV cache is 
 
 A **circuit breaker** is a switch that repeated failures open on a worker. `healthy` keeps that worker out while its breaker is open. See [Circuit Breakers](../reliability/circuit-breakers.md).
 
-A worker is **draining** when it is being removed: it gets no new requests. A worker is **unreachable** when its connection failed and nothing came from it for 2 seconds, the default of `--worker-stall-secs`. It is **stalled** when it has requests waiting but sends no token within a time bound, 3 seconds by default.
+A worker is **draining** when it is being removed: it gets no new requests. A worker is **unreachable** when its connection failed and nothing came from it for 2 seconds, the default of `--worker-stall-secs`. It is **stalled** when it has requests waiting but sends no token within a time bound, 3 seconds by default (`--worker-wedge-secs`).
 
 [Overload Protection](../reliability/overload-protection.md#when-a-worker-dies-or-loses-its-link) gives the exact rules for both.
 
@@ -82,7 +82,7 @@ Each scorer rates workers from 0 to 1. Every scorer takes a `weight`: a number a
 | `session-affinity` | The worker that the request's session is pinned to: the worker recorded as serving that session. Today it scores every worker 0. See the note under this table. |
 | `prefix-affinity` | The workers whose cache holds the longest start of the prompt, unless those workers are much busier than the rest. See [Cache scorers](#cache-scorers). |
 | `kv-pressure` | No worker. It sets two limits on KV cache use, past which `prefix-affinity` and `warmup-slice` stop favoring any worker. See [Cache scorers](#cache-scorers). |
-| `warmup-slice` | New workers and workers with a small cache, for a share of the requests that no cache holds. See [Cache scorers](#cache-scorers). |
+| `warmup-slice` | New workers and workers with a small cache, for a share of the cache misses. See [Cache scorers](#cache-scorers). |
 | `bucket` | At prefill, the worker whose range of prompt sizes holds the prompt. The scorer sets each range itself, from the sizes of recent prompts. Each range carries a similar share of the traffic. |
 | `consistent-hash` | The worker that owns the request's routing key, then the next owners in a fixed order. A **hash ring** sets that order for each key, so a key keeps its worker while the worker list stays the same. |
 | `resident-work` | The least work held: the context tokens of a worker's running requests, plus the number of tokens that you set for each of its requests. |
@@ -105,7 +105,9 @@ Take workers with 16 requests in flight on average. A holder is passed over only
 
 Both limits are off by default.
 
-**`warmup-slice`.** A new worker holds nothing in its cache, so `prefix-affinity` never favors it. `warmup-slice` sends it a share of the requests that no worker holds, so that its cache fills. By default the share is one in four.
+**`warmup-slice`.** A new worker holds nothing in its cache, so `prefix-affinity` never favors it. `warmup-slice` sends it a share of the cache misses, so that its cache fills. By default the share is one in four.
+
+A request is a **miss** when no worker holds more than 0.3 of its prompt, by default. The scorer warms nobody for a request of text, or while the model has no cache events yet.
 
 A worker counts as new for its first 60 seconds, or until its cache has grown by 1,024 blocks, whichever comes first. A **block** is the fixed run of tokens in which an engine reports its cache.
 
@@ -125,7 +127,7 @@ A worker with a small cache gets the same share. Its cache is small when it hold
 | `power-of-two-count-first` | Of two random workers, the one with fewer requests in flight. It needs a scorer. |
 | `passthrough` | The first worker in the gateway's order. |
 | `manual` | The worker that the binding's sessions rule assigns or pins. Its profile has no scorer. |
-| `best-with-temperature` | A random worker, weighted by score. A lower `temperature` favors the best worker more. |
+| `best-with-temperature` | A random worker, weighted by score. A lower `temperature` favors the best worker more. It needs a `temperature`. |
 
 ---
 
@@ -143,7 +145,7 @@ A prefill-decode pair runs both retries on each of its two sides. An **encode wo
 
 A binding can turn the overload retry off with `overload.shed_when_all_vetoed: true`. Overloaded workers then stay out, even in the last-resort retry. A request whose usable workers are all overloaded is refused.
 
-The client gets a `503` with the code `worker_overload_protection_shed`. See [Overload Protection](../reliability/overload-protection.md).
+The client gets a `503` with the code `worker_overload_protection_shed` and a `Retry-After` header. See [Overload Protection](../reliability/overload-protection.md).
 
 ---
 
@@ -164,7 +166,7 @@ Each `--policy` value has a spec behind it, called a **preset**. With `--grand-c
 | `cache_aware` | `warmup-slice`, `prefix-affinity`, `kv-pressure`, `least-load` | `best` |
 | `bucket` | `bucket` | `best` |
 
-On a prefill-decode gateway, Grand Central builds two profiles, `prefill` and `decode`, from `--prefill-policy` and `--decode-policy`. One binding with the `pd-pair` plan uses both. The prefill profile gains the filter `has-capacity`, and the decode profile gains `has-room`, each after `not-overloaded`.
+On a prefill-decode gateway, Grand Central builds the profiles `prefill` and `decode`, from `--prefill-policy` and `--decode-policy`. One binding with the `pd-pair` plan uses both. Over HTTP it builds a third profile too, the preset of `--policy`, with a `single` binding for the requests that go to one worker. The prefill profile gains the filter `has-capacity`, and the decode profile gains `has-room`, each after `not-overloaded`.
 
 The overload switch, `--worker-overload-protection` or `--disable-worker-overload-protection`, and the shed flag, `--worker-overload-shed`, set the `overload` block of every binding.
 

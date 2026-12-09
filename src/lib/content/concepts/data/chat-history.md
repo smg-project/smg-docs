@@ -400,7 +400,7 @@ Records stored **without** a tenant stay readable, continuable, and deletable by
 
 A history loaded through `previous_response_id` ends at the first record stored under another tenant, the same as it would at a missing record; when the referenced response itself belongs to another tenant, the request is rejected with `404` (`previous_response_not_found`). See the [Responses API](../../reference/api/responses.md#error-responses) for the per-route errors.
 
-On every backend, the chain walk is also bounded in depth: a continuation replays at most the newest 100 stored responses of the chain (see [Using Previous Response ID](../../reference/api/responses.md#using-previous-response-id)).
+On every backend, the loaded history is also bounded in depth: a continuation replays at most the newest 100 stored responses of the chain (see [Using Previous Response ID](../../reference/api/responses.md#using-previous-response-id)).
 
 All backends persist the tenant with each record; on PostgreSQL and Oracle the `tenant` column is added by schema migration 4 (see [Schema Migrations](#schema-migrations)).
 

@@ -163,7 +163,7 @@ metadata:
 | Absent | One, at `--service-discovery-port` |
 | `"8000,8001,8002,8003"` | One per listed port, in order; duplicate ports are ignored |
 | Invalid (an entry that is not a port from 1 to 65535) | One, at `--service-discovery-port`, with a warning that names the pod |
-| More than 256 entries (counted before duplicates are removed) | One, at `--service-discovery-port` — the whole list is refused like an invalid one, with a warning that names the pod and the annotation |
+| More than 256 entries (counted before duplicates are removed) | One, at `--service-discovery-port` — the whole list is refused like an invalid one, with a warning that names the pod |
 
 All workers of a pod follow the pod: they are registered when it becomes Ready and removed when it is deleted or turns unready. For per-port bootstrap ports and KV metadata in PD deployments, see [PD Disaggregation Discovery](#pd-disaggregation-discovery).
 

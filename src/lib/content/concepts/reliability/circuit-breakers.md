@@ -171,11 +171,12 @@ The breaker classifies outcomes by the status of the response a worker sends bac
 
 | Worker outcome | Recorded as |
 |----------------|-------------|
-| `2xx`, or any status not listed below (for example `400` or `404`) | Success |
+| `2xx`, or any status not listed below (for example a plain `400`, or `404`) | Success |
 | `408`, `500`, `502`, `503`, `504` | Failure |
 | No response (connection error or timeout), recorded as the 5xx the gateway returns for it | Failure |
 | The worker cuts a streamed body: on the HTTP relays (after a successful head), recorded as `504` (timeout) or `502` (any other cut) — on a closed breaker, the stream's only sample; on gRPC and ZMQ streams, recorded as the status the cut maps to, whether or not a response has arrived yet — except, on a non-streamed answer, the engine's own report that the request failed, which records nothing unless it fails a PD pair's parallel dispatch before the decode side answers; see [State Transitions](#state-transitions) | Failure |
 | `429` (capacity pushback) | Nothing: neither a failure nor a success |
+| A message-size refusal, answered `400` with `media_too_large` | Nothing: neither a failure nor a success |
 
 - **Why 429 is excluded.** A busy engine answers 429 to say "not now". Counting that as a failure would open the breakers of the busiest workers during a load spike and push their traffic onto the rest. The gateway still retries a 429 when retries are enabled, but the response records no breaker sample in either direction, so it cannot close a half-open breaker either.
 - **gRPC workers.** gRPC status codes are mapped to HTTP statuses first: `RESOURCE_EXHAUSTED` becomes 429 (pushback, unless it names a message-size refusal; see the next bullet), `UNAVAILABLE` becomes 503 and `DEADLINE_EXCEEDED` becomes 504 (failures), and `INVALID_ARGUMENT` becomes 400 (a success for the breaker).

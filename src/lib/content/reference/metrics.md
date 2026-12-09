@@ -389,9 +389,9 @@ Every sample also carries a `reason`: the cause behind the class, as far as the 
 - `overload_shed`: the gateway shed the request on a capacity bound of its own — its overload protection, a full prefill admission queue, or another budget or cap it holds.
 - `selection_queue_timeout`: the request waited longer than an admission bound inside the gateway — the selection queue's timeout, or the prefill admission queue's.
 - `no_available_workers`: every worker of the model was unavailable — unhealthy, behind an open circuit breaker, or declined by the policy.
-- `no_capable_worker`: no worker of the model has what the request needs (media processing, a compatible prefill/decode pair, a policy plan of the request's kind) — a configuration verdict, not a pool state.
+- `no_capable_worker`: no worker of the model has what the request needs (media processing, a compatible prefill/decode pair), or the policy spec binds no plan of the request's kind — a configuration verdict, not a pool state.
 - `model_not_found`: no worker serves the model the request named.
-- `invalid_request`: the request's own fault — a 400, a worker's invalid-argument refusal, or missing or malformed credentials.
+- `invalid_request`: the request's own fault — a 400, a worker's `INVALID_ARGUMENT`, `FAILED_PRECONDITION` or `OUT_OF_RANGE`, or missing or malformed credentials.
 - `media_fault`: the request's media failed — a reference the worker could not fetch within its budget, or an item over the size limit.
 - `constraint_failed`: the engine could not continue the request under the request's own constraint.
 - `bad_response`: the worker answered, but its answer could not be read.

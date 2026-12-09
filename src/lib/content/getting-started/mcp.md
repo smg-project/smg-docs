@@ -181,7 +181,7 @@ See [Approval](../concepts/extensibility/mcp.md#approval) for details.
 
 With an Anthropic provider (`--backend anthropic`, or an external worker in IGW mode whose discovered models are named `claude-*`), the Messages API can run MCP tools too. Send the `X-SMG-MCP: enabled` header, list the servers in `mcp_servers`, and add an `mcp_toolset` tool for each server.
 
-A request executes at most 10 tool calls, counted across all rounds, and runs at most 10 rounds of tool calls; a call past the 10-call allowance is not run and comes back to the model as a not-executed error result.
+A request executes at most 10 tool calls, counted across all rounds, and runs at most 10 rounds of tool calls. A call past the 10-call allowance is not run and comes back to the model as a not-executed error result; the request itself still completes normally with the model's final answer.
 
 See the [Messages API reference](../reference/api/messages.md) for a full request and the response format, and [MCP in the Messages API](../concepts/extensibility/mcp.md#mcp-in-the-messages-api) for how this loop differs from the Responses API.
 

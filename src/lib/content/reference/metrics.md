@@ -382,7 +382,7 @@ Every error also carries a `reason`: the cause behind the class, as far as the r
 - `deadline`: the call or the stream ran past a time bound — a worker call past its deadline, a side silent past its liveness bound, an upstream call that timed out.
 - `transport_disconnect`: the worker's connection failed before or under the call — an HTTP/2 or socket fault, the worker's side cancelling the call, a connect failure, a relayed body cut short.
 - `engine_error`: the engine finished the request with an error of its own.
-- `engine_internal`: a failure inside the worker — its own 500, or a gRPC `INTERNAL`, `UNKNOWN` or `DATA_LOSS` that is not the engine's own report.
+- `engine_internal`: a failure inside the worker — its own 500, a gRPC `INTERNAL` that is not the engine's own report, or a gRPC `UNKNOWN` or `DATA_LOSS`.
 - `engine_unavailable`: the worker answered unavailable — its own 503 or a gRPC `UNAVAILABLE`.
 - `overloaded`: the worker pushed the request back for capacity — its own 429 or a gRPC `RESOURCE_EXHAUSTED`.
 - `rate_limited`: the gateway's own tenant rate limit refused the request.
@@ -396,7 +396,7 @@ Every error also carries a `reason`: the cause behind the class, as far as the r
 - `constraint_failed`: the engine could not continue the request under the request's own constraint.
 - `bad_response`: the worker answered, but its answer could not be read.
 - `internal`: the gateway's own processing failed.
-- `other`: a failure outside these classes.
+- `other`: a failure the reasons above do not cover.
 
 ```promql
 # Error rate by class

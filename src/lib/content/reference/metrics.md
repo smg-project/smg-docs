@@ -377,9 +377,9 @@ Router errors by class (`error_type`) and the cause behind it (`reason`). Only t
 
 Error types: `no_workers`, `timeout`, `backend_error`, `validation_error`, `rate_limit_error` (capacity pushback, a 429), `unavailable` (a refusal the gateway answered on its own, before any worker took the request), `internal_error`, `engine_error` (the engine itself reported that the request failed), `constraint_error` (the engine could not keep to the request's own constraint; the client reads a 422 `constraint_failed`). The Anthropic Messages provider also reports `parse_error` and `streaming_error`.
 
-Every sample also carries a `reason`: the cause behind the class, as far as the router that counted the error could tell it. One class can cover several causes — a `backend_error` may be a dropped connection or the engine's own failure, a `rate_limit_error` the worker's pushback or a limit of the gateway's — and each cause is its own series, so the reasons of a class sum to the class's count. The set is fixed; a failure outside it counts as `other`:
+Every sample also carries a `reason`: the cause behind the class, as far as the router that counted the error could tell it. One class can cover several causes — a `backend_error` may be a dropped connection or a failure inside the worker, a `rate_limit_error` the worker's pushback or a limit of the gateway's — and each cause is its own series, so the reasons of a class sum to the class's count. The set is fixed; a failure outside it counts as `other`:
 
-- `deadline`: the call or the stream ran past a time bound — the worker's deadline, a side silent past its liveness bound, an upstream call that timed out.
+- `deadline`: the call or the stream ran past a time bound — a worker call past its deadline, a side silent past its liveness bound, an upstream call that timed out.
 - `transport_disconnect`: the worker's connection failed before or under the call — an HTTP/2 or socket fault, the worker's side cancelling the call, a connect failure, a relayed body cut short.
 - `engine_error`: the engine finished the request with an error of its own.
 - `engine_internal`: a failure inside the worker — its own 500, or a gRPC `INTERNAL`, `UNKNOWN` or `DATA_LOSS` that is not the engine's own report.

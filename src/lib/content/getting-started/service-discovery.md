@@ -49,7 +49,7 @@ Service discovery also turns on IGW mode (`--enable-igw`) automatically — exce
 
 ## Multiple Engines per Pod
 
-If a pod runs several engine servers, list their ports in the `smg.ai/worker-ports` annotation. SMG registers one worker per port:
+If a pod runs several engine servers, list their ports in the `smg.ai/worker-ports` annotation — at most 256 of them. SMG registers one worker per port:
 
 ```yaml
 metadata:
@@ -59,7 +59,7 @@ metadata:
     smg.ai/worker-ports: "8000,8001,8002,8003"
 ```
 
-Pods without the annotation get a single worker at `--service-discovery-port`. If the annotation is invalid, SMG logs a warning and falls back to that port.
+Pods without the annotation get a single worker at `--service-discovery-port`. If the annotation is invalid or lists more than 256 ports, SMG logs a warning and falls back to that port — a list past the cap is refused whole, not trimmed to its first 256 entries.
 
 ---
 
@@ -290,7 +290,7 @@ kubectl auth can-i watch pods -n inference --as=system:serviceaccount:inference:
 |---------|-------|----------|
 | No workers discovered | Wrong selector, or pods not Ready | Verify labels match: `kubectl get pods -l <selector>`, and check the `READY` column |
 | RBAC error | Missing permissions | Apply Role and RoleBinding above |
-| Only one worker per multi-engine pod | `smg.ai/worker-ports` missing or invalid | Check the pod annotation; SMG logs a warning for invalid values |
+| Only one worker per multi-engine pod | `smg.ai/worker-ports` missing, invalid, or over 256 entries | Check the pod annotation; SMG logs a warning for invalid or too-long values |
 | Workers not ready | Health check failing | Check worker health endpoint |
 | Workers not added or removed | Watch cannot reach the API server | Check Kubernetes API connectivity; discovery converges once the watch reconnects |
 

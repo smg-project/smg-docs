@@ -1784,8 +1784,8 @@ with client.responses.create(
 ### Using Previous Response ID
 
 A request naming a `previous_response_id` replays the chain of stored responses ending
-at it — each response's input items followed by its output items, oldest first — ahead
-of the request's own input. The replay is bounded: at most the newest 100 stored
+at it, oldest first — each response as its input items followed by its output items —
+ahead of the request's own input. The replay is bounded: at most the newest 100 stored
 responses of the chain are sent. Older responses stay stored and retrievable but do not
 reach the model; to keep context from older turns in play, repeat it in the request's
 `input`.

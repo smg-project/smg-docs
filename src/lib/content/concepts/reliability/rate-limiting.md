@@ -6,12 +6,6 @@ title: Rate Limiting
 
 Rate limiting in SMG is gateway admission control. The gateway caps how many requests it runs at once, keeps a bounded number of extra requests waiting in a first-in, first-out queue, and turns the rest away with a status code and a `Retry-After` header that tell clients to back off. It is on by default: with `--max-concurrent-requests` unset (`-1`), the cap is derived from the host, 1024 permits per available core and at least 4096, far above a healthy gateway's in-flight count. Set a value to shape traffic, or `0` to turn admission control off.
 
-!!! warning "Behavior changed in v1.10"
-    - A permit is held for the full response lifetime, including streaming bodies.
-    - An unset (or `0`) `--rate-limit-tokens-per-second` now means no refill. Before v1.10 the bucket refilled at `--max-concurrent-requests` tokens per second; set the rate explicitly to keep that behavior.
-    - A queue timeout returns **503** `admission_queue_timeout` instead of 408, and every shed carries `Retry-After: 2` and a JSON error body. Update dashboards and alerts that match on 408.
-    - `--queue-size` is a hard bound, and waiting requests are admitted in arrival order.
-
 ---
 
 ## Overview
@@ -108,9 +102,6 @@ Permits come from a token bucket whose capacity is `--max-concurrent-requests`. 
 | Queue order | Strict FIFO | Strict FIFO: refilled tokens also go to the oldest waiter |
 | Longest queue wait | `--queue-timeout-secs` | `--queue-timeout-secs` |
 
-!!! note "Changed in v1.12.0"
-    As of v1.12.0, refilled tokens go to the oldest waiter like returned ones, so the queue order and wait bound above apply in both modes. In v1.11.0 and earlier, a positive rate bypasses the FIFO queue: waiters poll for tokens, a new arrival can take a refilled token ahead of them, and a queued request is shed with 503 after at most `1/N` seconds (or `--queue-timeout-secs`, if shorter).
-
 With the default, the bucket's free tokens always equal `--max-concurrent-requests` minus the requests in flight. Leave the rate unset unless you want burst-rate behavior.
 
 ### With the Priority Scheduler
@@ -147,9 +138,6 @@ smg launch \
 The limits apply per gateway process. With several gateway replicas in front of the same workers, the fleet-wide cap is the per-replica value times the number of replicas.
 
 `--request-timeout-secs` (default `1800`) is the default timeout for requests the gateway sends to HTTP workers, so it also bounds how long a stalled HTTP request can keep its permit.
-
-!!! note "Changed in v1.13.0"
-    Before v1.13.0, admission control was off unless `--max-concurrent-requests` was set above `0`, and `-1` meant unlimited. Since v1.13.0 the unset value is the host-derived cap above, so a gateway under more load than it can serve sheds with `429` and `503` instead of holding requests without limit; `0` keeps the earlier unlimited behavior.
 
 ---
 
@@ -340,12 +328,12 @@ Leave `--rate-limit-tokens-per-second` unset. Set it only to reproduce the pre-v
 
 === "Disabled"
 
-    The default. Requests are forwarded without an admission cap:
+    Requests are forwarded without an admission cap:
 
     ```bash
     smg launch \
       --worker-urls http://w1:8000 http://w2:8000 \
-      --max-concurrent-requests=-1
+      --max-concurrent-requests 0
     ```
 
 ---

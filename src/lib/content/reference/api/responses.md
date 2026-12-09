@@ -88,7 +88,7 @@ POST /v1/responses
 | `tools` | array | No | Available tools: `function`, `namespace`, `mcp`, `tool_search`, `programmatic_tool_calling`, and built-in tool types; see [Tool Configuration](#tool-configuration) |
 | `tool_choice` | string/object | No | `auto`, `none`, `required`, a function (`{"type": "function", "name": "...", "namespace": "..."}`), `allowed_tools`, an MCP server (`{"type": "mcp", "server_label": "..."}`), or a built-in tool type. Anything except `none` or `auto` requires declared tools — the `tools` array, tools declared inline in an `additional_tools` input item, or tools discovered in a `tool_search_output` input item (see [Input Formats](#input-formats)); with `auto` and no declared tools the model answers in text, as if `tool_choice` were omitted |
 | `parallel_tool_calls` | boolean | No | Allow parallel tool execution, default: true when `tools` is set or an input item declares or discovers tools |
-| `previous_response_id` | string | No | Continue from a stored response. The chain of stored responses behind it replays ahead of the request's input, bounded at the newest 100 responses (see [Using Previous Response ID](#using-previous-response-id)) |
+| `previous_response_id` | string | No | Continue from a stored response. The chain of stored responses ending at it replays ahead of the request's input, bounded at the newest 100 responses (see [Using Previous Response ID](#using-previous-response-id)) |
 | `conversation` | string or object | No | Conversation ID (`conv_...`) or `{"id": "conv_..."}`; mutually exclusive with `previous_response_id`. The conversation's stored items replay ahead of the request's input, bounded at the newest 100 items (see [Conversation Management](#conversation-management)) |
 | `reasoning` | object | No | Reasoning configuration |
 | `text` | object | No | Text format for structured outputs |
@@ -1783,11 +1783,12 @@ with client.responses.create(
 
 ### Using Previous Response ID
 
-A request naming a `previous_response_id` replays the chain of stored responses behind
-it — each response's input items followed by its output items, oldest first — ahead of
-the request's own input. The replay is bounded: only the newest 100 stored responses of
-the chain are sent. Older responses stay stored and retrievable but do not reach the
-model; to keep context from older turns in play, repeat it in the request's `input`.
+A request naming a `previous_response_id` replays the chain of stored responses ending
+at it — each response's input items followed by its output items, oldest first — ahead
+of the request's own input. The replay is bounded: at most the newest 100 stored
+responses of the chain are sent. Older responses stay stored and retrievable but do not
+reach the model; to keep context from older turns in play, repeat it in the request's
+`input`.
 
 ```python
 # Alternative to conversations - chain responses directly

@@ -174,7 +174,7 @@ Requests with other status codes (e.g., 400 Bad Request, 401 Unauthorized) are *
 
 ### Never Retried
 
-Some responses carry a retryable status but go straight back to the client, because another attempt cannot succeed within a backoff window:
+Some responses go straight back to the client even though their status — or the worker's answer behind it — is normally retried, because another attempt cannot succeed within a backoff window:
 
 - **Worker overload sheds**: `503` with error code `worker_overload_protection_shed` and a `Retry-After` header. The overload veto only changes when worker loads are polled again. See [Overload Protection](overload-protection.md).
 - **"No available workers"**: `503` with `no_available_workers` and `Retry-After: 1`, when every candidate worker is unhealthy or has an open circuit breaker. Availability returns on a passing health check or at the circuit breaker's timeout, never within a backoff window; the `Retry-After` paces client retries and is not a recovery estimate. See [Interaction with Circuit Breakers](#interaction-with-circuit-breakers).

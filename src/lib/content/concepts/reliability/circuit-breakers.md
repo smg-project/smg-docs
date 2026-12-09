@@ -171,7 +171,7 @@ The breaker classifies outcomes by the status of the response a worker sends bac
 
 | Worker outcome | Recorded as |
 |----------------|-------------|
-| `2xx`, or any status not listed below (for example a plain `400`, or `404`) | Success |
+| `2xx`, or any status not listed below (for example a plain `400` or a `404`) | Success |
 | `408`, `500`, `502`, `503`, `504` | Failure |
 | No response (connection error or timeout), recorded as the 5xx the gateway returns for it | Failure |
 | The worker cuts a streamed body: on the HTTP relays (after a successful head), recorded as `504` (timeout) or `502` (any other cut) — on a closed breaker, the stream's only sample; on gRPC and ZMQ streams, recorded as the status the cut maps to, whether or not a response has arrived yet — except, on a non-streamed answer, the engine's own report that the request failed, which records nothing unless it fails a PD pair's parallel dispatch before the decode side answers; see [State Transitions](#state-transitions) | Failure |

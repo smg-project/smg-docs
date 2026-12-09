@@ -623,7 +623,7 @@ The route is mounted only when control-plane auth is configured (`404` without i
 
 ### Automatic Reload
 
-`--secrets-auto-reload` makes the gateway watch its key files and run the same reload itself when one changes:
+`--secrets-auto-reload` makes the gateway watch its key files and its TLS files, and put a changed file in force without a restart. A changed key file runs the same reload as the route:
 
 ```bash
 smg launch \
@@ -637,14 +637,16 @@ The watch covers each key file's directory, so it catches a file rewritten in pl
 
 A change that cannot be applied is logged as a warning and the keys in force stand, exactly as on a `422` from the route. A watched directory that is removed or moved away is logged once and watched again when it exists, with one reload then.
 
-A key directory that cannot be watched fails the start with an error naming `--secrets-auto-reload` and the directory; on Linux, the error also names the inotify limit to raise when one caused the failure (`fs.inotify.max_user_watches` when the watch limit was hit; `fs.inotify.max_user_instances`, or the process's open-file limit, when the cause was "too many open files"). Set with no key read from a file, the flag has nothing to watch: the gateway logs a warning and starts. The startup log's `CREDENTIAL SOURCES` record says which it is in its `secrets_auto_reload` field — `off`, `on` with the settings whose files are watched, or `on (no file to watch)`.
+The same watch extends to the TLS files the start read: the server certificate, key and inbound client CA bundles (`--tls-cert-path`, `--tls-key-path`, `--tls-client-ca-paths`), and the client certificate, key and CA bundles toward workers (`--client-cert-path`, `--client-key-path`, `--ca-cert-paths`). A changed file is loaded in place, so new connections use the rotated material without a restart, and one that cannot be used is logged as a warning and leaves the active TLS configuration serving. These files reload only through the watch — `POST /secrets/reload` covers keys alone. See [Configure TLS](../../getting-started/tls.md) for what a rotation means for connections already open.
+
+A directory that cannot be watched fails the start with an error naming `--secrets-auto-reload` and the directory; on Linux, the error also names the inotify limit to raise when one caused the failure (`fs.inotify.max_user_watches` when the watch limit was hit; `fs.inotify.max_user_instances`, or the process's open-file limit, when the cause was "too many open files"). Set with no key or TLS file to watch, the gateway logs a warning and starts. The startup log's `CREDENTIAL SOURCES` record says which it is in its `secrets_auto_reload` field — `off`, `on` with the settings whose files are watched, or `on (no file to watch)`.
 
 ### What a Reload Covers
 
 Requests already in flight finish under the keys they were admitted with; every request after the swap is checked against the new set. A reload never turns authentication on or off — an empty key file is refused, so a plane keyed at start stays keyed — and it covers only the API keys the gateway accepts:
 
 - The shared key the gateway **sends upstream** is not rotated: startup and discovered workers keep the start's `--api-key` value as their worker key until a restart. A reload changes only what the gateway accepts from clients, so rotate a secret the gateway shares with its workers by restarting the gateway.
-- TLS certificates and private keys are read once at startup and never reload ([Configure TLS](../../getting-started/tls.md)).
+- TLS certificates, private keys and CA bundles are not re-read by the route; under `--secrets-auto-reload` the gateway watches them and loads a changed file in place, as [Automatic Reload](#automatic-reload) describes ([Configure TLS](../../getting-started/tls.md)).
 - The store connection URLs (`--postgres-db-url-file`, `--redis-url-file`) are read once at startup.
 
 When no control-plane auth is configured, the admin routes fall back to the shared `--api-key`, and that fallback follows the shared key's file through a reload too. The reload route itself is not mounted in that posture, so rotate with `--secrets-auto-reload` there.

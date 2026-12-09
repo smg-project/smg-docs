@@ -822,6 +822,10 @@ For HTTPS on the gateway:
 |--------|-------------|
 | `--tls-cert-path` | Path to the server certificate (PEM format). Must be set together with `--tls-key-path`. |
 | `--tls-key-path` | Path to the server private key (PEM format). |
+| `--tls-client-ca-paths` | CA certificates (PEM) that inbound client certificates must chain to: mTLS on the gateway's HTTPS listeners. Takes several paths after one flag, and the flag can repeat. Requires `--tls-cert-path` and `--tls-key-path`. See [Inbound mTLS](../getting-started/tls.md#require-client-certificates-inbound-mtls). |
+| `--tls-client-auth` | Client certificate verification mode when `--tls-client-ca-paths` is set: `required` (the default when client CAs are given) or `optional`, which admits a client without a certificate but still rejects one that fails verification. Needs `--tls-client-ca-paths`. |
+
+The TLS files are read at startup; `--secrets-auto-reload` (listed under [Control Plane Authentication](#control-plane-authentication)) watches them and reloads a changed file without a restart.
 
 ### Client mTLS
 
@@ -856,7 +860,7 @@ Authentication for the admin routes: worker management, cache and tokenizer oper
 | `--jwt-role-claim` | - | `roles` | JWT claim that carries the role. |
 | `--jwt-role-mapping` | - | none | Maps an IDP role to a gateway role, as `idp_role=gateway_role` with gateway role `admin` or `user`. One mapping per flag. A malformed mapping — no `=`, or any other gateway role — fails startup. |
 | `--disable-audit-logging` | - | `false` | Disable audit logging of control plane operations (on by default when control plane auth is configured). |
-| `--secrets-auto-reload` | - | `false` | Watch the key files the start read (`--api-key-file`, `--tenant-api-keys-file`, `--control-plane-api-keys-file`) and put a changed file's keys in force without a restart, running the same reload as [`POST /secrets/reload`](api/admin.md#key-reload); see [Key Rotation](../concepts/security/authentication.md#key-rotation). A key directory that cannot be watched fails startup, naming the directory and, on Linux, the inotify limit to raise when one caused it. Set with no key read from a file, the flag has nothing to watch: the gateway logs a warning and starts. |
+| `--secrets-auto-reload` | - | `false` | Watch the key files the start read (`--api-key-file`, `--tenant-api-keys-file`, `--control-plane-api-keys-file`) and the TLS files (`--tls-cert-path`, `--tls-key-path`, `--tls-client-ca-paths`, `--client-cert-path`, `--client-key-path`, `--ca-cert-paths`), and put a changed file in force without a restart. A changed key file runs the same reload as [`POST /secrets/reload`](api/admin.md#key-reload); the TLS files reload through a watch of their own — the route stays keys-only — and a file that cannot be used leaves the active configuration standing. See [Key Rotation](../concepts/security/authentication.md#key-rotation) and [Configure TLS](../getting-started/tls.md). A directory that cannot be watched fails startup, naming the directory and, on Linux, the inotify limit to raise when one caused it. Set with no key or TLS file to watch, the gateway logs a warning and starts. |
 
 `--help` also lists `--api-key` under this heading; it is the shared data plane key described in the next section.
 

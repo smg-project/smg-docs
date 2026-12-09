@@ -369,7 +369,7 @@ Total router request duration, measured from the request's start: a retried requ
 
 ### `smg_router_request_errors_total`
 
-Router errors by class (`error_type`) and the cause behind it (`reason`). Only the failure that becomes the request's response is counted; a failed attempt that the gateway retries is not an error here.
+Router errors by class (`error_type`) and cause (`reason`). Only the failure that becomes the request's response is counted; a failed attempt that the gateway retries is not an error here.
 
 | Type | Labels |
 |------|--------|
@@ -377,7 +377,7 @@ Router errors by class (`error_type`) and the cause behind it (`reason`). Only t
 
 Error types: `no_workers`, `timeout`, `backend_error`, `validation_error`, `internal_error`, `rate_limit_error` (capacity pushback, a 429), `unavailable` (a refusal the gateway answered on its own, before any worker took the request), `engine_error` (the engine itself reported that the request failed), and `constraint_error` (the engine could not keep to the request's own constraint; the client reads a 422 `constraint_failed`). The Anthropic Messages provider also reports `parse_error` and `streaming_error`.
 
-Every error also carries a `reason`: the cause behind the class, as far as the router that counted the error could tell it. One class can cover several causes — a `backend_error` may be a dropped connection or a failure inside the worker, and a `rate_limit_error` may be the worker's pushback or a limit of the gateway's own. The set of reasons is fixed; a failure outside it counts as `other`:
+Every error also carries a `reason`: the cause behind the class, as far as the router that counted the error could tell. One class can cover several causes — a `backend_error` may be a dropped connection or a failure inside the worker, and a `rate_limit_error` may be the worker's pushback or a limit of the gateway's own. The set of reasons is fixed; a failure outside it counts as `other`:
 
 - `deadline`: the call or the stream ran past a time bound — a worker call past its deadline, a side silent past its liveness bound, an upstream call that timed out.
 - `transport_disconnect`: the worker's connection failed before or under the call — an HTTP/2 or socket fault, the worker's side cancelling the call, a connect failure, a relayed body cut short.

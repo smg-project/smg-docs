@@ -278,12 +278,13 @@ The map stops recording new keys once it holds 4,194,304 entries (concurrent ins
 
 ## Issued Session IDs
 
-The `manual` policy and the override pin a key the client brings; a request without a key is never pinned. Under [Grand Central](load-balancing.md#grand-central), a supplied policy document closes that gap: a binding whose `sessions` rule sets `issue_session_id: true` makes the gateway issue a **session id** to each request that brings no key, pin the request under it, and hand the id to the client on the response. [Load Balancing](load-balancing.md#issued-session-ids) covers the document side; the rule itself is:
+The `manual` policy and the override pin a key the client brings; a request without a key is never pinned. Under [Grand Central](load-balancing.md#grand-central), a supplied policy document closes that gap: a binding whose `sessions` rule sets `issue_session_id: true` makes the gateway issue a **session id** to each request that brings no key, pin the request under it, and hand the id to the client on the response. [Load Balancing](load-balancing.md#issued-session-ids) covers the document side; the rule is a named entry in the document's `sessions` block, and the binding names it:
 
 ```yaml
 sessions:
-  sticky_header: x-session-id
-  issue_session_id: true
+  sticky:
+    sticky_header: x-session-id
+    issue_session_id: true
 ```
 
 - **The first turn is answered with an id.** A request that brings no valid key (non-empty UTF-8, at most 128 bytes) in the headers the rule reads is placed under a session id — 32 lowercase hex digits — and pinned, exactly as if the client had sent that key. The response carries the id under the binding's **sticky header**, the first header the rule reads the key from (`x-session-id` above), replacing any value an upstream set under that name.
@@ -291,7 +292,7 @@ sessions:
 - **Retries share the pin.** The id is derived from the gateway's request ID — the one the response's `x-request-id` header shows — so every attempt of a retried request is issued the same id and follows one pin, and two requests sent under one client-set request ID are one session. Keep client-set request IDs unique per request, as you would for logging.
 - **The id is a key, not a credential.** Any client that sends it is placed with the session, and a client that sets its own request IDs can compute the session id from them; treat neither as a secret.
 - **Pins expire.** A client that never sends an id back leaves one pin per request. A pin idle for the rule's `ttl_s` (default `14400` seconds, four hours) is dropped by the rule's next sweep, and the engine's session table stops recording new keys at 4,194,304 entries ([`smg_manual_policy_cache_entries`](../../reference/metrics.md#smg_manual_policy_cache_entries)).
-- **`x-request-id` cannot carry the id.** The gateway writes its own request ID under that header on every response, so an issued id there would never reach the client: a document whose issued id would come back under `x-request-id` is refused at `bindings[N].sessions.issue_session_id`, at startup and in a document a [Grand Central controller](../../reference/grand-central-controller.md) pushes. Name another header ahead of it.
+- **`x-request-id` cannot carry the id.** The gateway writes its own request ID under that header on every response, so an issued id there would never reach the client: a document whose issued id would come back under `x-request-id` is refused at `sessions.<name>.issue_session_id`, at startup and in a document a [Grand Central controller](../../reference/grand-central-controller.md) pushes. Name another header ahead of it.
 - **Two kinds of request can leave the client without the id.** A [Realtime API](../../reference/api/openai.md#realtime-api) session's set-up is issued none: no gateway response carries its answer. A [background Responses](../../reference/api/responses.md#background-mode) request that does not stream is issued an id its client never sees when the [gRPC pipeline](../architecture/grpc-pipeline.md) serves it — the gateway answers the `queued` object before the request is placed — and that pin expires at the rule's `ttl_s`. Over HTTP workers the request is forwarded and answered like any other, so its response carries the issued id.
 
 ```bash

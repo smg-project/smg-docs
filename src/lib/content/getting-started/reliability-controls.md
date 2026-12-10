@@ -52,7 +52,7 @@ For per-worker load thresholds that take a saturated worker out of routing, see 
 
 Retries are on by default. `--retry-max-retries` counts attempts per request, including the first: the default `5` allows the initial attempt plus up to four retries, and `1` disables retries.
 
-Tune the attempt count and backoff explicitly — the values shown are the defaults:
+Tune the attempt count and backoff — the values shown are the defaults:
 
 ```bash
 smg launch \
@@ -64,7 +64,7 @@ smg launch \
   --retry-jitter-factor 0.2
 ```
 
-Disable retries when client handles them:
+Disable retries when your clients handle them:
 
 ```bash
 smg launch \

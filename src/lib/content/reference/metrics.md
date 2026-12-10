@@ -369,17 +369,41 @@ Total router request duration, measured from the request's start: a retried requ
 
 ### `smg_router_request_errors_total`
 
-Router errors by type. Only the failure that becomes the request's response is counted; a failed attempt that the gateway retries is not an error here.
+Router errors by class (`error_type`) and cause (`reason`). Only the failure that becomes the request's response is counted; a failed attempt that the gateway retries is not an error here.
 
 | Type | Labels |
 |------|--------|
-| Counter | `router_type`, `backend_type`, `connection_mode`, `model`, `endpoint`, `error_type` |
+| Counter | `router_type`, `backend_type`, `connection_mode`, `model`, `endpoint`, `error_type`, `reason` |
 
-Error types: `no_workers`, `timeout`, `backend_error`, `validation_error`, `internal_error`. The Anthropic Messages provider also reports `parse_error` and `streaming_error`.
+Error types: `no_workers`, `timeout`, `backend_error`, `validation_error`, `internal_error`, `rate_limit_error` (capacity pushback, a 429), `unavailable` (a refusal the gateway answered on its own, before any worker took the request), `engine_error` (the engine itself reported that the request failed), and `constraint_error` (the engine could not keep to the request's own constraint; the client reads a 422 `constraint_failed`). The Anthropic Messages provider also reports `parse_error` and `streaming_error`.
+
+Every error also carries a `reason`: the cause behind the class, as far as the router that counted the error could tell. One class can cover several causes — a `backend_error` may be a dropped connection or a failure inside the worker, and a `rate_limit_error` may be the worker's pushback or a limit of the gateway's own. The set of reasons is fixed:
+
+- `deadline`: the call or the stream ran past a time bound — a worker call past its deadline, a side silent past its liveness bound, an upstream call that timed out.
+- `transport_disconnect`: the worker's connection failed before or under the call — an HTTP/2 or socket fault, the worker's side cancelling the call, a connect failure, a relayed body cut short.
+- `engine_error`: the engine finished the request with an error of its own.
+- `engine_internal`: a failure inside the worker — its own 500, a gRPC `INTERNAL` that is not the engine's own report, or a gRPC `UNKNOWN` or `DATA_LOSS`.
+- `engine_unavailable`: the worker answered unavailable — its own 503 or a gRPC `UNAVAILABLE`.
+- `overloaded`: the worker pushed the request back for capacity — its own 429 or a gRPC `RESOURCE_EXHAUSTED`.
+- `rate_limited`: the gateway's own tenant rate limit refused the request.
+- `overload_shed`: the gateway shed the request on a capacity bound of its own — its overload protection, a full prefill admission queue, or another budget or cap it holds.
+- `selection_queue_timeout`: the request waited longer than an admission bound inside the gateway — the selection queue's timeout, or the prefill admission queue's.
+- `no_available_workers`: every worker of the model was unavailable — unhealthy, behind an open circuit breaker, or declined by the policy.
+- `no_capable_worker`: no worker of the model has what the request needs (media processing, a compatible prefill/decode pair), or the policy spec binds no plan of the request's kind — a configuration verdict, not a pool state.
+- `model_not_found`: no worker serves the model the request named.
+- `invalid_request`: the request's own fault — a 400, a worker's `INVALID_ARGUMENT`, `FAILED_PRECONDITION` or `OUT_OF_RANGE`, or missing or malformed credentials.
+- `media_fault`: the request's media failed — a reference the worker could not fetch within its budget, or an item over the size limit.
+- `constraint_failed`: the engine could not continue the request under the request's own constraint.
+- `bad_response`: the worker answered, but its answer could not be read.
+- `internal`: the gateway's own processing failed.
+- `other`: a failure the reasons above do not cover.
 
 ```promql
-# Error rate by type
+# Error rate by class
 sum by (error_type) (rate(smg_router_request_errors_total[5m]))
+
+# The causes behind one class
+sum by (reason) (rate(smg_router_request_errors_total{error_type="backend_error"}[5m]))
 ```
 
 ---

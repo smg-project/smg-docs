@@ -116,6 +116,16 @@ Learn how SMG selects workers for requests:
 - [Sticky Sessions and Routing Keys](routing/sticky-sessions.md) — Pin every request of a conversation to one worker
 - [PD Disaggregation](routing/pd-disaggregation.md) — Separate prefill and decode workers
 
+### Grand Central
+
+Route requests by rules in a policy spec:
+
+- [Grand Central Overview](grand-central/overview.md) — What Grand Central is, when to use it, and what a request goes through
+- [Routing Profiles](grand-central/profiles.md) — Filters, scorers and pickers
+- [Bindings](grand-central/bindings.md) — Which requests use which profile
+- [Admission](grand-central/admission.md) — Rate limits, load limits, queues and preemption
+- [Run Modes](grand-central/run-modes.md) — In process, and remote mode under a controller
+
 ### Performance
 
 Optimize SMG for high-throughput deployments:

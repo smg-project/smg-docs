@@ -84,6 +84,22 @@ Reference documentation provides detailed specifications for SMG's APIs, CLI, co
 
     [:octicons-arrow-right-24: Priority Scheduler](priority-scheduler.md)
 
+-   :material-file-cog:{ .lg .middle } **Grand Central Policy Spec**
+
+    ---
+
+    Every field of a Grand Central policy spec: its type, allowed values, default and an example.
+
+    [:octicons-arrow-right-24: Grand Central Policy Spec](grand-central-policy-spec.md)
+
+-   :material-routes:{ .lg .middle } **Grand Central Gateway**
+
+    ---
+
+    The gateway's Grand Central flags, the answers a client receives, the log lines and the metrics.
+
+    [:octicons-arrow-right-24: Grand Central Gateway](grand-central.md)
+
 -   :material-call-split:{ .lg .middle } **Grand Central Controller**
 
     ---
@@ -134,6 +150,8 @@ Reference documentation provides detailed specifications for SMG's APIs, CLI, co
 |-----------|-------------|
 | [CLI Options](configuration.md) | All command-line flags |
 | [Environment Variables](configuration.md#environment-variable-reference) | Configurable environment variables |
+| [Grand Central Policy Spec](grand-central-policy-spec.md) | Every field of a policy spec |
+| [Grand Central Gateway](grand-central.md) | The gateway's Grand Central flags, refusals and metrics |
 | [Grand Central Controller](grand-central-controller.md) | The standalone controller's flags and admin endpoints |
 | [Chat Completions API](api/openai.md#chat-completions) | `/v1/chat/completions` endpoint |
 | [HTTP Metrics](metrics.md#layer-1-http-metrics) | HTTP request metrics |

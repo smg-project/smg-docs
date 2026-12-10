@@ -870,14 +870,14 @@ GET /policy/explain/{request_id}
 
 Returns the newest routing decision [Grand Central](../../concepts/routing/load-balancing.md#grand-central) kept of the request `{request_id}` names: the worker the policy picked — for a PD pair, the prefill with its decode beside it — or the shed that refused the request, with the decision's trace. It is a control-plane route, and a read, so with control-plane auth configured the `user` role may call it too (see [Authentication](#authentication)).
 
-Grand Central keeps decisions only under a policy document that sets `explain.sample`. The ten presets and the document the routing flags mean leave it at `0`, so reading decisions back takes a [supplied document](../../concepts/routing/load-balancing.md#supplying-a-document) that turns it on:
+Grand Central keeps decisions only under a policy document that sets `explain.sample`. The ten presets and the document the routing flags mean leave it at `0`, so reading decisions back takes a [supplied document](../grand-central.md#flags) that turns it on:
 
 ```yaml
 explain:
   sample: 1
 ```
 
-With `sample: N`, each deciding thread keeps every Nth pick or shed it counts, in one ring of 1,024 records per document: `1` keeps every decision, and older records leave the ring as newer ones land. Keeping a sample changes no placement. What is kept is a single request's decision and a pair's first decision; an encode request's decision and a decode decided again (under `plans.pd-pair.decode: after-prefill`) are in no record. A [shadow profile](../../concepts/routing/load-balancing.md#shadow-profiles)'s decision is in no record either: what a single's shadow said stands as its record's `shadow` verdict, and what a pair's shadows said only in the [shadow metric](../metrics.md#smg_policy_shadow_decisions_total). A document put in force later starts with an empty ring.
+With `sample: N`, each deciding thread keeps every Nth pick or shed it counts, in one ring of 1,024 records per document: `1` keeps every decision, and older records leave the ring as newer ones land. Keeping a sample changes no placement. What is kept is a single request's decision and a pair's first decision; an encode request's decision and a decode decided again (under `plans.pd-pair.decode: after-prefill`) are in no record. A [shadow profile](../../concepts/grand-central/bindings.md#shadow)'s decision is in no record either: what a single's shadow said stands as its record's `shadow` verdict, and what a pair's shadows said only in the [shadow metric](../metrics.md#smg_policy_shadow_decisions_total). A document put in force later starts with an empty ring.
 
 **The id a decision is kept under.** A request whose body states a [`rid`](../../concepts/routing/sticky-sessions.md#body-rid-lineage) is kept under that id when the gateway read the body. Any other request is kept under the request ID the gateway used for it: the value its response's `x-request-id` header shows, whether received or generated (see [Request ID Propagation](../../getting-started/logging.md#request-id-propagation)). A body `rid` wins — the record then answers the `rid` alone, not the `x-request-id` value. A request the HTTP router [streams to the worker unparsed](../../concepts/performance/request-streaming.md) states no body id, so it reads back by its `x-request-id` value.
 
@@ -918,7 +918,7 @@ The id is looked up exactly as the path gives it, and of the records one id name
 | `binding` | The position of the document binding the decision ran under; left out where none matched. |
 | `at_unix_micros` | When the decision was made, in microseconds since the Unix epoch. |
 | `plan_name`, `profile_name`, `picker_name`, `filter_names`, `scorer_names` | The binding's plan (`single`, `pd-pair`, or `epd`) and the names of the profile that decided and of its stages. Present while the engine still runs the record's generation; left out otherwise. |
-| `shadow` | What the binding's [shadow profile](../../concepts/routing/load-balancing.md#shadow-profiles) said beside a single request's decision — `agreed`, `other-target`, `other-outcome`, or `skipped` — where one was due; a pair's record carries no verdict. |
+| `shadow` | What the binding's [shadow profile](../../concepts/grand-central/bindings.md#shadow) said beside a single request's decision — `agreed`, `other-target`, `other-outcome`, or `skipped` — where one was due; a pair's record carries no verdict. |
 
 Each worker in the answer carries the engine's id for it and, beside it (`url`, `decode_url`), its address: the registered URL in the same [masked form](#list-workers) as `GET /workers`, read from the worker registry as the route answers, so a worker that has left the registry since the decision is written with its id and no address. The record holds nothing of the request itself: no prompt, header, routing value, session key, or credential, and not even the id it is kept under.
 

@@ -44,6 +44,7 @@ export const gettingStartedNav: GettingStartedNavSection[] = [
 		label: 'Advanced Features',
 		items: [
 			{ label: 'Load Balancing', href: `${base}/getting-started/load-balancing` },
+			{ label: 'Grand Central', href: `${base}/getting-started/grand-central` },
 			{
 				label: 'KV Events Cache-Aware Routing',
 				href: `${base}/getting-started/kv-events-cache-aware-routing`

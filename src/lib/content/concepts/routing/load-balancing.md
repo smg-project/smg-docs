@@ -756,6 +756,37 @@ A supplied document is validated at startup: one that names a stage this build d
 
 In PD mode, the [pairing strictness](pd-disaggregation.md) is read from the document's `plans.pd-pair.pairing` instead of `--pd-pairing-mode`.
 
+### Issued Session IDs
+
+A supplied document can pin keyed requests with `sessions` rules: the policy engine's own [sticky sessions](sticky-sessions.md). The document lists each rule by name under `sessions`, a binding names the rule it follows, and the rule reads the request's key from the headers it names and pins each key to a worker. By default a request that brings no key is placed by the binding's profile and nothing is pinned. A rule that sets `issue_session_id: true` issues such a request a session id instead:
+
+```yaml
+apiVersion: smg.policy/v1
+view:
+  headers: [x-session-id]
+profiles:
+  chat:
+    filter: [healthy, not-overloaded, not-tried]
+    score: [least-load]
+    pick: best
+sessions:
+  sticky:
+    sticky_header: x-session-id
+    issue_session_id: true
+bindings:
+  - match: { model: "*" }
+    profile: chat
+    sessions: sticky
+```
+
+- The id is the request's routing key: the request is placed under it and pinned by the rule, exactly as if the client had sent the key. The response hands the id to the client under the binding's **sticky header**, the first header the rule reads the key from: its `sticky_header` (`x-session-id` here) or, where the rule also names a `headers` list, the first name of that list. The gateway's value replaces any value an upstream set under that name.
+- A client pins its next turn by sending the id back under the same header. That request follows the pin and is issued nothing — the gateway writes no id on its response. A request that brings any key of its own is issued nothing either. [Sticky Sessions and Routing Keys](sticky-sessions.md#issued-session-ids) shows the exchange from the client's side.
+- The id is 32 lowercase hex digits derived from the gateway's request ID — the one the response's `x-request-id` header shows — so every attempt of a retried request is issued the same id and follows one pin. It is a routing key, not a credential: any client that sends it is placed with the session, and a client that sets its own request IDs can compute the session id from them, so treat neither as a secret.
+- A client that never sends its id back leaves one pin per request. A pin idle for the rule's `ttl_s` (default `14400` seconds, four hours) is dropped by the rule's next sweep, and the engine's session table stops recording new keys at 4,194,304 entries ([`smg_manual_policy_cache_entries`](../../reference/metrics.md#smg_manual_policy_cache_entries)). A rule that issues ids but never expires them (`ttl_s: 4294967295`) is refused: the pin of an id that is never sent back would never leave.
+- The issued id cannot come back under `x-request-id`: the gateway writes its own request ID under that header on every response, so an issued id there would never reach the client. A document whose issued id would return there is refused at `sessions.<name>.issue_session_id` — at startup, and in a document a [Grand Central controller](../../reference/grand-central-controller.md) pushes, where a refused push is answered with the refusal and the document in force stays. Name another header ahead of it; a rule that reads `x-request-id` behind the header its id comes back under is accepted.
+- Ids are issued whether the gateway's own engine decides the request or the gateway asks its controller for the decision; the controller pins the issued id as it pins any key.
+- A [Realtime API](../../reference/api/openai.md#realtime-api) session's set-up is issued nothing: no gateway response carries its answer, so an issued id could never reach the client. A [background Responses](../../reference/api/responses.md#background-mode) request that does not stream is issued an id its client never sees when the [gRPC pipeline](../architecture/grpc-pipeline.md) serves it — the gateway answers the `queued` object before the request is placed — and that pin expires at the rule's `ttl_s`. Over HTTP workers the request is forwarded and answered like any other, so its response carries the issued id.
+
 ### Matching Requests by Their Caller
 
 A document's bindings can take requests by who sent them, beside the model: `match.tenant` names one tenant, and `match.priority` a range of priority bands. Bindings are tried in order, and a request a binding does not take goes to the next one that takes it:

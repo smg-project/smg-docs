@@ -6,10 +6,11 @@ title: Sticky Sessions and Routing Keys
 
 A multi-turn conversation runs fastest when each turn lands on the worker that served the turn before it, because that worker still holds the conversation's prefix in its KV cache. Sticky sessions give SMG that property: each request carries a **routing key**, taken from the request body's `rid` or from a header, and SMG pins the key to one worker for as long as the key stays in use.
 
-SMG provides stickiness in two forms:
+SMG provides stickiness in three forms:
 
 - The **`manual` policy** pins every keyed request in its own key-to-worker map.
 - The **routing-key override** (`--routing-key-override`, alias `--sticky-sessions`) adds the same pinning on top of any other policy. Keyed requests stick; requests without a key, and by default the first request for each new key, are still placed by the configured policy, such as `cache_aware`.
+- Under [Grand Central](load-balancing.md#grand-central), a supplied policy document's `sessions` rule pins keyed requests per binding, and can also [issue a session id](#issued-session-ids) to a request that brings no key, handing the id to the client on the response.
 
 ---
 
@@ -101,7 +102,7 @@ For each request, SMG uses the first of these that yields a key:
 A valid routing-key header wins even when the body carries a `rid`: an explicit key outranks request-ID lineage, so the client or proxy that sets the header chooses the pin, and a proxy must not stamp a per-request value into a routing-key header. `manual` and `consistent_hashing` apply this order themselves, with the same validity rules and the extra `X-SMG-Routing-Key` step.
 
 !!! note "Request IDs are not routing keys"
-    `X-Request-ID` and the other request-ID headers identify a request in logs, traces, and backend request IDs, but never route it. Only the body `rid` field and the configured routing-key headers feed sticky routing.
+    `X-Request-ID` and the other request-ID headers identify a request in logs, traces, and backend request IDs, but never route it. Only the body `rid` field and the configured routing-key headers feed sticky routing. The one exception is opt-in: a Grand Central document whose sessions rule [issues session ids](#issued-session-ids) keys a request that brings no key by an id derived from the gateway's request ID — and even then the id travels in the rule's own header, never in `x-request-id`.
 
 ### Body `rid` Lineage
 
@@ -271,7 +272,43 @@ The map stops recording new keys once it holds 4,194,304 entries (concurrent ins
 - **By model (override):** a key used with several models keeps an independent pin for each, so a conversation that switches models cannot evict its own pins. The `manual` policy's map is not scoped by model.
 - **By PD leg:** prefill and decode pins are independent, under both `manual` and the override.
 - **By gateway replica:** pins live in each replica's memory. They are not shared through [mesh HA](../architecture/high-availability.md), and a restart clears them. With several replicas, send each conversation to the same replica upstream, or use `consistent_hashing`, which computes the same placement on every replica that sees the same workers as available.
-- **Self-hosted workers only:** requests to external providers are placed by SMG's least-load selector and are never pinned. With Grand Central off, a [Realtime API](../../reference/api/openai.md#realtime-api) session's set-up is placed by the same least-load selector, over the workers advertising the `realtime` label, and is never pinned by these maps. With [`--grand-central on`](load-balancing.md#grand-central), the policy engine places the set-up as a single request of its model, still over the realtime-labeled workers. The policy document does not tell it apart from any other request — its sessions rule included — so a set-up that carries a routing key in a header sticks by that key like any other request. A set-up's key can come only from its headers: the engine never reads a set-up's body, so a body `rid` never keys one.
+- **Self-hosted workers only:** requests to external providers are placed by SMG's least-load selector and are never pinned. With Grand Central off, a [Realtime API](../../reference/api/openai.md#realtime-api) session's set-up is placed by the same least-load selector, over the workers advertising the `realtime` label, and is never pinned by these maps. With [`--grand-central on`](load-balancing.md#grand-central), the policy engine places the set-up as a single request of its model, still over the realtime-labeled workers. The policy document does not tell it apart from any other request — its sessions rule included — so a set-up that carries a routing key in a header sticks by that key like any other request. One exception: under a rule that [issues session ids](#issued-session-ids), a set-up that brings no key is issued none, because no gateway response carries a set-up's answer. A set-up's key can come only from its headers: the engine never reads a set-up's body, so a body `rid` never keys one.
+
+---
+
+## Issued Session IDs
+
+The `manual` policy and the override pin a key the client brings; a request without a key is never pinned. Under [Grand Central](load-balancing.md#grand-central), a supplied policy document closes that gap: a binding whose `sessions` rule sets `issue_session_id: true` makes the gateway issue a **session id** to each request that brings no key, pin the request under it, and hand the id to the client on the response. [Load Balancing](load-balancing.md#issued-session-ids) covers the document side; the rule is a named entry in the document's `sessions` block, and the binding names it:
+
+```yaml
+sessions:
+  sticky:
+    sticky_header: x-session-id
+    issue_session_id: true
+```
+
+- **The first turn is answered with an id.** A request that brings no valid key (non-empty UTF-8, at most 128 bytes) in the headers the rule reads is placed under a session id — 32 lowercase hex digits — and pinned, exactly as if the client had sent that key. The response carries the id under the binding's **sticky header**, the first header the rule reads the key from (`x-session-id` above), replacing any value an upstream set under that name.
+- **Next turns send it back.** A request that brings the id back under that header follows the pin, like any keyed request, and is issued nothing: the gateway writes no id on its response. A request that brings a key of its own is issued nothing either, and pins by its key.
+- **Retries share the pin.** The id is derived from the gateway's request ID — the one the response's `x-request-id` header shows — so every attempt of a retried request is issued the same id and follows one pin, and two requests sent under one client-set request ID are one session. Keep client-set request IDs unique per request, as you would for logging.
+- **The id is a key, not a credential.** Any client that sends it is placed with the session, and a client that sets its own request IDs can compute the session id from them; treat neither as a secret.
+- **Pins expire.** A client that never sends an id back leaves one pin per request. A pin idle for the rule's `ttl_s` (default `14400` seconds, four hours) is dropped by the rule's next sweep, and the engine's session table stops recording new keys at 4,194,304 entries ([`smg_manual_policy_cache_entries`](../../reference/metrics.md#smg_manual_policy_cache_entries)).
+- **`x-request-id` cannot carry the id.** The gateway writes its own request ID under that header on every response, so an issued id there would never reach the client: a document whose issued id would come back under `x-request-id` is refused at `sessions.<name>.issue_session_id`, at startup and in a document a [Grand Central controller](../../reference/grand-central-controller.md) pushes. Name another header ahead of it.
+- **Two kinds of request can leave the client without the id.** A [Realtime API](../../reference/api/openai.md#realtime-api) session's set-up is issued none: no gateway response carries its answer. A [background Responses](../../reference/api/responses.md#background-mode) request that does not stream is issued an id its client never sees when the [gRPC pipeline](../architecture/grpc-pipeline.md) serves it — the gateway answers the `queued` object before the request is placed — and that pin expires at the rule's `ttl_s`. Over HTTP workers the request is forwarded and answered like any other, so its response carries the issued id.
+
+```bash
+# The first turn brings no key: the response carries the issued id
+curl -s -D - -o /dev/null http://localhost:30000/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model": "meta-llama/Llama-3.1-8B-Instruct", "messages": [{"role": "user", "content": "Plan a three-day trip to Kyoto."}]}' \
+  | grep -i x-session-id
+# x-session-id: 5f2d8c9f3a614b7e9d0c1b2a3f4e5d6c
+
+# The next turn sends the id back and lands on the pinned worker
+curl http://localhost:30000/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "x-session-id: 5f2d8c9f3a614b7e9d0c1b2a3f4e5d6c" \
+  -d '{"model": "meta-llama/Llama-3.1-8B-Instruct", "messages": [{"role": "user", "content": "Now add a day in Nara."}]}'
+```
 
 ---
 

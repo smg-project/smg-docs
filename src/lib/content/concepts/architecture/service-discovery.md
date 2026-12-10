@@ -667,7 +667,7 @@ INFO Draining 1 worker(s) for 5s before removal
 | No workers discovered | Selector does not match, or pods are not Ready | Check `kubectl get pods -l <selector>` and the pods' `READY` column |
 | `Failed to start service discovery`, then `Continuing without service discovery` | No in-cluster or kubeconfig credentials | Run SMG with a ServiceAccount or a valid kubeconfig |
 | `K8s worker watcher error (auto-retrying with backoff)` | RBAC denies the request, or the API server is unreachable | Apply the Role and RoleBinding and check API connectivity; the informer retries with backoff, and discovery converges once the watch recovers |
-| One worker per pod instead of several | `smg.ai/worker-ports` is missing, invalid, or lists more than 256 ports | Check the pod's annotations and the gateway log for a warning containing `smg.ai/worker-ports annotation` |
+| One worker per pod instead of several | `smg.ai/worker-ports` is missing, invalid, or lists more than 256 entries | Check the pod's annotations and the gateway log for a warning containing `smg.ai/worker-ports annotation` |
 | Workers drop out during a rollout before their pods are gone | Expected: terminating and unready pods are drained | Tune the pods' readiness probes and `--drain-settle-secs` |
 | Workers registered but not receiving traffic | Health checks failing | Check the worker health endpoint and [Health Checks](../reliability/health-checks.md) |
 | Reconcile passes stall on a large fleet | Control-plane job queue is full | Raise `--job-queue-capacity` |

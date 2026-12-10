@@ -59,7 +59,7 @@ metadata:
     smg.ai/worker-ports: "8000,8001,8002,8003"
 ```
 
-Pods without the annotation get a single worker at `--service-discovery-port`. If the annotation is invalid or lists more than 256 ports, SMG logs a warning and falls back to that port — a list past the cap is refused whole, not trimmed.
+Pods without the annotation get a single worker at `--service-discovery-port`. If the annotation is invalid or lists more than 256 entries, SMG logs a warning and falls back to that port.
 
 ---
 

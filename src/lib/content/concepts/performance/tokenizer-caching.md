@@ -357,8 +357,8 @@ Chat templates use Jinja2 syntax with access to:
 |----------|-------------|
 | `messages` | Array of message objects with `role` and `content` |
 | `add_generation_prompt` | Boolean to add assistant prompt prefix |
-| `tools` | Optional array of tool definitions |
-| `documents` | Optional array of document context |
+| `tools` | Array of tool definitions; `none` when the request carries none (see below) |
+| `documents` | Array of document context; `none` when the request carries none (see below) |
 | `bos_token`, `eos_token`, `unk_token`, `pad_token` | The tokenizer's special tokens, when it defines them |
 | `strftime_now` | Function writing the current date and time with a strftime format (see below) |
 | `dict` | Function building a map from a mapping or from key/value pairs, as Python's `dict` does (see below) |
@@ -366,6 +366,8 @@ Chat templates use Jinja2 syntax with access to:
 | `random` | Filter drawing one random element of a sequence, afresh on every render (see below) |
 
 Keys in a request's `chat_template_kwargs` are passed to the template as extra variables.
+
+`tools` and `documents` are always defined: a request that carries none renders with the variable set to `none`, as HuggingFace Transformers passes it, never left undefined. Without tools, `tools is none` is true, `tools` alone is falsy, and `tools is iterable` is false — the `iterable` test matches Python's, where `none` is not iterable — so a template takes its no-tools branch whether it tests `tools is none`, guards with `tools is defined and tools`, or guards with `tools is iterable and tools | length > 0`. `tools is defined` alone is true even without tools, since `none` is defined. A request that declares an empty `tools` array renders with an empty list, not `none`: it is defined, iterable and empty (`tools | length > 0` is false), so templates can tell the two apart.
 
 `strftime_now` matches the function HuggingFace Transformers provides to chat templates: `{{ strftime_now('%Y-%m-%d') }}` writes today's date in the server's local time, like Python's `datetime.now().strftime(format)`. Every call in one render writes the same instant. An invalid strftime format fails the render with an error naming `strftime_now`.
 

@@ -1117,7 +1117,7 @@ or a rule over the whole request:
 | The body does not match the request schema | `missing_required_parameter`, `unknown_parameter`, `invalid_type` (a value of the wrong shape, including a non-object body), `invalid_value` (a value outside an enumeration), or `integer_below_min_value` (a negative integer where the field cannot be negative) |
 | A field crosses a documented bound | The kind of value and the bound crossed: `integer_above_max_value`, `decimal_below_min_value`, `string_above_max_length`, `empty_array`, ... |
 | A cross-field or [provider-profile](#provider-profiles) rule fails | The rule's own code: `stream_options_requires_stream`, `tool_choice_requires_tools`, `mutually_exclusive_parameters`, ... |
-| The `Content-Type: application/json` header is missing, or the body fails to parse for any other reason | `json_parse_error` |
+| The `Content-Type: application/json` header is missing, the body is not the valid gzip stream its `Content-Encoding` names (see [Compressed Request Bodies](#compressed-request-bodies)), or the body fails to parse for any other reason | `json_parse_error` |
 
 A `401` from API-key authentication has an empty body. Errors from HTTP workers are
 relayed with the worker's status and body. An external provider's error is relayed under
@@ -1134,7 +1134,7 @@ itself produced the error.
 | 400 | `missing_required_parameter`, `unknown_parameter`, `invalid_type`, `invalid_value`, `integer_below_min_value` | The body does not match the request schema; `param` names the field when one is known |
 | 400 | `integer_above_max_value`, `decimal_below_min_value`, `string_above_max_length`, `empty_array`, ... | A field is outside its documented bounds; the code names the kind of value and the bound crossed, `param` the field |
 | 400 | The rule's code | A cross-field rule (`stream_options_requires_stream` for `stream_options` without `stream`, `top_logprobs_requires_logprobs`, `tool_choice_function_not_found` for a `tool_choice` naming a missing tool, `json_schema_schema_not_object` for a non-object `json_schema`, ...) or a [provider-profile](#provider-profiles) rule failed |
-| 400 | `json_parse_error` | The `Content-Type: application/json` header is missing, or the body failed to parse for a reason outside the set above |
+| 400 | `json_parse_error` | The `Content-Type: application/json` header is missing, the body is not the valid gzip stream its `Content-Encoding: gzip` header names (see [Compressed Request Bodies](#compressed-request-bodies)), or the body failed to parse for a reason outside the set above |
 | 400 | `invalid_query_parameter` | `GET /v1/models`: `include_external` given more than once, or with a value other than `true` or `false` (see [External Inventory](#external-inventory)) |
 | 400 | `context_length_exceeded` | gRPC: the longest prompt is longer than the context window the selected worker advertises (the tighter leg governs in PD, and each prompt of a batched completion counts on its own). Workers that advertise no window are not checked |
 | 400 | `invalid_prompt_token` | gRPC: a completion's token-ID prompt holds an ID that is not a token of the model. The message names the position and value (`prompt[2] = ...`, or `prompt[1][1] = ...` in a batch); an invalid ID that only the decode catches is reported as a failed decode instead. Refused before any worker is called |
@@ -1146,7 +1146,8 @@ itself produced the error.
 | 403 | `external_inventory_requires_gateway_key` | `GET /v1/models?include_external=true` without a gateway key (see [External Inventory](#external-inventory)) |
 | 404 | `model_not_found` | No worker serves the model |
 | 408 | `request_body_stalled` | HTTP router: a streamed request body stalled for `--stream-body-stall-timeout-secs` |
-| 413 | `request_body_too_large` | The request body exceeds `--max-payload-size`, however it arrives: a declared `Content-Length` over the limit (refused before routing), a buffered or chunked body that crosses it while being read, or a streamed body that grows past it mid-upload |
+| 413 | `request_body_too_large` | The request body exceeds `--max-payload-size`, however it arrives: a declared `Content-Length` over the limit (refused before routing), a buffered or chunked body that crosses it while being read, a gzip-compressed body whose decoded bytes cross it as they are decoded, or a streamed body that grows past it mid-upload |
+| 415 | `json_parse_error` | The JSON body is under a `Content-Encoding` the gateway does not decode — any coding but `gzip` alone. Refused before the body is read, with `Accept-Encoding: identity` on the response and the refused coding named in the message (see [Compressed Request Bodies](#compressed-request-bodies)) |
 | 429 | `admission_queue_full`, `scheduler_queue_full`, `tenant_rate_limit_exceeded` | Admission control or rate limiting; see [Rate Limiting](#rate-limiting) |
 | 500 | `internal_error` and stage-specific codes | A failure inside SMG; the code names the failing step |
 | 502 | `upstream_response_too_large` | A worker's non-streaming response exceeded `--max-payload-size` |
@@ -1223,6 +1224,7 @@ Header names are case-insensitive. SMG reads the following request headers:
 | Header | Purpose | Documented in |
 |--------|---------|---------------|
 | `Content-Type` | `application/json`, or `multipart/form-data` for `/v1/audio/transcriptions` | — |
+| `Content-Encoding` | `gzip` (or `x-gzip`) on a JSON body sent compressed; any other coding is refused with `415` | [Compressed Request Bodies](#compressed-request-bodies) |
 | `Authorization` | `Bearer <key>`; required when `--api-key` or `--tenant-api-key` is set | [Authentication](../../concepts/security/authentication.md) |
 | `x-api-key`, `x-goog-api-key` | The caller's own key for Anthropic (`x-api-key`) and Gemini (`x-goog-api-key`) provider workers. `/v1/responses` and `/v1/interactions` prefer it over `Authorization`, and `/v1/messages` forwards `x-api-key` as sent; `/v1/chat/completions` uses only `Authorization` | [External Providers](../../getting-started/external-providers.md) |
 | `X-Request-ID` | Request ID for log correlation. SMG checks `x-request-id`, `x-correlation-id`, `x-trace-id`, and `request-id` in that order, and generates an ID when none is present. `--request-id-headers` replaces the list | [Logging](../../getting-started/logging.md) |
@@ -1236,6 +1238,46 @@ Header names are case-insensitive. SMG reads the following request headers:
 | Names set with `--storage-context-headers` | Copied into the storage hook request context | [Configuration Reference](../configuration.md) |
 
 When SMG proxies a request to an HTTP worker, it forwards only these client headers: `Authorization`, `anthropic-version`, `anthropic-beta`, `X-Request-ID`, `X-Correlation-ID`, headers starting with `X-Request-ID-`, `traceparent`, `tracestate`, `X-SMG-Routing-Key`, and `x-override-priority` (SGLang's request priority, read by an engine started with `SGLANG_ENABLE_REQUEST_HEADER_OVERRIDES=true` and not by SMG).
+
+### Compressed Request Bodies
+
+A JSON request body can be sent gzip-compressed under `Content-Encoding: gzip`; `x-gzip`
+names the same coding, and `identity` is no coding at all — alone it is a plain body, and
+beside `gzip` it changes nothing. The body is decoded as it is read and then parsed and
+validated like a plain body:
+
+- The decoded bytes count against `--max-payload-size`: a compressed upload that decodes
+  past the limit gets the same `413` `request_body_too_large` as a plain body over it
+  (the compressed bytes on the wire are held to the limit too).
+- A body of zero bytes is read as an empty body and gets the answer an empty plain body
+  gets (`400` `invalid_json`), not a gzip error.
+- A non-empty body that is not a valid gzip stream — plain text sent under the header, a
+  stream cut short, a corrupted checksum, stray bytes after the stream's end — is a `400`
+  `json_parse_error` whose message names the decoder's reason:
+  `` Content-Encoding `gzip`: the body is not a valid gzip stream (...) ``. Two guards
+  refuse pathological streams the same way: a body of more than 64 gzip members, and one
+  that at any point of the read has decoded to more than 200 times the bytes received so
+  far plus 1 MiB. Ordinary JSON compresses far inside that ratio.
+
+A body under any other `Content-Encoding` — `br` or `deflate`, `gzip` beside another
+coding, or `gzip` named more than once, in whichever field of a repeated header or
+position of a comma-separated list the coding stands — is refused with `415` before the
+body is read. The refusal uses the [error envelope](#error-format) with `error.code`
+`json_parse_error` and carries `Accept-Encoding: identity` as a response header. Its
+message names the first coding that is neither `identity` nor `gzip`, echoing at most
+64 characters of it (a longer value is cut and marked with `...`); when `gzip` alone is
+named more than once, the message says instead that a body under more than one
+`Content-Encoding` is not decoded.
+
+The [management routes](admin.md) that read a JSON body decode and refuse the same way,
+with the same statuses and messages, in the control plane's own
+[`{"error", "code"}` envelope](admin.md#worker-errors).
+
+Decoding happens where the body is parsed: on the routes whose bodies the HTTP router
+can [stream to the worker](../../concepts/performance/request-streaming.md#how-the-router-decides),
+a body under `gzip` alone always takes the buffered path, where it is decoded and
+validated, while a body under any other coding follows the normal decision — one that
+buffers is the `415`, and one that streams reaches the worker as it came, undecoded.
 
 ### Routing Hint Headers
 

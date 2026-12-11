@@ -41,6 +41,8 @@ SMG keeps a local cache of the matching pods, registers a worker for each Ready 
 | `--service-discovery-namespace` | (all namespaces) | Kubernetes namespace to watch |
 | `--service-discovery-port` | `80` | Worker port for pods without a `smg.ai/worker-ports` annotation |
 
+`--service-discovery` is the legacy spelling of `--discovery-provider kubernetes` — give one or the other, not both. Kubernetes is one of four providers: `--discovery-provider file` reads workers from a JSON manifest on disk, `slurm` discovers a worker on every node of each running Slurm worker job, and `consul` registers the instances of a Consul service whose health checks pass. See [File-Based Discovery](../concepts/architecture/service-discovery.md#file-based-discovery) and [Slurm Discovery](../concepts/architecture/service-discovery.md#slurm-discovery) for those providers, and the [configuration reference](../reference/configuration.md#file-consul-and-slurm-providers) for every provider's flags, including Consul's.
+
 Connection mode (HTTP vs gRPC) is probed automatically during worker registration, so no protocol flag is required — the first protocol that responds successfully is used, with HTTP taking priority when both succeed.
 
 Service discovery also turns on IGW mode (`--enable-igw`) automatically — except in SGLang EPD mode (`--epd-disaggregation --backend sglang`), which refuses IGW at startup and runs discovery without it (see [Prepared Input (SGLang)](../concepts/routing/pd-disaggregation.md#prepared-input-sglang)).

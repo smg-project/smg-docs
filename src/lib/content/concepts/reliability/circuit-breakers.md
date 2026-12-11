@@ -158,7 +158,9 @@ Promotion readmission exists since v1.13.0. In v1.12.0 and earlier, a worker pro
 
 ### Open → Closed
 
-A worker whose connection failures open its circuit usually trips the [liveness veto](overload-protection.md#when-a-worker-dies-or-loses-its-link) in the same outage: its load poll or KV-event stream fails, and after `--worker-stall-secs` of silence the gateway marks it **unreachable**. The first successful contact from such a worker — a load record, an answered poll, a passing health probe, a token, or a response — clears the veto and closes its circuit in the same step: the breaker moves straight to closed from open or half-open, and both consecutive counters are zeroed. The worker is back in routing at once, with no open timeout and no half-open trial (if the outage also demoted the worker, [health checks](health-checks.md) still gate its return; the contact triggers an immediate probe). The contact says the worker is reachable again: fresh failures must reach the failure threshold again to reopen the circuit. A circuit the outage left closed makes no transition, but the contact still zeroes its failure count, so the first failure after the return does not open it on the outage's account.
+A worker whose connection failures open its circuit usually trips the [liveness veto](overload-protection.md#when-a-worker-dies-or-loses-its-link) in the same outage: its load poll or KV-event stream fails, and after `--worker-stall-secs` of silence the gateway marks it **unreachable**. The first successful contact from such a worker — a load record, an answered poll, a passing health probe, a token, or a response — clears the veto and closes its circuit in the same step: the breaker moves straight to closed from open or half-open, and both consecutive counters are zeroed. The worker is back in routing at once, with no open timeout and no half-open trial (if the outage also demoted the worker, [health checks](health-checks.md) still gate its return; the contact triggers an immediate probe). The contact says the worker is reachable again: fresh failures must reach the failure threshold again to reopen the circuit.
+
+A circuit the outage left closed makes no transition, but the contact still zeroes its failure count, so the first failure after the return does not open it on the outage's account.
 
 The close is recorded in `smg_worker_cb_transitions_total` as an `open` → `closed` (or `half_open` → `closed`) transition. Only a cleared `unreachable` veto closes a circuit this way: the end of a `wedged` veto leaves the breaker where it was, and an HTTP worker, whose failed polls never arm the veto, leaves its open circuit through the timeout or a `Ready` promotion as above.
 
@@ -427,7 +429,7 @@ Circuit breakers and health checks are independent gates: health checks probe wo
 | Health Check | Circuit Breaker | Receives traffic? |
 |--------------|-----------------|-------------------|
 | Passing | Closed or half-open | Yes |
-| Passing | Open | No, until the circuit moves to half-open — at the open timeout, or at once when a promotion back to `Ready` readmits it — or closes outright when a contact clears the worker's `unreachable` liveness veto |
+| Passing | Open | No, until the circuit moves to half-open (at the open timeout, or at once when a promotion back to `Ready` readmits it) or closes outright when a contact clears the worker's `unreachable` liveness veto |
 | Failing | Any | No |
 
 The gates exclude a worker independently, but recovery is coupled twice over: a promotion back to `Ready` puts the worker's open circuit on trial immediately, and a contact that clears the worker's `unreachable` [liveness veto](overload-protection.md#when-a-worker-dies-or-loses-its-link) closes its open circuit outright, with no trial. An open circuit on a `Ready` worker with no veto to clear waits out `--cb-timeout-duration-secs`. See [State Transitions](#state-transitions) for the trial rules and the v1.12.0 behavior.

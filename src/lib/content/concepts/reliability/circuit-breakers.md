@@ -158,9 +158,9 @@ Promotion readmission exists since v1.13.0. In v1.12.0 and earlier, a worker pro
 
 ### Open → Closed
 
-A worker whose connection failures open its circuit usually trips the [liveness veto](overload-protection.md#when-a-worker-dies-or-loses-its-link) in the same outage: its load poll or KV-event stream fails, and after `--worker-stall-secs` of silence the gateway marks it **unreachable**. The first successful contact from such a worker — a load record, an answered poll, a passing health probe, a token, or a response — clears the veto and closes its circuit in the same step: the breaker moves straight to closed from open or half-open, and both consecutive counters are zeroed.
+A worker whose connection failures open its circuit usually trips the [liveness veto](overload-protection.md#when-a-worker-dies-or-loses-its-link) in the same outage: its load poll, load-record stream, or KV-event stream fails, and after `--worker-stall-secs` of silence the gateway marks it **unreachable**. The first successful contact from such a worker — a load record, an answered poll, a passing health probe, a token, or a response — clears the veto and closes its circuit in the same step: the breaker moves straight to closed from open or half-open, and both consecutive counters are zeroed.
 
-The worker is back in routing at once, with no open timeout and no half-open trial. The contact says the worker is reachable again: fresh failures must reach the failure threshold again to reopen the circuit. If the outage also demoted the worker, [health checks](health-checks.md) still gate its return; the contact runs the worker's probe at once instead of at its next scheduled slot.
+The worker is back in routing at once, with no open timeout and no half-open trial. The contact says the worker is reachable again: fresh failures must reach the failure threshold to reopen the circuit. If the outage also demoted the worker, [health checks](health-checks.md) still gate its return; the contact runs the worker's probe at once instead of at its next scheduled slot.
 
 A circuit the outage left closed makes no transition, but the contact still zeroes its failure count, so the first failure after the return does not open it on the outage's account.
 

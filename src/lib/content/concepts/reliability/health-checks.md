@@ -381,7 +381,7 @@ Membership is judged over every registered worker, healthy or not, and a model s
 
 | `reason` | Meaning |
 |----------|---------|
-| `insufficient healthy workers` | No `Ready` worker. In PD and EPD mode, any role has fewer `Ready` workers than its [readiness gate](../../reference/configuration.md#readiness-gates) requires — one per role by default; EPD's encode role has no gate flags and always requires one |
+| `insufficient healthy workers` | No `Ready` worker. In PD and EPD mode, any role has fewer `Ready` workers than its [readiness gate](../../reference/configuration.md#readiness-gates) requires (one per role by default; EPD's encode role has no gate flags and always requires one) |
 | `tokenizer not yet registered` | A `Ready` gRPC or ZMQ worker's tokenizer is not registered: it is still loading, or loading failed (skipped with `--disable-tokenizer-autoload`) |
 | `draining` | [Graceful shutdown](graceful-shutdown.md) has started |
 

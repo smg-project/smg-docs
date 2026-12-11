@@ -168,7 +168,7 @@ The close is recorded in `smg_worker_cb_transitions_total` as an `open` → `clo
 
 ### Half-Open → Closed
 
-If `--cb-success-threshold` consecutive requests succeed, the circuit closes and normal operation resumes.
+If `--cb-success-threshold` consecutive requests succeed, the circuit closes and normal operation resumes. A contact that clears the worker's `unreachable` veto also closes a half-open circuit at once, cutting the trial short (see *Open → Closed*).
 
 ### Half-Open → Open
 

@@ -131,7 +131,7 @@ On a breaker that is not closed, the successful head records one success as soon
 
 After a failed head, the head's status is the breaker sample, and a cut of the body that follows records nothing more. On these relays, a cut is sampled outside the per-request counting above: if a request's attempt fails at the head and its retry on the same worker gets a successful head whose body is then cut, that worker is charged both for the failed head and for the cut — on a closed breaker, two consecutive failures, since the retry's head records no success between them.
 
-This cut accounting applies on three paths: the two HTTP relays whose sampling is described above — the regular router's relay, and the disaggregated (PD) router's decode relay, where the cut is the decode worker's failure — and gRPC and ZMQ streams, where it charges the worker whose stream ended with the error. On gRPC and ZMQ streams an engine failure mid-stream samples the status it maps to, exactly as a failed dispatch of the same status does (see [What Counts as a Failure](#what-counts-as-a-failure)): a connection the engine's server cut maps to `502` and a deadline to `504`, both failures. The one exemption, described below, is the engine's own report that the request failed, on a non-streamed answer. Capacity pushback mid-stream still records nothing, and a mid-stream rejection of the request, mapped to `400`, is still a success for the breaker.
+This cut accounting applies on three paths: the two HTTP relays whose sampling is described above — the regular router's relay, and the disaggregated (PD) router's decode relay, where the cut is the decode worker's failure — and gRPC and ZMQ streams, where it charges the worker whose stream ended with the error. On gRPC and ZMQ streams an engine failure mid-stream samples the status it maps to, exactly as a failed dispatch of the same status does (see [What Counts as a Failure](#what-counts-as-a-failure)): a connection the engine's server cut maps to `502` and a deadline to `504`, both failures. The one exemption, described below, is the engine's own report that the request failed, on a non-streamed answer. Capacity pushback mid-stream still records nothing, and a mid-stream rejection of the request, mapped to a plain `400`, is still a success for the breaker.
 
 A non-streamed gRPC or ZMQ answer's cut is charged under the per-request counting above, not outside it the way a streamed answer's cut is: however many of a request's attempts fail on the same worker, stream cuts included, that worker is charged one failure.
 
@@ -167,18 +167,20 @@ If any request fails during half-open, the circuit reopens immediately and the o
 
 ## What Counts as a Failure
 
-The breaker classifies outcomes by the status of the response a worker sends back. Since v1.10, capacity pushback is not a failure:
+The breaker classifies outcomes by the status of the response a worker sends back. Capacity pushback is not a failure:
 
 | Worker outcome | Recorded as |
 |----------------|-------------|
-| `2xx`, or any status not listed below (for example `400` or `404`) | Success |
+| `2xx`, or any status not listed below (for example a plain `400` or a `404`) | Success |
 | `408`, `500`, `502`, `503`, `504` | Failure |
 | No response (connection error or timeout), recorded as the 5xx the gateway returns for it | Failure |
 | The worker cuts a streamed body: on the HTTP relays (after a successful head), recorded as `504` (timeout) or `502` (any other cut) — on a closed breaker, the stream's only sample; on gRPC and ZMQ streams, recorded as the status the cut maps to, whether or not a response has arrived yet — except, on a non-streamed answer, the engine's own report that the request failed, which records nothing unless it fails a PD pair's parallel dispatch before the decode side answers; see [State Transitions](#state-transitions) | Failure |
 | `429` (capacity pushback) | Nothing: neither a failure nor a success |
+| An oversized request to a gRPC worker, refused at a message-size limit and answered `400` with `media_too_large` | Nothing: neither a failure nor a success |
 
 - **Why 429 is excluded.** A busy engine answers 429 to say "not now". Counting that as a failure would open the breakers of the busiest workers during a load spike and push their traffic onto the rest. The gateway still retries a 429 when retries are enabled, but the response records no breaker sample in either direction, so it cannot close a half-open breaker either.
-- **gRPC workers.** gRPC status codes are mapped to HTTP statuses first: `RESOURCE_EXHAUSTED` becomes 429 (pushback), `UNAVAILABLE` becomes 503 and `DEADLINE_EXCEEDED` becomes 504 (failures), and `INVALID_ARGUMENT` becomes 400 (a success for the breaker).
+- **gRPC workers.** gRPC status codes are mapped to HTTP statuses first: `RESOURCE_EXHAUSTED` becomes 429 (pushback, unless it names a message-size refusal; see the next bullet), `UNAVAILABLE` becomes 503 and `DEADLINE_EXCEEDED` becomes 504 (failures), and `INVALID_ARGUMENT` becomes 400 (a success for the breaker).
+- **Message-size refusals are not pushback.** A `RESOURCE_EXHAUSTED` that names a message-size limit — the gRPC framing's own 4 GiB cap, or the worker's server refusing a request larger than the messages it receives (`grpc.max_receive_message_length`) — is a refusal of the request's own size. It is answered as a 400 with `media_too_large`, [never retried](retries.md#never-retried), and, unlike a plain 400, records no breaker sample in either direction.
 - **Gateway sheds never count.** Responses the gateway produces without a worker answering, such as [admission sheds](rate-limiting.md#what-the-client-sees), [overload protection](overload-protection.md) sheds (`worker_overload_protection_shed`), and `no_available_workers`, record nothing on any breaker.
 - **503 is still a failure by default**, because a 503 cannot be told apart from an outage. If a backend uses 503 for backpressure, add it to that worker's capacity codes.
 

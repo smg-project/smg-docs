@@ -269,7 +269,7 @@ curl http://gateway:30000/readiness
 # 200 while serving; 503 {"status":"not ready","reason":"draining"} once shutdown begins
 ```
 
-`/readiness` also returns `503` independent of the shutdown signal when SMG cannot serve: when no healthy workers remain (in prefill/decode mode, when either side has no healthy worker), or while a healthy gRPC or ZMQ worker's tokenizer is not registered yet. See [Gateway Probe Endpoints](health-checks.md#gateway-probe-endpoints) for every reason. The readiness decision is maintained event-driven from worker registry state and served from cached memory, so probes stay O(1) regardless of fleet size.
+`/readiness` also returns `503` independent of the shutdown signal when SMG cannot serve: when no healthy workers remain (in prefill/decode and encode-prefill-decode mode, when a role has fewer healthy workers than its [readiness gate](../../reference/configuration.md#readiness-gates) requires, by default one per role), or while a healthy gRPC or ZMQ worker's tokenizer is not registered yet. See [Gateway Probe Endpoints](health-checks.md#gateway-probe-endpoints) for every reason. The readiness decision is maintained event-driven from worker registry state and served from cached memory, so probes stay O(1) regardless of fleet size.
 
 ### Dedicated Probe Port
 

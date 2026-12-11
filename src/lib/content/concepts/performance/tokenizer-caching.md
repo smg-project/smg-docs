@@ -371,7 +371,7 @@ Keys in a request's `chat_template_kwargs` are passed to the template as extra v
 
 A request that declares an empty `tools` array renders with an empty list, not `none`: the list is defined, iterable and empty (`tools | length > 0` is false), so templates can tell a request with no tools from one with an empty tool set.
 
-Each tool definition reaches the template as the request carried it: the fields of a `function` object beyond `name`, `description`, `parameters` and `strict` — vendor extensions such as a `response` schema describing the tool's result — are kept in the order the request wrote them. A template that writes the tool object whole, such as `{{ tools | tojson }}`, writes those fields into the prompt where the request put them.
+Each tool definition reaches the template as the request carried it: the fields of a `function` object beyond `name`, `description`, `parameters` and `strict` — vendor extensions such as a `response` schema describing the tool's result — are kept after those named fields, in the order the request wrote them. A template that writes the tool object whole, such as `{{ tools | tojson }}`, writes those fields into the prompt. A `function` whose `parameters` the request leaves out or sets to `null` reaches the template with `parameters: null` in the schema's place — what the engine's own template reads for such a function; a schema given as `{}` stays `{}`.
 
 `strftime_now` matches the function HuggingFace Transformers provides to chat templates: `{{ strftime_now('%Y-%m-%d') }}` writes today's date in the server's local time, like Python's `datetime.now().strftime(format)`. Every call in one render writes the same instant. An invalid strftime format fails the render with an error naming `strftime_now`.
 

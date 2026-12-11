@@ -4,7 +4,7 @@ title: Configure TLS
 
 # Configure TLS
 
-This guide shows how to serve SMG over HTTPS, and how to present a client certificate to workers that require mutual TLS (mTLS).
+This guide shows how to serve SMG over HTTPS, how to require client certificates from the gateway's own callers (inbound mTLS), and how to present a client certificate to workers that require mutual TLS (mTLS).
 
 <div class="prerequisites" markdown>
 
@@ -24,6 +24,7 @@ SMG supports TLS configurations for securing communications:
 | Configuration | Purpose | Status |
 |---------------|---------|--------|
 | **Server TLS** | HTTPS for client → gateway communication | Available |
+| **Inbound client mTLS** | Client certificate verification on the gateway's HTTPS listeners (client → gateway) | Available (`--tls-client-ca-paths`, `--tls-client-auth`) |
 | **Client mTLS** | Mutual TLS for gateway → HTTP worker communication | Python launcher only |
 | **gRPC worker transport** | Gateway → gRPC worker (`grpc://`) connections | Plaintext; mTLS through a service mesh |
 | **Mesh mTLS** | Mutual TLS for router → router communication in the [high-availability mesh](../concepts/architecture/high-availability.md#mesh-mtls) | Available (`--mesh-tls-*` flags) |
@@ -71,8 +72,8 @@ openssl x509 -req -days 365 -in server.csr \
 
 ### Step 3: Create client certificate (for mTLS to workers)
 
-!!! note "Only for workers that verify client certificates"
-    Skip this step unless your workers require a client certificate. The gateway presents it through the Python launcher's `--client-cert-path` and `--client-key-path` flags.
+!!! note "Only for setups that verify a client certificate"
+    Skip this step unless your workers require a client certificate from the gateway, or the gateway requires one from its own callers. The gateway presents this certificate to workers through the Python launcher's `--client-cert-path` and `--client-key-path` flags; a caller presents one like it under [inbound mTLS](#require-client-certificates-inbound-mtls).
 
 ```bash
 # Generate client private key
@@ -107,9 +108,11 @@ smg \
 
 Set both flags or neither: SMG refuses to start with only one of them, or when it can't read one of the files. Both files are PEM. The example serves on `8443`: the published image runs as uid 65532 with every capability dropped by the Helm chart, so it cannot bind a port below 1024; put a Service, an ingress or a load balancer in front for `443`.
 
-HTTPS covers the data listener (`--port`); when `--admin-port` puts the control plane on an [admin listener](control-plane-auth.md#admin-listener) of its own, that listener presents the same certificate. The metrics listener (`--prometheus-port`) and the probe listener (`--health-check-port`, see [Gateway Probe Endpoints](../concepts/reliability/health-checks.md#gateway-probe-endpoints)) stay plain HTTP.
+HTTPS covers the data listener (`--port`); when `--admin-port` puts the control plane on an [admin listener](control-plane-auth.md#admin-listener) of its own, that listener presents the same certificate and enforces the same [client-certificate policy](#require-client-certificates-inbound-mtls). The metrics listener (`--prometheus-port`) and the probe listener (`--health-check-port`, see [Gateway Probe Endpoints](../concepts/reliability/health-checks.md#gateway-probe-endpoints)) stay plain HTTP.
 
-The TLS policy is fixed: TLS 1.2 and 1.3 only (a client limited to TLS 1.1 or older cannot connect), with rustls' default cipher suites, and no flag for a minimum version, a cipher list or SNI-based certificate selection. The certificate and key are read once at start-up, so a renewed certificate takes effect at the next restart. Plain HTTP sent to the TLS port is refused at the handshake.
+The TLS policy is fixed: TLS 1.2 and 1.3 only (a client limited to TLS 1.1 or older cannot connect), with rustls' default cipher suites, and no flag for a minimum version, a cipher list or SNI-based certificate selection. Plain HTTP sent to the TLS port is refused at the handshake.
+
+The certificate and key are read at start-up. Under [`--secrets-auto-reload`](../concepts/security/authentication.md#automatic-reload) the gateway also watches both files and puts a renewed pair in force without a restart: new connections handshake with the new certificate, and a file that cannot be used is logged as a warning and leaves the active one serving. Without the flag, a renewed certificate takes effect at the next restart.
 
 At startup SMG also checks the Unix mode of each TLS private key file it was given: the server key (`--tls-key-path`), the client key (`--client-key-path`), and the mesh key (`--mesh-tls-key`, see [Mesh mTLS](../concepts/architecture/high-availability.md#mesh-mtls)). A key owned by the user the gateway runs as should be `0600` or `0400`: any permission bit for its group or for others triggers a warning. A key another user owns — a secret volume's key, or a `root:ssl-cert` key — may also be group-readable (`0640`), since group read is how the gateway reads it at all; group write, or any permission for others, still warns. The warning is one log line per key, naming the file, the flag and the mode — never the key's content. It does not block startup: a secret manager may tighten the mode after the file lands.
 
@@ -118,6 +121,50 @@ At startup SMG also checks the Unix mode of each TLS private key file it was giv
 ```bash
 curl --cacert ca.crt https://smg.example.com/health
 ```
+
+---
+
+## Require Client Certificates (Inbound mTLS)
+
+The gateway's HTTPS listeners can verify client certificates. Give the gateway the CA certificates that callers' certificates must chain to — the flags exist on the Rust `smg` binary and the Python launcher alike:
+
+```bash
+smg \
+  --worker-urls http://worker:8000 \
+  --tls-cert-path /path/to/server.crt \
+  --tls-key-path /path/to/server.key \
+  --tls-client-ca-paths /path/to/ca.crt \
+  --host 0.0.0.0 \
+  --port 8443
+```
+
+| Flag | Description |
+|------|-------------|
+| `--tls-client-ca-paths` | One or more CA certificates (PEM) that inbound client certificates must chain to. Takes several paths after one flag, and the flag can repeat. Requires `--tls-cert-path` and `--tls-key-path`. |
+| `--tls-client-auth` | Verification mode: `required` (the default when client CAs are given) or `optional`. Needs `--tls-client-ca-paths`. |
+
+Under `required`, a client that presents no certificate, or one that does not verify against the CA bundle, is rejected at the handshake. Under `optional`, a client without a certificate connects, but a presented certificate is still verified and rejected when it fails — useful while callers gain certificates gradually. Either flag without its prerequisite refuses startup. TLS session resumption is off while client CAs are configured, so every new connection is a full handshake against the current bundle.
+
+The policy covers the data listener and, when `--admin-port` is set, the [admin listener](control-plane-auth.md#admin-listener), which serves the same TLS configuration. The metrics and probe listeners stay plain HTTP. A client certificate authenticates the connection, not the request: API keys and JWTs ([Authentication](../concepts/security/authentication.md)) apply unchanged.
+
+A test call presents the client certificate from [Step 3](#step-3-create-client-certificate-for-mtls-to-workers):
+
+```bash
+curl --cacert ca.crt --cert client.crt --key client.key https://smg.example.com/health
+```
+
+### Client Identity
+
+The verified leaf certificate's identity is attached to each request on the connection and recorded on the request's log span as `client_cert_subject` (the subject distinguished name) and `client_cert_spiffe_uri` (the first `spiffe://` URI subject alternative name, when the certificate carries one). The identity is not forwarded to workers as HTTP headers.
+
+### Rotate the Client CA Bundle
+
+Under [`--secrets-auto-reload`](../concepts/security/authentication.md#automatic-reload) the gateway watches the client CA files together with the server certificate and key, and swaps a changed bundle in without a restart; a bundle that cannot be used is logged as a warning and leaves the active one in force. New connections handshake against the new bundle at once, and established keep-alive connections are re-checked:
+
+- A rotation that only adds CAs leaves valid connections serving.
+- A rotation that removes the CA a connected client was verified against answers that client's next request with `421 Misdirected Request` and the body `client certificate trust bundle rotated; reconnect required`, then closes the connection — `Connection: close` on HTTP/1.1, a GOAWAY frame on HTTP/2, with about a second for responses in flight to finish. Reconnecting with a certificate the new bundle trusts restores service; without one, the new handshake is refused.
+
+Without the flag, the bundle read at start-up stands until a restart.
 
 ---
 
@@ -140,7 +187,7 @@ smg launch \
 | `--ca-cert-paths` | One or more CA certificates (PEM) that the gateway trusts, in addition to the system's trusted roots, when it verifies worker certificates. Takes several paths after one flag, and the flag can repeat. |
 
 - These flags belong to the Python launcher (`smg launch` from pip, and the container image). The Rust `smg` binary does not accept them.
-- SMG reads the files at startup. Setting only one of `--client-cert-path` and `--client-key-path`, or passing a file it can't read, stops startup.
+- SMG reads the files at startup, and under [`--secrets-auto-reload`](../concepts/security/authentication.md#automatic-reload) watches them and puts a changed file in force without a restart; a file that cannot be used leaves the active configuration standing. Setting only one of `--client-cert-path` and `--client-key-path`, or passing a file it can't read, stops startup.
 - The startup permission check described in [Enable Server TLS](#enable-server-tls) covers the client key too: an over-permissive mode logs one warning, and the gateway still starts.
 - The certificate and CAs apply to the gateway's HTTPS connections only: the per-worker clients that send requests, health probes and admin calls to HTTP workers, and the shared client for external providers and model discovery. gRPC workers (`grpc://`, `grpcs://`) don't use them; see [Gateway to gRPC Workers](#gateway-to-grpc-workers).
 

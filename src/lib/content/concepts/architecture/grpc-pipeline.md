@@ -717,7 +717,7 @@ See the [Metrics Reference](../../reference/metrics.md) for every metric and lab
 # gRPC pipeline stages (preparation, worker selection, response processing)
 RUST_LOG=warn,smg=info,smg::routers::grpc=debug smg launch ...
 
-# Engine connections: the gRPC worker client and the same-host ZMQ engine wire
+# Engine connections: the gRPC worker client and the ZMQ direct backend
 RUST_LOG=warn,smg=info,smg_grpc_client=debug,engine_zmq_client=debug,engine_zmq_adapter=debug smg launch ...
 
 # Tokenizers, chat templates and native renderers

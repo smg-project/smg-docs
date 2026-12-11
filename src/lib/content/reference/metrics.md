@@ -2030,7 +2030,9 @@ Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--g
 
 Any binding's sessions rule counts this way: the one `--routing-key-override` writes into the document, or one a supplied document names even with the flag off; under a supplied document's rule, `header` means whichever header that rule reads the key from. The `manual` and `consistent_hashing` presets still count nothing — their pickers place keyed requests by the key themselves, so no rule overrides them.
 
-The engine's count follows its placements. A keyed request the engine refuses counts nothing. Neither does a side the engine answered before its rule read the key (every worker in its pool vetoed, so the least-loaded fallback placed it), a key that a full session table had no room for, or a request whose pinned worker was at the per-key in-flight cap and that was placed on another worker also at the cap. The classic override, by contrast, counts a keyed request as soon as its sticky selection starts, even one that then finds no worker. Nothing is counted when a [Grand Central controller](grand-central-controller.md#a-gateway-under-the-controller) decides the request's worker: only the gateway's own placements count, including the ones it decides itself when the controller does not answer.
+The engine's count follows its placements. A keyed request the engine refuses counts nothing. Neither does a side the engine answered before its rule read the key (every worker in its pool vetoed, so the least-loaded fallback placed it), a key that a full session table had no room for, or a request whose pinned worker was at the per-key in-flight cap and that was placed on another worker also at the cap. The classic override, by contrast, counts a keyed request as soon as its sticky selection starts, even one that then finds no worker.
+
+Nothing is counted when a [Grand Central controller](grand-central-controller.md#a-gateway-under-the-controller) decides the request's worker: only the gateway's own placements count, including the ones the gateway decides itself when the controller does not answer.
 
 #### `smg_worker_routing_keys_active`
 

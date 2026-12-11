@@ -99,7 +99,7 @@ The processor configuration (`config.json`, `preprocessor_config.json`, and, whe
 | `router` | Always preprocess on the router. |
 | `worker` | Forward references. A family the engine's own processor does not expand still forwards when every media-processing worker of the model runs SMG's own pipeline; worker selection then places the request on those workers only. A request with per-item hints (`fps`, `max_long_side_pixel`) is preprocessed on the router instead when SMG can apply the hints itself (it has a processor for the model's family and every media part is an `image_url` or `video_url`), and refused with 400 `multimodal_hint_unsupported_in_worker_mode` when it cannot. Any other request that cannot be forwarded is refused with 400; when no worker of the model advertises a media processor, SMG returns 503 `no_media_ref_capable_worker`. |
 
-A request is forwardable when every media part is an `image_url` or `video_url` without per-item hints (`fps`, `max_long_side_pixel`), or an audio part (`audio_url`, or `input_audio`, which is forwarded as a base64 `data:` URL). Audio is forwarded only when the model supports worker-side expansion of its audio anchor (Gemma 4, for example), and only to a worker running `--mm-processor inprocess` or `redis`: a worker running [SMG's own pipeline](#smgs-pipeline-on-the-rust-servicer) (`smg`) takes image and video references, never audio.
+A request is forwardable when every media part is an `image_url` or `video_url` without per-item hints (`fps`, `max_long_side_pixel`), or an audio part (`audio_url`, or `input_audio`, which is forwarded as a base64 `data:` URL). Audio is forwarded only when the model supports worker-side expansion of its audio anchor (Qwen3-Omni, Qwen3-ASR, or Gemma 4, for example), and only to a worker running `--mm-processor inprocess` or `redis`: a worker running [SMG's own pipeline](#smgs-pipeline-on-the-rust-servicer) (`smg`) takes image and video references, never audio.
 
 The flag falls back to `SMG_MM_PROCESSING` (deprecated; env support ends in the next minor release), then `auto`. An unreadable `SMG_MM_PROCESSING` stops the gateway at startup.
 
@@ -219,17 +219,17 @@ SMG picks a model's processor from the model name and its `config.json` `model_t
 |--------------|--------|-------|-------------------------------|
 | Qwen3-VL, Qwen3.5, Qwen3.6, Qwen4-Exp (`qwen4_exp`) | No limit of its own | No limit of its own ¹ | Images and video |
 | Qwen2-VL, Qwen2.5-VL | No limit of its own | — | — |
-| Qwen3-Omni | No limit of its own | No limit of its own | — |
+| Qwen3-Omni | No limit of its own | No limit of its own | Images, video, and audio |
 | MiniMax-M3 | 200 | 20 clips ¹ | Images and video ² |
 | Muse Spark ⁴ | No limit of its own | No limit of its own | — |
 | Nemotron-H Omni ⁴ | No limit of its own | No limit of its own | — |
 | GLM-5.3-Flash | 64 | 2 clips ¹ | Images |
 | Kimi-K3 | No limit of its own | — | — ³ |
 | Kimi-K2.5 | 10 | — | — |
-| DeepSeek-V4.1 | No limit of its own | — | — |
+| DeepSeek-V4.1 | No limit of its own | — | Images |
 | Gemma 4 ⁵ | No limit of its own | No limit of its own ¹ | Images, video, and audio |
 | Llama 4 | 8 | — | Images |
-| LLaVA 1.5, LLaVA-NeXT | 4 | — | — |
+| LLaVA 1.5, LLaVA-NeXT | 4 | — | Images |
 | Phi-3 and Phi-3.5 vision | 4 | — | — |
 | Inkling | No limit of its own (when the checkpoint enables its vision tower) | — | — |
 
@@ -245,7 +245,7 @@ SMG picks a model's processor from the model name and its `config.json` `model_t
 
 The worker-side expansion column is the opt-in for vLLM's own processor (`--mm-processor inprocess` or `redis`). A model whose media-processing workers all run SMG's own pipeline — `--mm-processor smg` on vLLM, or `SMG_SGLANG_MM_PROCESSOR=smg` on SGLang — forwards image and video references regardless of the column: that pipeline expands any family in this table the way the router would (see [Where Media Is Processed](#where-media-is-processed)).
 
-Audio (`audio_url`, `input_audio`) is accepted only on TokenSpeed workers for Qwen3-Omni, Qwen3-ASR, Inkling, Muse Spark, and Nemotron-H Omni, and only on the vLLM worker path for Gemma 4. None of these families sets an audio-clip count of its own: `SMG_AUDIO_MAX_COUNT` and the engine's advertised limit bound the count. Muse Spark serves audio on checkpoints that ship the audio tower; each clip is resampled to 24 kHz and zero-padded to a whole number of audio tokens (1,920 samples per token), and the clip's placeholder run in the prompt is that token count.
+Audio (`audio_url`, `input_audio`) is accepted on TokenSpeed workers for Qwen3-Omni, Qwen3-ASR, Inkling, Muse Spark, and Nemotron-H Omni, and on the vLLM worker path for Qwen3-Omni, Qwen3-ASR, and Gemma 4. Those three families opt their audio anchors in for worker-side expansion: their clips are forwarded as media references to a worker running `--mm-processor inprocess` or `redis` (see [Where Media Is Processed](#where-media-is-processed)). Inkling, Muse Spark, and Nemotron-H Omni audio is served on TokenSpeed workers only. None of these families sets an audio-clip count of its own: `SMG_AUDIO_MAX_COUNT` and the engine's advertised limit bound the count. Muse Spark serves audio on checkpoints that ship the audio tower; each clip is resampled to 24 kHz and zero-padded to a whole number of audio tokens (1,920 samples per token), and the clip's placeholder run in the prompt is that token count.
 
 Nemotron-H Omni serves audio on checkpoints whose config carries the sound tower (`sound_config`). Each audio input is resampled to the sound tower's `sampling_rate` and split into clips of at most 30 seconds, and its placeholder run in the prompt is one token per encoder position — each clip's mel frames (one per 160 samples) after the encoder's 8x subsampling. Audio longer than 600 seconds is refused, matching vLLM's default audio-decode limit.
 

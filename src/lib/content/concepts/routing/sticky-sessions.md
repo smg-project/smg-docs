@@ -351,12 +351,14 @@ curl -s -D - -o /dev/null http://localhost:30000/v1/chat/completions \
 |--------|------|--------|-------------|
 | `smg_manual_policy_branch_total` | Counter | `branch` | Sticky decisions by outcome: `occupied_hit` (pin reused), `occupied_miss` (remembered workers unavailable, key placed again), `vacant` (new key), `cap_respill` (in-flight threshold reached, request placed again), `no_routing_id` (`manual` request without a key), `no_healthy_workers` |
 | `smg_manual_policy_cache_entries` | Gauge | — | Entries in the sticky map, updated as they are added and evicted; a plateau can be eviction balancing new keys, or the map's 4,194,304-entry cap ([Idle Eviction](#idle-eviction)) |
-| `smg_routing_key_source_total` | Counter | `source` | Where the key came from for each keyed request the override routes: `rid` or `header`. Counted under [Grand Central](load-balancing.md#grand-central) too, once per side the policy engine places whose sessions rule read the key as an override, and never when a [controller](../../reference/grand-central-controller.md#a-gateway-under-the-controller) places the request ([Metrics Reference](../../reference/metrics.md#smg_routing_key_source_total)) |
+| `smg_routing_key_source_total` | Counter | `source` | Where the key came from for each keyed request the override routes: `rid` or `header` |
 | `smg_worker_routing_keys_active` | Gauge | `worker` | Distinct routing keys with requests in flight on each worker; the value `min_group` balances |
 | `smg_consistent_hashing_policy_branch_total` | Counter | `branch` | `consistent_hashing` outcomes: `target_worker_hit`, `target_worker_miss`, `routing_key_hit`, `random_fallback`, `no_healthy_workers` |
 | `smg_router_request_body_path_total` | Counter | `path`, `reason` | `reason="routing_key_override"` counts bodies buffered because the override is enabled |
 
 The `manual` policy and the override both report through the `smg_manual_policy_*` metrics. The full list is in the [Metrics Reference](../../reference/metrics.md).
+
+Under [Grand Central](load-balancing.md#grand-central), the gateway still counts `smg_routing_key_source_total` for the requests its own policy engine places — once per side whose sessions rule read the key as an override — and counts nothing when a [controller](../../reference/grand-central-controller.md#a-gateway-under-the-controller) places the request. What does and does not count is in the [Metrics Reference](../../reference/metrics.md#smg_routing_key_source_total).
 
 ### Debug Logs
 

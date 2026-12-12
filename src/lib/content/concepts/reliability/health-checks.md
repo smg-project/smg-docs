@@ -381,7 +381,7 @@ Membership is judged over every registered worker, healthy or not, and a model s
 
 | `reason` | Meaning |
 |----------|---------|
-| `insufficient healthy workers` | No `Ready` worker. In prefill/decode (PD) and encode-prefill-decode (EPD) mode, a role has fewer `Ready` workers than its [readiness gate](../../reference/configuration.md#readiness-gates) requires (one per role by default; EPD's encode gate has no flags and is always one) |
+| `insufficient healthy workers` | No `Ready` worker. In prefill/decode (PD) and encode-prefill-decode (EPD) mode, a role has fewer `Ready` workers than its [readiness gate](../../reference/configuration.md#readiness-gates) requires (one per role by default; EPD's encode gate is always one and has no flags of its own) |
 | `tokenizer not yet registered` | A `Ready` gRPC or ZMQ worker's tokenizer is not registered: it is still loading, or loading failed (skipped with `--disable-tokenizer-autoload`) |
 | `draining` | [Graceful shutdown](graceful-shutdown.md) has started |
 

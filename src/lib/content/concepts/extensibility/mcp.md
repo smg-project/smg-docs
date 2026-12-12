@@ -136,7 +136,7 @@ The model sees each tool under the server's tool name, or under the `alias` you 
 
 ### Listing Bounds
 
-SMG fetches every listing — tools, prompts, or resources, from a static or dynamic server — page by page, passing each page's cursor back to the server until the server stops naming a next page. Three bounds keep one server's listing from growing, or running, without limit:
+SMG fetches every listing — a static server's tools, prompts, and resources, and a dynamic server's tools — page by page, passing each page's cursor back to the server until the server stops naming a next page. Three bounds keep one server's listing from growing, or running, without limit:
 
 - **Pages.** One listing walks at most 1,000 pages. A server that still names a next page after 1,000 pages fails the listing with `the listing runs past the pages one listing walks`.
 - **Bytes.** Once a listing names a second page, its items, serialized and counted from the first page on, must together fit within the bytes one transport message may hold; going past that fails the listing with `the listing holds more bytes than one message`. A listing of a single page is taken as the server sent it, whatever its size.

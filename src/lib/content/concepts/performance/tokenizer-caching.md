@@ -357,7 +357,7 @@ Chat templates use Jinja2 syntax with access to:
 |----------|-------------|
 | `messages` | Array of message objects with `role` and `content` |
 | `add_generation_prompt` | Boolean to add assistant prompt prefix |
-| `tools` | Array of tool definitions; `none` when the request carries none (see below) |
+| `tools` | Array of tool definitions, each as the request carried it; `none` when the request carries none (see below) |
 | `documents` | Array of document context; `none` when the request carries none (see below) |
 | `bos_token`, `eos_token`, `unk_token`, `pad_token` | The tokenizer's special tokens, when it defines them |
 | `strftime_now` | Function writing the current date and time with a strftime format (see below) |
@@ -370,6 +370,12 @@ Keys in a request's `chat_template_kwargs` are passed to the template as extra v
 `tools` and `documents` are always defined: a request that carries none renders with the variable set to `none`, as HuggingFace Transformers passes it, never left undefined. Without tools, `tools is none` is true, `tools` alone is falsy, and `tools is iterable` is false — the `iterable` test matches Python's, where `none` is not iterable — so a template takes its no-tools branch whether it tests `tools is none`, `tools is defined and tools`, or `tools is iterable and tools | length > 0`. `tools is defined` by itself does not detect missing tools: `none` is defined, so the test is true either way.
 
 A request that declares an empty `tools` array renders with an empty list, not `none`: the list is defined, iterable and empty (`tools | length > 0` is false), so templates can tell a request with no tools from one with an empty tool set.
+
+Each tool definition reaches the template as the request carried it: the fields of a `function` object beyond `name`, `description`, `parameters` and `strict` — vendor extensions such as a `response` schema describing the tool's result — are kept after those named fields, in the order the request wrote them. A template that writes the tool object whole, such as `{{ tools | tojson }}`, writes those fields into the prompt.
+
+The Kimi family's tiktoken checkpoints that render through a chat template are the one exception to that order: their own tokenizer class (`tokenization_kimi.py`) sorts the keys of every map in the tools before the template reads them, and SMG renders them the same way — sorted at every depth, named fields and extra fields alike, whatever order the request wrote them in. Only the tool definitions are sorted; a tool call's arguments render as the request sent them.
+
+A `function` whose `parameters` the request leaves out or sets to `null` reaches the template with `parameters: null` in the schema's place — what the engine's own template reads for such a function. A schema given as `{}` stays `{}`.
 
 `strftime_now` matches the function HuggingFace Transformers provides to chat templates: `{{ strftime_now('%Y-%m-%d') }}` writes today's date in the server's local time, like Python's `datetime.now().strftime(format)`. Every call in one render writes the same instant. An invalid strftime format fails the render with an error naming `strftime_now`.
 

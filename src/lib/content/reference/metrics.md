@@ -1983,7 +1983,7 @@ smg_cache_tree_tokens
 
 ### Sticky Session and Manual Policy Metrics
 
-The `manual` policy and sticky sessions (`--routing-key-override`) share these metrics. See [Sticky Sessions](../concepts/routing/sticky-sessions.md). Under [Grand Central](../concepts/routing/load-balancing.md#grand-central), [`smg_manual_policy_cache_entries`](#smg_manual_policy_cache_entries) is still written, but shows the size of the policy engine's session table. [`smg_routing_key_source_total`](#smg_routing_key_source_total) is still counted too, once per side the engine places where its sessions rule read the key as an override.
+The `manual` policy and sticky sessions (`--routing-key-override`) share these metrics. See [Sticky Sessions](../concepts/routing/sticky-sessions.md). Under [Grand Central](../concepts/routing/load-balancing.md#grand-central), [`smg_manual_policy_cache_entries`](#smg_manual_policy_cache_entries) is still written, but shows the size of the policy engine's session table. [`smg_routing_key_source_total`](#smg_routing_key_source_total) is still counted too, once per side the engine places whose sessions rule read the key as an override.
 
 #### `smg_manual_policy_branch_total`
 
@@ -2028,7 +2028,7 @@ Sources: `rid` (the request body's `rid`, with per-turn and per-retry suffixes s
 
 Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--grand-central on`), the gateway keeps counting it for the requests its own policy engine places: a placed request counts once for each side whose sessions rule read its key as an override of a picker that otherwise places by itself — once for a single request, once per side of a prefill/decode pair the rule covers, and once per side of an encode request's pair (never for an encode item).
 
-Any binding's sessions rule counts this way: the one `--routing-key-override` writes into the document, or one a supplied document names even with the flag off; under a supplied document's rule, `header` means whichever header that rule reads the key from. The `manual` and `consistent_hashing` presets still count nothing — their pickers place keyed requests by the key themselves, so no rule overrides them.
+Any binding's sessions rule counts this way: the one `--routing-key-override` writes into the document, or one a supplied document names even with the flag off; under a supplied document's rule, `header` means whichever header that rule reads the key from. The `manual` and `consistent_hashing` presets still count nothing — they place keyed requests by the key themselves, so no rule overrides them.
 
 The engine's count follows its placements. A keyed request the engine refuses counts nothing. Neither does a side the engine answered before its rule read the key (every worker in its pool vetoed, so the least-loaded fallback placed it), a key that a full session table had no room for, or a request whose pinned worker was at the per-key in-flight cap and that was placed on another worker also at the cap. The classic override, by contrast, counts a keyed request as soon as its sticky selection starts, even one that then finds no worker.
 

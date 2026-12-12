@@ -373,7 +373,7 @@ A request that declares an empty `tools` array renders with an empty list, not `
 
 Each tool definition reaches the template as the request carried it: the fields of a `function` object beyond `name`, `description`, `parameters` and `strict` — vendor extensions such as a `response` schema describing the tool's result — are kept after those named fields, in the order the request wrote them. A template that writes the tool object whole, such as `{{ tools | tojson }}`, writes those fields into the prompt.
 
-The Kimi family's tiktoken checkpoints are the one exception: their own tokenizer class (`tokenization_kimi.py`) sorts the keys of every map in the tools before its template reads them, and SMG renders them the same way — sorted at every depth, named fields and extra fields alike, whatever order the request wrote them in. Only the tool definitions are sorted; a tool call's arguments render as the request sent them.
+The Kimi family's tiktoken checkpoints are the one exception to that order: their own tokenizer class (`tokenization_kimi.py`) sorts the keys of every map in the tools before its template reads them, and SMG renders them the same way — sorted at every depth, named fields and extra fields alike, whatever order the request wrote them in. Only the tool definitions are sorted; a tool call's arguments render as the request sent them.
 
 A `function` whose `parameters` the request leaves out or sets to `null` reaches the template with `parameters: null` in the schema's place — what the engine's own template reads for such a function. A schema given as `{}` stays `{}`.
 

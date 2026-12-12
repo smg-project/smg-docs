@@ -107,6 +107,8 @@ Once a prefill or encode worker is registered, SMG probes the bootstrap port its
 
 A vLLM prefill worker registered without a port is probed only on the Mooncake connector; on any other connector, or none, its partners are handed no bootstrap port and there is nothing to probe. A port registered on a prefill worker whose KV connector writes to a shared store is reported unused instead of probed: its decode partners read the KV blocks back from the store, and no rendezvous happens on the port.
 
+On the gRPC path, SMG also re-runs the same probe during a request: when the decode engine fails a request before its first token without giving a reason, SMG probes the bootstrap port the decode leg was handed — the pair's prefill port. A port that does not accept the connection at that moment is named to the client under the `pd_rendezvous_failed` error code (see [Error Codes](#error-codes)), and the failure is counted in `smg_pd_rendezvous_failures_total{phase="request"}` on the prefill leg, whose port it is.
+
 ### Sequential Dispatch (vLLM)
 
 <div class="architecture-diagram" markdown>
@@ -492,6 +494,7 @@ On the gRPC path, SMG counts the prompt tokens itself and rejects a prompt longe
 | 400 | `context_length_exceeded` | gRPC: the prompt exceeds the smaller context window of the two legs |
 | 400 | `runtime_pd_not_supported` | gRPC: the selected runtime has no PD protocol |
 | Engine status | `prefill_worker_failed_to_start`, `decode_worker_failed_to_start` | gRPC: the engine refused that leg |
+| 500 | `pd_rendezvous_failed` | gRPC: the decode engine failed the request before its first token without giving a reason, and the prefill leg's bootstrap port, probed at that moment, did not accept a connection — the legs could not rendezvous. The message gives the decode stream's failure, then why the probe failed; the port and its address are in the gateway log. A response that was already streaming ends with the usual SSE error event, whose message carries the same explanation |
 | Upstream status | `prefill_upstream_error` | vLLM over HTTP: the prefill worker returned an error status, which SMG passes through |
 | 503 | `moriio_pair_misconfigured` | vLLM MoRI-IO over HTTP: the selected pair is not configured for MoRI-IO. The reason is in the gateway log |
 | 400 | `moriio_fanout_unsupported` | MoRI-IO: `n>1`, a batched prompt or prompt embeddings, or beam search |

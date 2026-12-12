@@ -571,7 +571,7 @@ pip install ./e2e_test
 PYTHONPATH=e2e_test pytest -q --noconftest e2e_test/infra e2e_test/fixtures
 ```
 
-On pull requests, CI runs each GPU and third-party-provider lane only when the files it covers change; the `e2e-cpu-mock` lane runs on every pull request that is not documentation-only, on `main`'s 6-hour schedule, and on every push to `release/**`:
+On a pull request, CI runs each GPU and third-party-provider lane only when the files it covers change. The `e2e-cpu-mock` lane runs on every pull request that is not documentation-only, on `main`'s 6-hour schedule, and on every push to `release/**`:
 
 | GPUs | Lanes (engines) |
 |------|-----------------|

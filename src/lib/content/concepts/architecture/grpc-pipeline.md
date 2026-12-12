@@ -717,12 +717,14 @@ See the [Metrics Reference](../../reference/metrics.md) for every metric and lab
 # gRPC pipeline stages (preparation, worker selection, response processing)
 RUST_LOG=warn,smg=info,smg::routers::grpc=debug smg launch ...
 
-# Tool-call and reasoning parsers
-RUST_LOG=warn,smg=info,tool_parser=debug,reasoning_parser=debug smg launch ...
+# Engine connections: the gRPC worker client and the ZMQ direct backend
+RUST_LOG=warn,smg=info,smg_grpc_client=debug,engine_zmq_client=debug,engine_zmq_adapter=debug smg launch ...
 
 # Tokenizers, chat templates and native renderers
 RUST_LOG=warn,smg=info,llm_tokenizer=debug smg launch ...
 ```
+
+These targets are all in SMG's own crates, so without `RUST_LOG` they follow `--log-level`: `--log-level debug` raises every SMG crate to `debug` at once, with dependencies staying at `warn`.
 
 ---
 

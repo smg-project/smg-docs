@@ -43,7 +43,7 @@ RUST_LOG=debug smg launch --worker-urls http://worker:8000
 RUST_LOG=warn,smg=info,smg::policies=debug smg launch --worker-urls http://worker:8000
 ```
 
-A directive matches every target that starts with it, so `smg` covers the gateway's `smg::...` targets and crates such as `smg_mesh` and `smg_rl`. Other SMG crates, such as `tool_parser`, `reasoning_parser`, `llm_tokenizer`, and `llm_multimodal`, log under their own names and follow the base level unless you name them.
+A directive matches every target that starts with it, so `smg` covers the gateway's `smg::...` targets and crates such as `smg_mesh` and `smg_rl`. Other SMG crates, such as `engine_zmq_adapter`, `engine_zmq_client`, `llm_tokenizer`, and `llm_multimodal`, log under their own names and follow the base level unless you name them. To debug a [ZMQ direct worker's](zmq-workers.md) engine connection under `warn,smg=info`, add `engine_zmq_client=debug,engine_zmq_adapter=debug`.
 
 ---
 

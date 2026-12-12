@@ -52,6 +52,11 @@ created them — another tenant's response or conversation ID is answered exactl
 unknown one, and a conversation item is served only to a caller its own tenant allows;
 see [Tenant Scope](../../concepts/data/chat-history.md#tenant-scope).
 
+The routes on this page are HTTP. With `--enable-responses-websocket`, the gateway also
+accepts authenticated WebSocket upgrades on `GET /v1/responses` for unstored streaming
+sessions whose multi-turn history lives on the connection itself; see
+[WebSocket Transport](#websocket-transport).
+
 ---
 
 ## Base URL
@@ -911,6 +916,208 @@ the tool result and records an `mcp_call` item with `status: "failed"` and a str
 (with `content`), or `http_error` (with `code` and `message`). SMG itself produces
 `mcp_tool_execution_error`. An older stored item whose `error` is a plain string is read
 as `mcp_tool_execution_error`, so replaying it sends the object form.
+
+---
+
+## WebSocket Transport
+
+With `--enable-responses-websocket` set on the gateway, an authenticated client can
+upgrade `GET /v1/responses` to a WebSocket and send `response.create` requests over the
+connection. The transport is off by default. With `smg serve`, pass the flag with the
+`--router-` prefix (`--router-enable-responses-websocket`); when embedding the gateway
+from Python, set `RouterArgs(enable_responses_websocket=True)`; on the Helm chart, add
+the flag to `router.extraArgs`.
+
+```
+GET /v1/responses
+```
+
+Each request sent over the socket runs the same validated Responses pipeline as a
+`POST /v1/responses` — the same validation, request hooks, routing, and generation path.
+What the transport changes is state: sessions are unstored (`store: false`), nothing is
+written to the history backend, and `previous_response_id` reads a
+[history kept on the connection itself](#socket-local-history).
+
+### Authentication
+
+- An upgrade needs a gateway API key, sent as `Authorization: Bearer <key>`. A missing
+  or unrecognized key is refused with the standard `401` (`invalid_api_key`). On a
+  gateway with no API keys configured, every upgrade is refused with `401`
+  `websocket_auth_required`: the transport never runs open.
+- An upgrade that carries an `Origin` header is allowed only when that exact origin is
+  listed in `--cors-allowed-origins`. A `*` wildcard entry never permits a browser
+  upgrade, a `null` origin is never allowed, and a request with more than one `Origin`
+  header is refused. The refusal is `403` `websocket_origin_forbidden`.
+- Browsers cannot attach the `Authorization` header to a WebSocket upgrade. To serve
+  browser clients, put a trusted proxy in front that authenticates the browser and adds
+  the gateway bearer header, and use TLS at the gateway or at the proxy.
+
+The connection stays bound to the key and tenant that opened it. Before every turn the
+bearer is checked against the current key map again: a key that has been removed since
+the upgrade gets the standard `401` envelope (`invalid_api_key`), and a key that now
+resolves to a different tenant gets `403` `websocket_tenant_changed`. Either way the
+refusal is sent as an [error event](#socket-errors-and-close-codes) and the connection
+closes with code `1008`. Reconnect with a valid key and resend the full input: history
+does not carry over.
+
+### Connection and Size Limits
+
+| Limit | Value | When exceeded |
+|-------|-------|---------------|
+| Sockets per listener | 32 | Upgrade refused with `429` `websocket_connections_exhausted` and `Retry-After: 1` |
+| Sockets per authenticated tenant | 4 | The same `429` |
+| Frame and message size | The smaller of 4 MiB and `--max-payload-size` | The connection ends |
+| Expanded request: replayed history plus the request's own input | The same bound | `request_body_too_large` error event (`status` 413); the connection stays open |
+
+### Sending Requests
+
+Send each request as one JSON text frame of type `response.create`, carrying the fields
+of [Create Response](#create-response):
+
+```json
+{
+  "type": "response.create",
+  "model": "meta-llama/Llama-3.1-8B-Instruct",
+  "input": "What is the capital of France?"
+}
+```
+
+- A connection handles one `response.create` at a time. While a response is in
+  progress, another `response.create` is answered with a `response_in_progress` error
+  event and is not run; pings are still answered.
+- Every response streams: the gateway sets `stream: true` itself, whatever the request
+  says, and sends the events of [Streaming Response](#streaming-response) as individual
+  JSON text messages, without SSE framing.
+- `store` must be `false` or omitted; either way the request runs with `store: false`.
+  `store: true` is refused with `unsupported_parameter`.
+- `background: true`, a non-null `conversation`, and `stream_id` (multiplexed stream
+  routing) are each refused with `unsupported_parameter`.
+- A text frame that is not valid JSON is answered with an `invalid_json` error event; a
+  binary frame ends the connection.
+
+A refusal of the request itself leaves the connection open for the next
+`response.create`.
+
+### Socket-Local History
+
+On this transport, `previous_response_id` names a response generated earlier on the
+same connection, not a response in the history backend. The connection keeps up to
+four responses, within 16 MiB per connection and 128 MiB per gateway process; each kept
+response is charged at three times the compact JSON size of its transcript and response
+ID. The least recently used entry (kept or continued from) is evicted first, a response
+too large for the remaining budget is not kept, and only `completed` and `incomplete`
+responses enter the history — a failed one does not. A `response.create` without
+`previous_response_id` that completes replaces the whole history.
+
+A continuation expands the named response's transcript — the chain's input and output
+items — ahead of the request's own input and runs it through the pipeline as one
+request, exactly as if the client had sent the full transcript itself: request hooks
+see the whole expanded input, and the expanded request is held to the size bound above.
+
+An ID that is not cached on the connection — evicted, never kept, or generated before a
+reconnect — is refused with a `previous_response_not_found` error event, whose message
+says to resend the complete input without `previous_response_id`. Closing the
+connection drops its history.
+
+### Dry Runs (`generate: false`)
+
+A `response.create` may carry `generate: false`, a field only this transport accepts:
+the gateway validates the request and its context and answers with a typed completed
+response without dispatching any inference — a `response.created` event followed by
+`response.completed`, with zero usage. The dry run's transcript enters the connection's
+history, so a later turn can continue from its response ID. `generate: true` and an
+omitted `generate` run the request normally; any other value is refused with
+`invalid_type`.
+
+For a model absent from the gateway's registry, a dry run first refreshes the model
+inventory of its OpenAI-compatible workers. A model still unknown after the refresh is
+refused with `model_not_found`; when the inventory read is incomplete, the dry run is
+refused with a `503` `model_inventory_unavailable` error event — retry the request.
+
+### Timers
+
+These are configured intervals, not exact guarantees:
+
+- The gateway sends a WebSocket ping every 15 seconds, including while a worker is
+  quiet. Set any proxy idle timeout above that interval.
+- A connection can wait up to 15 minutes for its next `response.create`. Control frames
+  (pings and pongs) keep the transport alive but do not extend that wait; an idle
+  connection closes with code `1000` (`Idle connection expired`).
+- Every connection expires one hour after it opened: the session receives a
+  `websocket_connection_limit_reached` error event and the connection closes. Reconnect
+  and resend the full input.
+- During gateway shutdown, a connection waiting for its next turn is closed with code
+  `1012`, and a response already streaming can finish within the gateway's shutdown
+  grace period (`--shutdown-grace-period-secs`). An upgrade during shutdown is refused
+  with `503` `gateway_draining`.
+
+### Socket Errors and Close Codes
+
+After the upgrade, errors are sent as events on the socket rather than HTTP responses,
+with the HTTP status the refusal would have carried in `status`:
+
+```json
+{
+  "type": "error",
+  "status": 400,
+  "error": {
+    "type": "invalid_request_error",
+    "code": "unsupported_parameter",
+    "message": "This experimental transport supports only store:false",
+    "param": "store"
+  }
+}
+```
+
+| Close code | Meaning |
+|------------|---------|
+| `1000` | Normal end: the idle wait or the one-hour connection lifetime expired |
+| `1008` | The connection's authorization changed: its key was removed (`invalid_api_key`) or reassigned to another tenant (`websocket_tenant_changed`) |
+| `1012` | The gateway is shutting down; reconnect after the restart |
+
+### Example
+
+```python
+# pip install websockets
+import asyncio, json, websockets
+
+async def main():
+    url = "ws://localhost:30000/v1/responses"
+    headers = {"Authorization": "Bearer your-api-key"}
+    async with websockets.connect(url, additional_headers=headers) as ws:
+        await ws.send(json.dumps({
+            "type": "response.create",
+            "model": "meta-llama/Llama-3.1-8B-Instruct",
+            "input": "What is the capital of France?",
+        }))
+        response_id = None
+        async for message in ws:
+            event = json.loads(message)
+            if event["type"] == "response.output_text.delta":
+                print(event["delta"], end="", flush=True)
+            elif event["type"] in ("response.completed", "response.incomplete"):
+                response_id = event["response"]["id"]
+                break
+            elif event["type"] in ("response.failed", "error"):
+                raise RuntimeError(event)
+
+        # Continue from the connection's own history
+        await ws.send(json.dumps({
+            "type": "response.create",
+            "model": "meta-llama/Llama-3.1-8B-Instruct",
+            "input": "And its population?",
+            "previous_response_id": response_id,
+        }))
+        async for message in ws:
+            event = json.loads(message)
+            if event["type"] == "response.output_text.delta":
+                print(event["delta"], end="", flush=True)
+            elif event["type"] in ("response.completed", "response.incomplete",
+                                   "response.failed", "error"):
+                break
+
+asyncio.run(main())
+```
 
 ---
 
@@ -1788,7 +1995,8 @@ at it, oldest first — each response as its input items followed by its output 
 ahead of the request's own input. The replay is bounded: at most the newest 100 stored
 responses of the chain are sent. Older responses stay stored and retrievable but do not
 reach the model; to keep context from older turns in play, repeat it in the request's
-`input`.
+`input`. On the [WebSocket transport](#websocket-transport), `previous_response_id`
+instead reads the connection's own history.
 
 ```python
 # Alternative to conversations - chain responses directly

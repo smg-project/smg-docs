@@ -923,10 +923,12 @@ as `mcp_tool_execution_error`, so replaying it sends the object form.
 
 With `--enable-responses-websocket` set on the gateway, an authenticated client can
 upgrade `GET /v1/responses` to a WebSocket and send `response.create` requests over the
-connection. The transport is off by default. With `smg serve`, pass the flag with the
-`--router-` prefix (`--router-enable-responses-websocket`); when embedding the gateway
-from Python, set `RouterArgs(enable_responses_websocket=True)`; on the Helm chart, add
-the flag to `router.extraArgs`.
+connection. The transport is off by default.
+
+With `smg serve`, pass the flag with the `--router-` prefix
+(`--router-enable-responses-websocket`); when embedding the gateway from Python, set
+`RouterArgs(enable_responses_websocket=True)`; on the Helm chart, add the flag to
+`router.extraArgs`.
 
 ```
 GET /v1/responses

@@ -107,7 +107,7 @@ Once a prefill or encode worker is registered, SMG probes the bootstrap port its
 
 A vLLM prefill worker registered without a port is probed only on the Mooncake connector; on any other connector, or none, its partners are handed no bootstrap port and there is nothing to probe. A port registered on a prefill worker whose KV connector writes to a shared store is reported unused instead of probed: its decode partners read the KV blocks back from the store, and no rendezvous happens on the port.
 
-On the gRPC path, SMG also re-runs the same probe during a request: when the decode engine fails a request before its first token without giving a reason, SMG probes the bootstrap port the decode leg was handed — the pair's prefill port. A port that does not accept the connection at that moment is named to the client under the `pd_rendezvous_failed` error code (see [Error Codes](#error-codes)), and the failure is counted in `smg_pd_rendezvous_failures_total{leg="prefill",phase="request"}` — on the prefill leg, whose port it is.
+On the gRPC path, SMG also re-runs the same probe during a request: when the decode engine fails a request before its first token without giving a reason, SMG probes the bootstrap port the decode leg was handed — the pair's prefill port. A port that does not accept the connection at that moment is reported to the client as the reason the legs could not rendezvous, under the `pd_rendezvous_failed` error code or in the SSE error event of a response that was already streaming (see [Error Codes](#error-codes)), and the failure is counted in `smg_pd_rendezvous_failures_total{leg="prefill",phase="request"}` — on the prefill leg, whose port it is.
 
 ### Sequential Dispatch (vLLM)
 

@@ -2018,7 +2018,7 @@ The count is read from the engine at each scrape, not on any request's path, and
 
 #### `smg_routing_key_source_total`
 
-Which source supplied the sticky routing key for a keyed request. With Grand Central off, recorded when `--routing-key-override` is on and the policy is not `manual` or `consistent_hashing` (those read the key themselves).
+Which source supplied the sticky routing key for a keyed request. With Grand Central off, recorded when `--routing-key-override` is on and the policy is not `manual` or `consistent_hashing` (those read the key themselves). The count is taken as the override's sticky selection starts, so a keyed request counts even when it then finds no worker.
 
 | Type | Labels |
 |------|--------|
@@ -2030,7 +2030,7 @@ Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--g
 
 Any binding's sessions rule counts this way: the one `--routing-key-override` writes into the document, or one a supplied document names. A supplied document's rule counts even with the flag off, and `header` then means whichever header that rule reads the key from. The `manual` and `consistent_hashing` presets still count nothing — they place keyed requests by the key themselves, so no rule overrides them.
 
-The engine's count follows its placements. A keyed request the engine refuses counts nothing. Neither does a side steered to the least-loaded worker because every worker in its pool was vetoed: that answer comes before the rule reads the key. Two more placements count nothing even though the rule read the key: a request whose key a full session table had no room for, and one whose pinned worker was at the per-key in-flight cap and was then placed on another worker also at the cap. The classic override, by contrast, counts a keyed request as soon as its sticky selection starts, even one that then finds no worker.
+The engine's count follows its placements. A keyed request the engine refuses counts nothing. Neither does a side steered to the least-loaded worker because every worker in its pool was vetoed: that answer comes before the rule reads the key. Two more placements count nothing even though the rule read the key: a request whose key a full session table had no room for, and one whose pinned worker was at the per-key in-flight cap and was then placed on another worker also at the cap.
 
 Nothing is counted when a [Grand Central controller](grand-central-controller.md#a-gateway-under-the-controller) decides the request's worker: only the gateway's own placements count, including the ones it decides itself when it has no session with the controller, no answer in time, or no target it can send to.
 

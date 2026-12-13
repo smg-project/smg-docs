@@ -1997,8 +1997,10 @@ at it, oldest first — each response as its input items followed by its output 
 ahead of the request's own input. The replay is bounded: at most the newest 100 stored
 responses of the chain are sent. Older responses stay stored and retrievable but do not
 reach the model; to keep context from older turns in play, repeat it in the request's
-`input`. On the [WebSocket transport](#websocket-transport), `previous_response_id`
-instead reads the connection's own history.
+`input`.
+
+On the [WebSocket transport](#websocket-transport), `previous_response_id` instead
+reads the connection's own history.
 
 ```python
 # Alternative to conversations - chain responses directly

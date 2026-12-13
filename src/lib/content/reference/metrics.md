@@ -1983,7 +1983,7 @@ smg_cache_tree_tokens
 
 ### Sticky Session and Manual Policy Metrics
 
-The `manual` policy and sticky sessions (`--routing-key-override`) share these metrics. See [Sticky Sessions](../concepts/routing/sticky-sessions.md). Under [Grand Central](../concepts/routing/load-balancing.md#grand-central), [`smg_manual_policy_cache_entries`](#smg_manual_policy_cache_entries) is still written, but shows the size of the policy engine's session table, and [`smg_routing_key_source_total`](#smg_routing_key_source_total) is still counted for the requests the engine itself places.
+The `manual` policy and sticky sessions (`--routing-key-override`) share these metrics. See [Sticky Sessions](../concepts/routing/sticky-sessions.md). Under [Grand Central](../concepts/routing/load-balancing.md#grand-central), [`smg_manual_policy_cache_entries`](#smg_manual_policy_cache_entries) is still written, but shows the size of the policy engine's session table; [`smg_routing_key_source_total`](#smg_routing_key_source_total) is still counted for the requests the engine itself places.
 
 #### `smg_manual_policy_branch_total`
 

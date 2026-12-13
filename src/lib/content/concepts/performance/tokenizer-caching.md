@@ -375,7 +375,7 @@ Each tool definition reaches the template as the request carried it: the fields 
 
 The Kimi family's tiktoken checkpoints that render through a chat template are the one exception to that order: their own tokenizer class (`tokenization_kimi.py`) sorts the keys of every map in the tools before the template reads them, and SMG renders them the same way — sorted at every depth, named fields and extra fields alike, whatever order the request wrote them in. Only the tool definitions are sorted; a tool call's arguments render as the request sent them.
 
-A `function` whose `parameters` the request leaves out or sets to `null` reaches the template with `parameters: null` in the schema's place — what the engine's own template reads for such a function. A schema given as `{}` stays `{}`.
+A `function` whose `parameters` the request leaves out or sets to `null` reaches the template with `parameters: null` in the schema's place — the value the engine's own template reads for such a function. A schema given as `{}` stays `{}`.
 
 A `function` whose `description` the request leaves out or sets to `null` reaches the template without the field — with one exception. The chat template of gpt-oss (Harmony) models joins every declared tool's description into one text and renders no tool that lacks one, so on those models a tool declared without a `description` reaches the template with the empty string as its `description`, in the field's usual place after `name`, and stays in the prompt. Tools that carry a description are untouched, and the fill applies to the Chat Completions and Messages API renders alike.
 

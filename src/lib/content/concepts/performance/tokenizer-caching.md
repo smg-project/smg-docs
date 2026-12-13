@@ -357,7 +357,7 @@ Chat templates use Jinja2 syntax with access to:
 |----------|-------------|
 | `messages` | Array of message objects with `role` and `content` |
 | `add_generation_prompt` | Boolean to add assistant prompt prefix |
-| `tools` | Array of tool definitions, each as the request carried it, with the exceptions described below; `none` when the request carries none (see below) |
+| `tools` | Array of tool definitions, each as the request carried it (exceptions below); `none` when the request carries none (see below) |
 | `documents` | Array of document context; `none` when the request carries none (see below) |
 | `bos_token`, `eos_token`, `unk_token`, `pad_token` | The tokenizer's special tokens, when it defines them |
 | `strftime_now` | Function writing the current date and time with a strftime format (see below) |
@@ -377,7 +377,7 @@ The Kimi family's tiktoken checkpoints that render through a chat template are t
 
 A `function` whose `parameters` the request leaves out or sets to `null` reaches the template with `parameters: null` in the schema's place — what the engine's own template reads for such a function. A schema given as `{}` stays `{}`.
 
-A `function` whose `description` the request leaves out or sets to `null` reaches the template without the field — with one exception. On gpt-oss (Harmony) models, whose chat template joins every declared tool's description into a text and renders no tool that holds none, each tool declared without a `description` reaches the template with the empty string as its `description`, in the field's usual place after `name`, so the tool stays in the prompt. Tools that carry a description are untouched, and the fill applies to the Chat Completions and Messages API renders alike.
+A `function` whose `description` the request leaves out or sets to `null` reaches the template without the field — with one exception. The chat template of gpt-oss (Harmony) models joins every declared tool's description into a text and renders no tool that holds none, so on those models a tool declared without a `description` reaches the template with the empty string as its `description`, in the field's usual place after `name`, and stays in the prompt. Tools that carry a description are untouched, and the fill applies to the Chat Completions and Messages API renders alike.
 
 `strftime_now` matches the function HuggingFace Transformers provides to chat templates: `{{ strftime_now('%Y-%m-%d') }}` writes today's date in the server's local time, like Python's `datetime.now().strftime(format)`. Every call in one render writes the same instant. An invalid strftime format fails the render with an error naming `strftime_now`.
 

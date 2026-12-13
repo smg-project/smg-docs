@@ -357,7 +357,7 @@ Chat templates use Jinja2 syntax with access to:
 |----------|-------------|
 | `messages` | Array of message objects with `role` and `content` |
 | `add_generation_prompt` | Boolean to add assistant prompt prefix |
-| `tools` | Array of tool definitions, each as the request carried it (exceptions below); `none` when the request carries none (see below) |
+| `tools` | Array of tool definitions, each as the request carried it; `none` when the request carries none (details and exceptions below) |
 | `documents` | Array of document context; `none` when the request carries none (see below) |
 | `bos_token`, `eos_token`, `unk_token`, `pad_token` | The tokenizer's special tokens, when it defines them |
 | `strftime_now` | Function writing the current date and time with a strftime format (see below) |

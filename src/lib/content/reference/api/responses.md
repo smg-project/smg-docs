@@ -934,7 +934,7 @@ With `smg serve`, pass the flag with the `--router-` prefix
 GET /v1/responses
 ```
 
-Each request sent over the socket runs the same validated Responses pipeline as a
+Each request sent over the socket runs the same Responses pipeline as a
 `POST /v1/responses` — the same validation, request hooks, routing, and generation path.
 What the transport changes is state: sessions are unstored (`store: false`), nothing is
 written to the history backend, and `previous_response_id` reads a

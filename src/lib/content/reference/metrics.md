@@ -2032,7 +2032,7 @@ Any binding's sessions rule counts this way: the one `--routing-key-override` wr
 
 The engine's count follows its placements. A keyed request the engine refuses counts nothing. Neither does a side the engine answered before its rule read the key (every worker in its pool vetoed, so the least-loaded fallback placed it), a key that a full session table had no room for, or a request whose pinned worker was at the per-key in-flight cap and that was placed on another worker also at the cap. The classic override, by contrast, counts a keyed request as soon as its sticky selection starts, even one that then finds no worker.
 
-Nothing is counted when a [Grand Central controller](grand-central-controller.md#a-gateway-under-the-controller) decides the request's worker: only the gateway's own placements count, including the ones the gateway decides itself when the controller does not answer.
+Nothing is counted when a [Grand Central controller](grand-central-controller.md#a-gateway-under-the-controller) decides the request's worker: only the gateway's own placements count, including the ones the gateway decides itself when the controller does not answer in time or names no target the gateway can send to.
 
 #### `smg_worker_routing_keys_active`
 

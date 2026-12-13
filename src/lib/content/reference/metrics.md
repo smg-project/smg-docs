@@ -2026,13 +2026,13 @@ Which source supplied the sticky routing key for a keyed request. With Grand Cen
 
 Sources: `rid` (the request body's `rid`, with per-turn and per-retry suffixes stripped), `header` (the `--routing-key-headers`, default `x-smg-routing-key`)
 
-Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--grand-central on`), the gateway keeps counting this metric for the requests its own policy engine places. A placed request counts once for each side whose sessions rule read its key as an override: once for a single request, once per side of a prefill/decode pair the rule covers, and once per side of an encode request's pair — never for an encode item.
+Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--grand-central on`), the gateway keeps counting this metric for the requests its own policy engine places. A placed request counts once for each side whose sessions rule read its key as an override: once for a single request, once per side of a prefill/decode pair the rule covers, and once per side of an [EPD](../concepts/routing/pd-disaggregation.md#epd-encode-prefill-decode) request's prefill/decode pair — never for an encode item.
 
 Any binding's sessions rule counts this way: the one `--routing-key-override` writes into the document, or one a supplied document names. A supplied document's rule counts even with the flag off, and `header` then means whichever header that rule reads the key from. The `manual` and `consistent_hashing` presets still count nothing — they place keyed requests by the key themselves, so no rule overrides them.
 
 The engine's count follows its placements. A keyed request the engine refuses counts nothing. Neither does a side the engine answered before its rule read the key (every worker in its pool was vetoed, so the least-loaded fallback placed it), a request whose key a full session table had no room for, or one whose pinned worker was at the per-key in-flight cap and that was placed on another worker also at the cap. The classic override, by contrast, counts a keyed request as soon as its sticky selection starts, even one that then finds no worker.
 
-Nothing is counted when a [Grand Central controller](grand-central-controller.md#a-gateway-under-the-controller) decides the request's worker: only the gateway's own placements count, including the ones the gateway decides itself when the controller does not answer in time or names no target the gateway can send to.
+Nothing is counted when a [Grand Central controller](grand-central-controller.md#a-gateway-under-the-controller) decides the request's worker: only the gateway's own placements count, including the ones it decides itself when it has no session with the controller, no answer in time, or no target it can send to.
 
 #### `smg_worker_routing_keys_active`
 

@@ -571,7 +571,7 @@ pip install ./e2e_test
 PYTHONPATH=e2e_test pytest -q --noconftest e2e_test/infra e2e_test/fixtures
 ```
 
-On a pull request, CI runs each GPU and third-party-provider lane only when the files it covers change; the `e2e-cpu-mock` lane skips only documentation-only pull requests. A scheduled run on `main` (every 6 hours), a push to `release/**`, and a manual dispatch run every lane of the matrix.
+On a pull request, CI runs each GPU and third-party-provider lane only when the files it covers change; the `e2e-cpu-mock` lane skips only when the pull request is documentation-only. A scheduled run on `main` (every 6 hours), a push to `release/**`, and a manual dispatch run every lane of the matrix.
 
 The exception is a version-bump push, one that changes nothing but version files: it runs the CPU lanes alone and inherits the GPU lanes from the tip it replaced, provided that tip itself has a passed push or dispatch run of the matrix; without one, the push runs every lane.
 

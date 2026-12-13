@@ -434,7 +434,7 @@ Circuit breakers and health checks are independent gates: health checks probe wo
 | Passing | Open | No — traffic returns at the open timeout, on a promotion back to `Ready`, or at a contact that clears the worker's `unreachable` liveness veto |
 | Failing | Any | No |
 
-The gates exclude a worker independently, but recovery is coupled twice over: a promotion back to `Ready` puts the worker's open circuit on trial immediately, and a contact that clears the worker's `unreachable` [liveness veto](overload-protection.md#when-a-worker-dies-or-loses-its-link) closes its open circuit outright, with no trial. An open circuit on a `Ready` worker with no veto to clear waits out `--cb-timeout-duration-secs`. See [State Transitions](#state-transitions) for the trial rules and the v1.12.0 behavior.
+The gates exclude a worker independently, but recovery is coupled in two ways: a promotion back to `Ready` puts the worker's open circuit on trial immediately, and a contact that clears the worker's `unreachable` [liveness veto](overload-protection.md#when-a-worker-dies-or-loses-its-link) closes its open circuit outright, with no trial. An open circuit on a `Ready` worker with no veto to clear waits out `--cb-timeout-duration-secs`. See [State Transitions](#state-transitions) for the trial rules and the v1.12.0 behavior.
 
 ---
 

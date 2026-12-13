@@ -724,7 +724,7 @@ RUST_LOG=warn,smg=info,smg_grpc_client=debug,engine_zmq_client=debug,engine_zmq_
 RUST_LOG=warn,smg=info,llm_tokenizer=debug smg launch ...
 ```
 
-These targets are all in SMG's own crates, so without `RUST_LOG` they follow `--log-level`: `--log-level debug` raises every SMG crate to `debug` at once, with dependencies staying at `warn`.
+These targets are all in SMG's own crates, so without `RUST_LOG` they follow `--log-level`: `--log-level debug` raises every SMG crate to `debug` at once, with dependencies staying at `warn`. See [Configure Logging](../../getting-started/logging.md#environment-variable) for the filter rules.
 
 ---
 

@@ -575,7 +575,7 @@ On a pull request, CI runs each GPU and third-party-provider lane only when the 
 
 The exception is a version-bump push, one that changes nothing but version files: it runs the CPU lanes alone and inherits the GPU lanes from the tip it replaced, provided that tip itself has a passed push or dispatch run of the matrix; without one, the push runs every lane.
 
-The kind-cluster discovery and MLX lanes in the last row run in separate workflows on triggers of their own:
+The kind-cluster discovery and MLX lanes in the table's last row run in separate workflows on triggers of their own:
 
 | GPUs | Lanes (engines) |
 |------|-----------------|

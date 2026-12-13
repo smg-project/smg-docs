@@ -107,7 +107,7 @@ On `/v1/messages`, the denial body is re-shaped into the [Messages API's error e
 
 ## Current scope
 
-Tenant rate limiting is wired into every router that serves inference traffic. Each reserves once per logical request, before any dispatch, and a denial that answers the request is the same **429** everywhere (see [Response codes](#response-codes)) — no worker or external provider ever sees a denied request:
+Tenant rate limiting is wired into every router that serves inference traffic. Each reserves once per logical request, before any dispatch, and when a denial is the request's answer, it is the same **429** everywhere (see [Response codes](#response-codes)) — no worker or external provider ever sees a denied request:
 
 - **The gRPC router** covers the Chat, Generate, Completion, Messages, Decisions, Embeddings, Classify, Audio Transcriptions, and Responses endpoints. It serves [ZMQ-connected workers](../../getting-started/zmq-workers.md) too — `--connection-mode zmq` builds the same router and pipeline — and the reservation happens before a worker is even selected, so for every covered endpoint except Decisions, enforcement is identical whichever transport the workers use. A Messages request with [`max_tokens: 0`](../../reference/api/messages.md#max_tokens-of-0) takes no reservation: the gateway answers it itself — an empty message reporting the prompt's token count — and no worker takes part.
 - **The regular HTTP router** covers `/generate`, `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, `/v1/responses`, `/v1/embeddings`, and `/v1/classify`. Its `/v1/messages/count_tokens`, `/v1/decisions`, `/v1/systemone`, and `/v1/rerank` routes, the audio transcription route, and the realtime routes take no reservation.

@@ -103,6 +103,8 @@ A denial that answers the request returns **429** with the gateway's standard JS
 
 On `/v1/messages`, the denial body is re-shaped into the [Messages API's error envelope](../../reference/api/messages.md#errors) instead; the **429** status, the `X-SMG-Error-Code` header, and `Retry-After` carry over unchanged.
 
+Only the gRPC router's Responses endpoint can deny after the request was already answered — partway through a streaming tool loop, or on a non-streamed [background run](../../reference/api/responses.md#background-mode) — and then no **429** follows; see [Responses and Decisions](#responses-and-decisions) for how those denials surface and are counted.
+
 ---
 
 ## Current scope

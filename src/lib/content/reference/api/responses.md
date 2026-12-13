@@ -985,8 +985,8 @@ of [Create Response](#create-response):
 ```
 
 - A connection handles one `response.create` at a time. While a response is in
-  progress, another `response.create` is answered with a `response_in_progress` error
-  event and is not run; pings are still answered.
+  progress, any other frame — a second `response.create`, other text, or binary — is
+  refused with a `response_in_progress` error event; pings are still answered.
 - Every response streams: the gateway sets `stream: true` itself, whatever the request
   says, and sends the events of [Streaming Response](#streaming-response) as individual
   JSON text messages, without SSE framing.
@@ -995,7 +995,7 @@ of [Create Response](#create-response):
 - `background: true`, a non-null `conversation`, and `stream_id` (multiplexed stream
   routing) are each refused with `unsupported_parameter`.
 - A text frame that is not valid JSON is answered with an `invalid_json` error event; a
-  binary frame ends the connection.
+  binary frame sent between requests ends the connection.
 
 A refusal of the request itself leaves the connection open for the next
 `response.create`.

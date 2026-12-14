@@ -103,7 +103,7 @@ A denial that answers the request returns **429** with the gateway's standard JS
 
 On `/v1/messages`, the denial body is re-shaped into the [Messages API's error envelope](../../reference/api/messages.md#errors) instead; the **429** status, the `X-SMG-Error-Code` header, and `Retry-After` carry over unchanged.
 
-Only the gRPC router's Responses endpoint can deny after the request was already answered — partway through a streaming tool loop, or on a non-streamed [background run](../../reference/api/responses.md#background-mode) — and then no **429** follows; see [Responses and Decisions](#responses-and-decisions) for how those denials surface and are counted.
+Only the gRPC router's Responses endpoint can deny after the request was already answered — partway through a streaming tool loop, or on a non-streamed [background run](../../reference/api/responses.md#background-mode). No **429** follows those denials; see [Responses and Decisions](#responses-and-decisions) for how they surface and are counted.
 
 ---
 
@@ -148,9 +148,11 @@ There are no dedicated Prometheus metrics for tenant rate-limit decisions — ad
 
 Every serving router records the denial's `smg_router_request_errors_total` sample under the route's `endpoint` label; the regular HTTP router's embeddings and classify routes have no `endpoint` value of their own, so a denial there counts under `endpoint="other"`.
 
-The gRPC router's Responses endpoint is the one place a denial is recorded differently, because each tool-loop iteration reserves on its own. A foreground non-streaming denial records no `smg_router_request_errors_total` sample, so only its `429` in `smg_http_responses_total` is counted; a streaming denial counts under `endpoint="chat"`, because each iteration runs the chat pipeline.
+The gRPC router's Responses endpoint is the one place a denial is recorded differently, because each tool-loop iteration reserves on its own. A foreground non-streaming denial records no `smg_router_request_errors_total` sample, so only its `429` in `smg_http_responses_total` is counted; a streaming denial counts under `endpoint="chat"`, because each streaming iteration runs the chat pipeline.
 
-A denial partway through a streaming tool loop, after the stream's `200` has gone out, reaches the client as an error event inside the stream; `smg_http_responses_total` keeps the `200`, and the `endpoint="chat"` error sample is the denial's only count. A denial on a non-streamed [background run](../../reference/api/responses.md#background-mode) is counted by neither counter, even on its first iteration: the `queued` object's `200` already answered the request, and the denial only ends the run as a stored record marked `failed`.
+A denial partway through a streaming tool loop, after the stream's `200` has gone out, reaches the client as an error event inside the stream; `smg_http_responses_total` keeps the `200`, and the `endpoint="chat"` error sample is the denial's only count.
+
+A denial on a non-streamed [background run](../../reference/api/responses.md#background-mode) is counted by neither counter, even on its first iteration: the `queued` object's `200` already answered the request, and the denial only ends the run as a stored record marked `failed`.
 
 Each tenant's **token usage** is, however, observable independently of the limiter. `--tenant-token-metrics-enabled` (default off; the Rust `smg` binary and the Python launcher both accept it) adds two Prometheus counters for requests the regular HTTP router serves on `/v1/chat/completions`, `/v1/responses`, and `/v1/messages`, buffered and streamed responses alike; the gRPC, PD, and external-provider routers record nothing. `smg_tenant_tokens_total` counts the worker's reported tokens by tenant, model, endpoint, and `token_type` (`input`, `output`, `cached`, `cache_write`). `smg_tenant_token_usage_outcomes_total` counts each worker answer whose head was `2xx` by outcome: the usage was read (`reported`), the body ended without reporting any (`unreported`), or it was cut mid-read (`interrupted`).
 

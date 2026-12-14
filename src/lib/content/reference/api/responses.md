@@ -931,8 +931,8 @@ GET /v1/responses
 
 With `smg serve`, pass the flag with the `--router-` prefix
 (`--router-enable-responses-websocket`); when embedding the gateway from Python, set
-`RouterArgs(enable_responses_websocket=True)`; on the Helm chart, add the flag to
-`router.extraArgs`.
+`RouterArgs(enable_responses_websocket=True)`; on the Helm chart, add
+`--enable-responses-websocket` to `router.extraArgs`.
 
 Each request sent over the socket runs the same Responses pipeline as a
 `POST /v1/responses` — the same validation, request hooks, routing, and generation path.

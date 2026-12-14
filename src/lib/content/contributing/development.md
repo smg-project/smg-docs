@@ -571,11 +571,7 @@ pip install ./e2e_test
 PYTHONPATH=e2e_test pytest -q --noconftest e2e_test/infra e2e_test/fixtures
 ```
 
-On a pull request, CI runs each GPU and third-party-provider lane only when the files it covers change; the `e2e-cpu-mock` lane skips only when the pull request is documentation-only. A scheduled run on `main` (every 6 hours), a push to `release/**`, and a manual dispatch run every lane of the matrix.
-
-The exception is a version-bump push, one that changes nothing but version files: it runs the CPU lanes alone and inherits the GPU lanes from the tip it replaced, provided that tip itself has a passed push or dispatch run of the matrix; without one, the push runs every lane.
-
-The kind-cluster discovery and MLX lanes in the table's last row run in separate workflows on triggers of their own:
+On a pull request, CI runs each GPU and third-party-provider lane only when the files it covers change; the `e2e-cpu-mock` lane skips only when the pull request is documentation-only. A scheduled run on `main` (every 6 hours), a push to `release/**`, and a manual dispatch run every lane of the matrix:
 
 | GPUs | Lanes (engines) |
 |------|-----------------|
@@ -584,6 +580,10 @@ The kind-cluster discovery and MLX lanes in the table's last row run in separate
 | 2 | PD disaggregation (SGLang, vLLM with NIXL or Mooncake, TokenSpeed); PD multimodal (vLLM); ZMQ data-parallel chat (vLLM, TokenSpeed) |
 | 4 | Chat (SGLang, vLLM, TensorRT-LLM); router suite (SGLang); EPD multimodal (TokenSpeed); PD topologies (SGLang, vLLM, TokenSpeed) |
 | Other | Third-party provider lanes on CPU runners (Anthropic Messages, OpenAI Responses and Realtime, xAI Responses); Kubernetes discovery on a kind cluster and MLX on Apple silicon, in separate workflows |
+
+The exception to a push's full run is a version-bump push, one that changes nothing but version files: it runs the CPU lanes alone and inherits the GPU lanes from the tip it replaced, provided that tip itself has a passed push or dispatch run of the matrix; without one, the push runs every lane.
+
+The kind-cluster discovery and MLX lanes in the table's last row run in separate workflows on triggers of their own.
 
 ### Go Bindings
 

@@ -166,7 +166,7 @@ If the outage also demoted the worker, [health checks](health-checks.md) still g
 
 A circuit the outage left closed makes no transition, but the contact still zeroes its failure count, so the first failure after the return does not open it on the outage's account.
 
-The close is recorded in `smg_worker_cb_transitions_total` as an `open` → `closed` (or `half_open` → `closed`) transition. Only a cleared `unreachable` veto closes a circuit this way: the end of a `wedged` veto leaves the breaker where it was, and an HTTP worker, whose failed polls never arm the veto, leaves its open circuit through the timeout or a `Ready` promotion as above.
+The close is recorded in `smg_worker_cb_transitions_total` as an `open` → `closed` (or `half_open` → `closed`) transition. Only a cleared `unreachable` veto closes a circuit this way: the end of a `wedged` veto leaves the breaker where it was, and an HTTP worker, whose failed polls never arm the veto, leaves its open circuit through the timeout or a `Ready` promotion, as described above.
 
 ### Half-Open → Closed
 

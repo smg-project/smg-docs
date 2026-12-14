@@ -184,6 +184,8 @@ review and build gates remain mandatory.
 - All open PRs, including human PRs, reserve their changed pages. Conflicting
   concerns are deferred, never bundled. Closed/merged nightly proposals remain in
   discovery context to prevent recreating declined or already delivered changes.
+  Scans see each closed PR's title, branch, markers and a short summary; open
+  PRs keep full bodies, and the duplicate guards always read full bodies.
 - Writers have Read/Glob/Grep/Edit/Write tools; discovery and reviewers have only
   Read/Glob/Grep. They cannot run shell commands or publish. Only the publisher
   receives GitHub write permissions. Its scripts and Git metadata are pristine.

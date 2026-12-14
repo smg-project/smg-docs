@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import discovery
 import nightly_docs as docs
-from test_nightly_docs import proposal
+from test_nightly_docs import pr, proposal
 
 
 class DiscoveryTests(unittest.TestCase):
@@ -152,6 +152,26 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(len(deferred), 6)
         self.context["max_prs"] = 0
         self.assertEqual(self.combine()[0], [])
+
+    def test_scan_context_shows_closed_pr_identity_without_full_body(self):
+        item = docs.validate_item(proposal())
+        body = (f'{docs.MARKER}{item["key"]} -->\n## What this PR does\n\n'
+                + 'Does the router retry? ' * 40 + '\n\n## Why we need it\n\n' + 'Evidence. ' * 500)
+        closed = pr(item, state='closed', body=body, merged=True, created_at='2026-12-01T00:00:00Z')
+        open_pr = pr(item, number=2, body=body)
+        self.context['existing_prs'] = [closed, open_pr]
+        scoped = discovery.scan_context(self.context, 'api-protocols', self.assignments)
+        slim, kept = scoped['existing_prs']
+        self.assertEqual(kept, open_pr)
+        self.assertNotIn('body', slim)
+        self.assertEqual(slim['markers'], [f'{docs.MARKER}{item["key"]} -->'])
+        self.assertTrue(slim['summary'].startswith('Does the router retry?'))
+        self.assertLessEqual(len(slim['summary']), discovery.SUMMARY_LIMIT + 3)
+        self.assertEqual({k: slim[k] for k in ('number', 'title', 'state', 'merged', 'branch')},
+                         {k: closed[k] for k in ('number', 'title', 'state', 'merged', 'branch')})
+        # Duplicate guards still read the full, unscoped bodies.
+        self.assertEqual(self.context['existing_prs'][0]['body'], body)
+        self.assertTrue(docs.covered(item, self.context['existing_prs'][:1]))
 
     def test_pending_audit_identity_is_supplied_only_to_its_owner(self):
         own = proposal(concern='release-audit-aaaa-same-gap')

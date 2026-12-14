@@ -1,5 +1,6 @@
 # Adapted from ome-projects/ome at 776fbe3b4be9e826be3404699886543d83e8e380.
 # SMG cross-repository discovery and publication changes; Apache-2.0 (LICENSE).
+import io
 import json
 import os
 from pathlib import Path
@@ -654,6 +655,19 @@ class TraceTests(unittest.TestCase):
                 ([result], 'failure'), ([], 'success')]:
             with self.subTest(outcome=outcome, last=messages[-1:]), self.assertRaises(ValueError):
                 self.accept(messages, outcome)
+
+    def test_failed_trace_names_its_error_and_context_use(self):
+        usage = {'input_tokens': 12, 'cache_read_input_tokens': 900000, 'cache_creation_input_tokens': 4000}
+        messages = [{'type': 'assistant', 'message': {'id': 'a', 'stop_reason': 'tool_use', 'usage': usage}},
+                    {'type': 'result', 'subtype': 'success', 'is_error': True, 'num_turns': 161,
+                     'duration_ms': 3417288, 'result': 'Prompt is too long'}]
+        with patch('sys.stdout', new_callable=io.StringIO) as out, \
+                self.assertRaisesRegex(ValueError, 'Prompt is too long.*last_context_tokens=904012'):
+            self.accept(messages, 'failure')
+        self.assertIn('::error::Claude did not finish successfully: type=result; subtype=success; '
+                      'is_error=True; num_turns=161', out.getvalue())
+        self.assertIn('assistant_rounds=1; last_stop_reason=tool_use', out.getvalue())
+        self.assertEqual(docs.trace_failure([], None), 'last message is NoneType, not a result')
 
     def test_recovered_review_exposes_its_structured_verdict(self):
         verdict = {'accurate': True, 'reason': 'ok', 'reviewed_pages': ['a.md']}

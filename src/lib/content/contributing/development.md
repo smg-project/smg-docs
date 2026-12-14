@@ -579,11 +579,9 @@ On a pull request, CI runs each GPU and third-party-provider lane only when the 
 | 1 | Chat (SGLang, vLLM, TensorRT-LLM, TokenSpeed); chat on the deprecated Python gRPC servicer (SGLang, vLLM); chat over ZMQ (vLLM, TokenSpeed, SGLang); worker-side multimodal processing (vLLM); completions and embeddings (SGLang, vLLM); realtime (vLLM); router suite (SGLang, vLLM); Responses API (SGLang); Go bindings (SGLang) |
 | 2 | PD disaggregation (SGLang, vLLM with NIXL or Mooncake, TokenSpeed); PD multimodal (vLLM); ZMQ data-parallel chat (vLLM, TokenSpeed) |
 | 4 | Chat (SGLang, vLLM, TensorRT-LLM); router suite (SGLang); EPD multimodal (TokenSpeed); PD topologies (SGLang, vLLM, TokenSpeed) |
-| Other | Third-party provider lanes on CPU runners (Anthropic Messages, OpenAI Responses and Realtime, xAI Responses); Kubernetes discovery on a kind cluster and MLX on Apple silicon, in separate workflows |
+| Other | Third-party provider lanes on CPU runners (Anthropic Messages, OpenAI Responses and Realtime, xAI Responses); Kubernetes discovery on a kind cluster and MLX on Apple silicon, in separate workflows with triggers of their own |
 
 The exception to a push's full run is a version-bump push, one that changes nothing but version files: it runs the CPU lanes alone and inherits the GPU lanes from the tip it replaced, provided that tip itself has a passed push or dispatch run of the matrix; without one, the push runs every lane.
-
-The kind-cluster discovery and MLX lanes in the table's last row run in separate workflows on triggers of their own.
 
 ### Go Bindings
 

@@ -136,7 +136,7 @@ SMG also accepts these SGLang-style extensions on Chat Completions:
 | `sampling_seed` | integer | Seed for deterministic sampling |
 | `return_hidden_states` | boolean | Return the model's hidden states (default `false`; a `null` reads as the default) |
 | `return_prompt_text` | boolean | Return the prompt as rendered for the model in a top-level `prompt_text` field on the response (default `false`; a `null` reads as the default). See [Prompt Text](#prompt-text) |
-| `rid` | string | Request ID forwarded to the backend |
+| `rid` | string | Request ID for backend log correlation. Self-hosted workers receive it. An [external worker](../../getting-started/external-providers.md) attributed to OpenAI, Anthropic, Gemini, or xAI has it removed from the forwarded body because those APIs refuse it as an unknown field; a worker with a custom or unrecognized provider receives it as sent. Attribution follows the `provider` named on the model card or the worker's spec, else the model name (`gpt*`, `o1*`, `o3*`, `claude*`, `gemini*`, `grok*`) |
 
 Fields SMG does not model are kept and forwarded unchanged to HTTP workers, and so are
 unknown `stream_options` keys such as SGLang's `step_usage_chunks`. The SGLang-native

@@ -146,7 +146,7 @@ Enforcement is also **per gateway instance**: a tenant's true limit across sever
 
 There are no dedicated Prometheus metrics for tenant rate-limit decisions — admissions and settlement deltas aren't observable. A denial is counted by two generic counters: [`smg_http_responses_total`](../../reference/metrics.md#smg_http_responses_total) records the `429` response with `error_code="tenant_rate_limit_exceeded"`, and [`smg_router_request_errors_total`](../../reference/metrics.md#smg_router_request_errors_total) records the refusal with `error_type="rate_limit_error"` and `reason="rate_limited"`, a reason only tenant denials carry.
 
-Every serving router records the denial's `smg_router_request_errors_total` sample under the route's `endpoint` label; the regular HTTP router's embeddings and classify routes have no `endpoint` value of their own, so a denial there counts under `endpoint="other"`.
+Every serving router records the denial's `smg_router_request_errors_total` sample under the route's `endpoint` label; the regular HTTP router's `/v1/embeddings` and `/v1/classify` routes have no `endpoint` value of their own, so a denial there counts under `endpoint="other"`.
 
 The gRPC router's Responses endpoint is the one place a denial is recorded differently, because each tool-loop iteration reserves on its own. A foreground non-streaming denial records no `smg_router_request_errors_total` sample, so only its `429` in `smg_http_responses_total` is counted; a streaming denial counts under `endpoint="chat"`, because each streaming iteration runs the chat pipeline.
 

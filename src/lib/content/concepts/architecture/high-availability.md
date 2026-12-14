@@ -300,7 +300,7 @@ These values are fixed; there are no flags to tune them.
 
 Workers each router registers, shared with every peer.
 
-- URL, model, health, and load
+- URL, model, and health
 - Worker spec, without its API key
 - Host-local ZMQ workers excluded
 
@@ -337,6 +337,7 @@ Each router keeps its own:
 
 - Rate limits and admission queues
 - Sticky-session (`manual` policy) assignments
+- Worker loads (in-flight counts and load reports)
 - Health checks and circuit-breaker state
 - Routing policy and its settings
 
@@ -344,7 +345,7 @@ Each router keeps its own:
 
 </div>
 
-Because each router enforces [rate limits](../reliability/rate-limiting.md) on its own, the cluster-wide limit is roughly the per-router limit times the number of routers. [Sticky-session](../routing/sticky-sessions.md) assignments are also per router, so the same routing key can map to different workers on different routers.
+Because each router enforces [rate limits](../reliability/rate-limiting.md) on its own, the cluster-wide limit is roughly the per-router limit times the number of routers. [Sticky-session](../routing/sticky-sessions.md) assignments are also per router, so the same routing key can map to different workers on different routers. A worker's [load](../routing/load-balancing.md) stays local the same way: each router counts its own in-flight requests to a worker and takes load reports straight from the worker, imported workers included, so load-aware routing works from the router's own measurements, never a peer's.
 
 ### Worker Registry Sync
 

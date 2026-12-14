@@ -1006,10 +1006,11 @@ On this transport, `previous_response_id` names a response generated earlier on 
 same connection, not a response in the history backend. The connection keeps up to
 four responses, within 16 MiB per connection and 128 MiB per gateway process; each kept
 response is charged at three times the compact JSON size of its transcript and response
-ID. The least recently used entry (kept or continued from) is evicted first, a response
-too large for the remaining budget is not kept, and only `completed` and `incomplete`
-responses enter the history — a failed one does not. A `response.create` without
-`previous_response_id` that completes replaces the whole history.
+ID. When space is needed, the entry least recently kept or continued from is evicted
+first, and a response too large for the remaining budget is not kept. Only `completed`
+and `incomplete` responses enter the history — a failed one does not. A
+`response.create` without `previous_response_id` that completes replaces the whole
+history.
 
 A continuation expands the named response's transcript — the chain's input and output
 items — ahead of the request's own input and runs it through the pipeline as one

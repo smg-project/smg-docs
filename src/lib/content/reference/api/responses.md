@@ -969,7 +969,7 @@ does not carry over.
 | Sockets per listener | 32 | Upgrade refused with `429` `websocket_connections_exhausted` and `Retry-After: 1` |
 | Sockets per authenticated tenant | 4 | The same `429` |
 | Frame and message size | The smaller of 4 MiB and `--max-payload-size` | The connection ends |
-| Expanded request: replayed history plus the request's own input | The same bound | `request_body_too_large` error event (`status` 413); the connection stays open |
+| Expanded request (replayed history plus the request's own input) | The same bound | `request_body_too_large` error event (`status` 413); the connection stays open |
 
 ### Sending Requests
 
@@ -1003,14 +1003,15 @@ A refusal of the request itself leaves the connection open for the next
 ### Socket-Local History
 
 On this transport, `previous_response_id` names a response generated earlier on the
-same connection, not a response in the history backend. The connection keeps up to
-four responses, within 16 MiB per connection and 128 MiB per gateway process; each kept
-response is charged at three times the compact JSON size of its transcript and response
-ID. When space is needed, the entry least recently kept or continued from is evicted
-first, and a response too large for the remaining budget is not kept. Only `completed`
-and `incomplete` responses enter the history — a failed one does not. A
-`response.create` without `previous_response_id` that completes replaces the whole
-history.
+same connection, not a response in the history backend. Only `completed` and
+`incomplete` responses enter the history — a failed one does not. A `response.create`
+without `previous_response_id` that completes replaces the whole history.
+
+The connection keeps up to four responses, within 16 MiB per connection and 128 MiB per
+gateway process; each kept response is charged at three times the compact JSON size of
+its transcript and response ID. When space is needed, the entry least recently kept or
+continued from is evicted first, and a response too large for the remaining budget is
+not kept.
 
 A continuation expands the named response's transcript — the chain's input and output
 items — ahead of the request's own input and runs it through the pipeline as one

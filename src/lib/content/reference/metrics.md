@@ -1983,7 +1983,7 @@ smg_cache_tree_tokens
 
 ### Sticky Session and Manual Policy Metrics
 
-The `manual` policy and sticky sessions (`--routing-key-override`) share these metrics. See [Sticky Sessions](../concepts/routing/sticky-sessions.md). Under [Grand Central](../concepts/routing/load-balancing.md#grand-central), [`smg_manual_policy_cache_entries`](#smg_manual_policy_cache_entries) is still written, but shows the size of the policy engine's session table.
+The `manual` policy and sticky sessions (`--routing-key-override`) share these metrics. See [Sticky Sessions](../concepts/routing/sticky-sessions.md). Under [Grand Central](../concepts/routing/load-balancing.md#grand-central), [`smg_manual_policy_cache_entries`](#smg_manual_policy_cache_entries) is still written, but shows the size of the policy engine's session table; [`smg_routing_key_source_total`](#smg_routing_key_source_total) is still counted for the requests the engine itself places.
 
 #### `smg_manual_policy_branch_total`
 
@@ -2018,13 +2018,21 @@ The count is read from the engine at each scrape, not on any request's path, and
 
 #### `smg_routing_key_source_total`
 
-Which source supplied the sticky routing key for a keyed request (smg-project/smg#2206). Recorded when `--routing-key-override` is on and the policy is not `manual` or `consistent_hashing` (those read the key themselves).
+Which source supplied the sticky routing key for a keyed request. With Grand Central off, recorded when `--routing-key-override` is on and the policy is not `manual` or `consistent_hashing` (those read the key themselves). The count is taken as the override's sticky selection starts, so a keyed request counts even when no healthy worker is then found.
 
 | Type | Labels |
 |------|--------|
 | Counter | `source` |
 
 Sources: `rid` (the request body's `rid`, with per-turn and per-retry suffixes stripped), `header` (the `--routing-key-headers`, default `x-smg-routing-key`)
+
+Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--grand-central on`), the gateway keeps counting this metric for the requests its own policy engine places. A placed request counts once for each side whose sessions rule read its key as an override: a single request counts once, a prefill/decode pair once per side the rule covers, and an [EPD](../concepts/routing/pd-disaggregation.md#epd-encode-prefill-decode) request once per covered side of its prefill/decode pair; an encode item never counts.
+
+The count is the same whether the rule is the one `--routing-key-override` becomes or one a supplied document names: a supplied document's rule counts even with the flag off, and `header` then means whichever header that rule reads the key from. The `manual` and `consistent_hashing` presets still count nothing — they place keyed requests by the key themselves, so no rule overrides them.
+
+The engine's count follows its placements. A keyed request the engine refuses counts nothing. Neither does a side steered to the worker with the fewest in-flight requests because every worker in its pool was vetoed ([overload protection](../concepts/reliability/overload-protection.md)): that placement is decided before the rule reads the key. Two more placements count nothing even though the rule read the key: a request whose key a full session table has no room for, and one whose pinned worker is at the per-key in-flight cap and is then placed on another worker also at the cap.
+
+Nothing is counted when a [Grand Central controller](grand-central-controller.md#a-gateway-under-the-controller) decides the request's worker: only the gateway's own placements count, including the ones it decides itself when it has no session with the controller, no answer in time, or no target it can send to.
 
 #### `smg_worker_routing_keys_active`
 

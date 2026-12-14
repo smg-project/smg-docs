@@ -2018,7 +2018,7 @@ The count is read from the engine at each scrape, not on any request's path, and
 
 #### `smg_routing_key_source_total`
 
-Which source supplied the sticky routing key for a keyed request. With Grand Central off, recorded when `--routing-key-override` is on and the policy is not `manual` or `consistent_hashing` (those read the key themselves); the count is taken as the override's sticky selection starts, so a keyed request counts even when it then finds no worker.
+Which source supplied the sticky routing key for a keyed request. With Grand Central off, recorded when `--routing-key-override` is on and the policy is not `manual` or `consistent_hashing` (those read the key themselves). The count is taken as the override's sticky selection starts, so a keyed request counts even when no healthy worker is then found.
 
 | Type | Labels |
 |------|--------|
@@ -2026,7 +2026,7 @@ Which source supplied the sticky routing key for a keyed request. With Grand Cen
 
 Sources: `rid` (the request body's `rid`, with per-turn and per-retry suffixes stripped), `header` (the `--routing-key-headers`, default `x-smg-routing-key`)
 
-Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--grand-central on`), the gateway keeps counting this metric for the requests its own policy engine places. A placed request counts once for each side whose sessions rule read its key as an override: a single request counts once, a prefill/decode pair once per side the rule covers, and an [EPD](../concepts/routing/pd-disaggregation.md#epd-encode-prefill-decode) request once per side of its prefill/decode pair; an encode item never counts.
+Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--grand-central on`), the gateway keeps counting this metric for the requests its own policy engine places. A placed request counts once for each side whose sessions rule read its key as an override: a single request counts once, a prefill/decode pair once per side the rule covers, and an [EPD](../concepts/routing/pd-disaggregation.md#epd-encode-prefill-decode) request once per covered side of its prefill/decode pair; an encode item never counts.
 
 Any binding's sessions rule counts this way: the one `--routing-key-override` writes into the document, or one a supplied document names. A supplied document's rule counts even with the flag off, and `header` then means whichever header that rule reads the key from. The `manual` and `consistent_hashing` presets still count nothing — they place keyed requests by the key themselves, so no rule overrides them.
 

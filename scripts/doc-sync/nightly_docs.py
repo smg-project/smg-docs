@@ -567,7 +567,8 @@ def trace_failure(messages, result):
     """Name why a trace failed: the action logs only a sanitized result.
 
     Run 48757162093's grpc-multimodal scan ended with is_error after 57
-    minutes, and nothing recorded the error or how full the context was.
+    minutes, and nothing recorded the error (an output-token cap, as run
+    49352645869 later showed).
     """
     if not isinstance(result, dict):
         return f'last message is {type(result).__name__}, not a result'
@@ -580,14 +581,8 @@ def trace_failure(messages, result):
     assistants = [m for m in messages if isinstance(m, dict) and m.get('type') == 'assistant'
                   and isinstance(m.get('message'), dict)]
     if assistants:
-        last = assistants[-1]['message']
-        usage = last.get('usage') if isinstance(last.get('usage'), dict) else {}
-        tokens = sum(value for key, value in usage.items()
-                     if key in ('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')
-                     and type(value) is int)
         parts.append(f'assistant_rounds={len({m["message"].get("id") for m in assistants})}')
-        parts.append(f'last_stop_reason={last.get("stop_reason")}')
-        parts.append(f'last_context_tokens={tokens}')
+        parts.append(f'last_stop_reason={assistants[-1]["message"].get("stop_reason")}')
     return '; '.join(parts)
 
 
@@ -605,9 +600,7 @@ def successful_trace(path, action_outcome='success', max_rounds=200, label='Clau
     result = messages[-1]
     if (not isinstance(result, dict) or result.get('type') != 'result'
             or result.get('subtype') != 'success' or result.get('is_error') is not False):
-        summary = trace_failure(messages, result)
-        print(f'::error::{label} did not finish successfully: {summary}')
-        raise ValueError(f'{label} did not finish successfully: {summary}')
+        raise ValueError(f'{label} did not finish successfully: {trace_failure(messages, result)}')
     assistants = [m.get('message', {}).get('id') for m in messages
                   if isinstance(m, dict) and m.get('type') == 'assistant']
     if (not assistants or any(not isinstance(i, str) or not i for i in assistants)

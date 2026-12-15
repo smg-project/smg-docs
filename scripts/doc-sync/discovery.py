@@ -611,10 +611,10 @@ def scan_prs(prs):
     """Show scans each closed PR's identity and markers, not its whole body.
 
     Closed-PR bodies were 2.3 MB of every 4.4 MB scan context by December
-    2026, about half the model's window. Scans that read the context and then
-    source diffs ran out of it after an hour (run 48757162093). Duplicate and
-    publication guards keep using the full bodies in the unscoped context.
-    Open PRs keep their bodies: they hold pages and describe pending changes.
+    2026 and grow with each PR, leaving less room and costing every turn that
+    rereads them. Duplicate and publication guards keep using the full bodies
+    in the unscoped context. Open PRs keep their bodies: they hold pages and
+    describe pending changes.
     """
     slim = []
     for pr in prs:

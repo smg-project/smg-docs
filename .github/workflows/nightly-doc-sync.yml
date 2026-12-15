@@ -65,6 +65,12 @@ permissions:
 
 env:
   PYTHONDONTWRITEBYTECODE: '1'
+  # Claude Code caps a Fable 5 response at 64000 output tokens by default; the
+  # model allows 128000. A scan answers every required commit in one final
+  # structured response: routing-workers' passing answer was about 163k
+  # characters on 2026-12-14, and run 49352645869's ended with "response
+  # exceeded the 64000 output token maximum" after 67 minutes.
+  CLAUDE_CODE_MAX_OUTPUT_TOKENS: '128000'
 
 # Serialize the entire run, including publication. A retry must not race another
 # planner over the same gaps. Every run rechecks live PRs before publishing.

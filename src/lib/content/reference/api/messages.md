@@ -709,7 +709,7 @@ In the `400` for a body SMG cannot read, `code` names the failure:
 
 `param` is the failing field's path, `null` when no field is known. A content block SMG cannot read is named by its position, in `param` and in the `message`; see [Request Body](#request-body).
 
-Objects and arrays in the body may nest at most 127 levels, counting the request object itself. A deeper body is refused as `invalid_json` before any field is validated, with a syntax-error message naming the exceeded recursion limit.
+Objects and arrays in the body may nest at most 127 levels, counting the request object itself. A deeper body is refused as `invalid_json` before any field is validated, with a syntax-error message reporting that the recursion limit was exceeded.
 
 The standard envelope carries the Messages API's error type in `type` (`invalid_request_error` for a 400, `authentication_error`, `permission_error`, `not_found_error`, `request_too_large`, `rate_limit_error`, `overloaded_error` for a 503, `timeout_error` for a 504, `api_error` for another 5xx) and repeats `code` in the `X-SMG-Error-Code` header. For example, an over-long prompt on a gRPC worker:
 

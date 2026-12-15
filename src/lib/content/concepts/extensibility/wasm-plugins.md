@@ -220,7 +220,7 @@ A request body sent under `Content-Encoding: gzip` alone — the one coding the 
 
 A non-empty body that is not the valid gzip stream its header names is answered with `400` and the code `json_parse_error` — the same answer the JSON routes give it — before any plugin runs. A body of zero bytes, or one that decodes to zero bytes, is read as an empty body, not a gzip error: the plugins see it with no `Content-Length` at all, and unless a plugin replaces it, a route that parses JSON then refuses the empty body as usual.
 
-A body under any other coding is not decoded: the plugins see the bytes as they arrived, with the coding intact, and a route that parses JSON refuses such a body with its usual `415` after the plugins run.
+A body under any other coding is not decoded: the plugins see the bytes as they arrived, with the coding intact, and unless a plugin replaces the body, a route that parses JSON refuses such a body with its usual `415` after the plugins run.
 
 With an **OnResponse** plugin attached, SMG reads each non-streaming response body within the `max_body_size` cap. A response known before the read to exceed the cap — one that declares a `Content-Length` over the cap, or whose body is already in memory and over it — passes through to the client untouched with a logged warning, just as a streaming response does: the plugins never see it. Only a body that crosses the cap while being read, because its size was not known beforehand, is answered with `500` and the code `wasm_response_body_too_large`, since the original response can no longer be relayed; a response body that cannot be read for any other reason is answered with `500` and the code `wasm_response_body_unreadable`.
 

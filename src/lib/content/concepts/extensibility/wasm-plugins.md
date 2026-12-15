@@ -188,7 +188,7 @@ Plugins receive rich context for decision-making:
 | `path` | Request path |
 | `query` | URL query string |
 | `headers` | All request headers |
-| `body` | Request body, if present; a body sent under `gzip` alone arrives decoded (see [Runtime Settings](#runtime-settings)) |
+| `body` | Request body, if present; decoded when it was sent under `gzip` alone (see [Runtime Settings](#runtime-settings)) |
 | `request_id` | Unique request identifier |
 | `now_epoch_ms` | Current timestamp |
 

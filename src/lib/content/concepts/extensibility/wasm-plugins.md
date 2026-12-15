@@ -174,7 +174,7 @@ A request or response that the plugins process is buffered whole, and SMG refram
 
 - **`Content-Length`** is set to the length of the body being forwarded, regardless of the length the client or upstream declared. The one exception is an empty body that no plugin replaced: it keeps the declaration it came with, so a HEAD response or a `304` still declares the length of the entity it represents, and a request that arrived without a body stays undeclared. A body that a plugin replaced with an empty one is framed with `Content-Length: 0`.
 - **`Transfer-Encoding`** is removed — chunked framing no longer applies to a body held in memory.
-- **`Content-Encoding`** stays with the body it describes. A `Modify` that replaces the body drops the encoding declared for the replaced body, so a stale `gzip` or `br` never describes a plain replacement. A plugin that returns an encoded replacement declares it by setting `Content-Encoding` in the same `Modify`; that declaration is kept. A `Modify` that leaves the body in place leaves its encoding alone.
+- **`Content-Encoding`** stays with the body it describes. A `Modify` that replaces the body drops the encoding declared for the replaced body, so a stale `gzip` or `br` never describes a plain replacement. A plugin that returns an encoded replacement declares it by setting `Content-Encoding` in the same `Modify`; that declaration is kept. A `Modify` that leaves the body in place leaves its encoding alone. On a request, a body sent under `gzip` alone reaches the plugins already decoded, with its `Content-Encoding` removed (see [Runtime Settings](#runtime-settings)), so the only encodings a request plugin sees are the ones the gateway does not decode.
 
 This framing applies whether or not any plugin modified the message, and also to the response returned when an **OnResponse** plugin rejects.
 
@@ -188,7 +188,7 @@ Plugins receive rich context for decision-making:
 | `path` | Request path |
 | `query` | URL query string |
 | `headers` | All request headers |
-| `body` | Request body (if present) |
+| `body` | Request body, if present; a body sent under `gzip` alone arrives decoded (see [Runtime Settings](#runtime-settings)) |
 | `request_id` | Unique request identifier |
 | `now_epoch_ms` | Current timestamp |
 
@@ -215,6 +215,8 @@ smg --enable-wasm --worker-urls http://worker:8000
 These values are fixed; no flag changes them. Plugins run on a pool of runtime threads, one per CPU core up to 4.
 
 With an **OnRequest** plugin attached, SMG reads the whole request body before the plugins run. A body over either limit — the `max_body_size` cap or the gateway-wide [`--max-payload-size`](../../reference/configuration.md#request-handling-configuration) — is answered with the gateway's usual `413` and the code `request_body_too_large`; a body that cannot be read for any other reason is answered with `400` and the code `wasm_request_body_unreadable`.
+
+A request body sent under `Content-Encoding: gzip` alone — the one coding the gateway decodes (see [Compressed Request Bodies](../../reference/api/openai.md#compressed-request-bodies)) — is decoded before the plugins run, with the same decoder the JSON routes use. The plugins receive the decoded bytes, with `Content-Encoding` removed and `Content-Length` set to the decoded length, and the request is forwarded to the worker that way unless a plugin replaces the body. The limits above count the decoded bytes: the decoded read is held to the smaller of the `max_body_size` cap and `--max-payload-size` (the compressed bytes on the wire are held to `--max-payload-size` too), and a body that decodes past that bound gets the same `413`. A non-empty body that is not the valid gzip stream its header names is answered with `400` and the code `json_parse_error` — the same answer the JSON routes give it — before any plugin runs; a body of zero bytes is read as an empty body, not a gzip error. A body under any other coding is not decoded: the plugins see the bytes as they arrived with the coding intact, and a route that parses JSON refuses such a body with its usual `415` after the plugins run.
 
 With an **OnResponse** plugin attached, SMG reads each non-streaming response body within the `max_body_size` cap. A response known before the read to exceed the cap — one that declares a `Content-Length` over the cap, or whose body is already in memory and over it — passes through to the client untouched with a logged warning, just as a streaming response does: the plugins never see it. Only a body that crosses the cap while being read, because its size was not known beforehand, is answered with `500` and the code `wasm_response_body_too_large`, since the original response can no longer be relayed; a response body that cannot be read for any other reason is answered with `500` and the code `wasm_response_body_unreadable`.
 

@@ -24,6 +24,7 @@ These routes are guarded by control-plane auth middleware when configured:
 - Worker management: `/workers`, `/workers/{worker_id}`
 - Tokenizer management: `/v1/tokenizers`, `/v1/tokenizers/{tokenizer_id}`, `/v1/tokenizers/{tokenizer_id}/status`
 - Parser admin endpoints: `/parse/function_call`, `/parse/reasoning`
+- Routing decisions kept by Grand Central: `/policy/explain/{request_id}` ([Routing Decisions](../reference/api/admin.md#routing-decisions))
 - WASM management: `/wasm`, `/wasm/{module_uuid}`
 - Cache flush: `/flush_cache`
 - Profiling: `/start_profile`, `/stop_profile`

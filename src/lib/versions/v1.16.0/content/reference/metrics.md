@@ -1996,7 +1996,7 @@ A binding that names a decode-side shadow has series under both `decode` and `de
 | `other-outcome` | One picked, shed or queued where the other did something else |
 | `skipped` | The shadow was due and not asked |
 
-A shadow is skipped, for example, when less than 1 ms of the request's stated time budget remains, when the shadow profile would need cached-block data of its own (`cache_aware` is not shadowed behind `least_load` or `random`), or when a pair's side was placed by the binding's sessions rule or its picker's session assignment.
+A shadow is skipped, for example, when less than 1 ms of the request's stated time budget remains, when a shadow profile holding a plugin stage lacks one more frame of budget per plugin stage, or when the shadow profile would need cached-block data of its own (`cache_aware` is not shadowed behind `least_load` or `random`). A pair's side placed by the binding's sessions rule or its picker's session assignment still counts its shadow.
 
 The counts are read from the engine at each scrape, not on any request's path. Every binding that names a shadow has all of its series — the four kinds, for each side its shadow is due beside — at zero from the first scrape, before any request.
 

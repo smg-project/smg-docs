@@ -150,7 +150,7 @@ The token tree counts only whole pages of `--block-size` tokens (default 16), be
 
 ### Tree Size and Eviction
 
-- `--max-tree-size` (default 67,108,864) is a per-model budget shared by all of that model's workers: characters for the string tree, tokens for the token tree. A prefix held by several workers counts once per worker, so total tree memory grows with the number of models times `--max-tree-size`.
+- `--max-tree-size` (default 67,108,864) is a per-model budget shared by all of that model's workers. For the string tree it counts the cached characters of the nodes each worker stands on plus 1,024 for each such node; for the token tree, the tokens each worker holds. A prefix held by several workers counts once per worker, so total tree memory grows with the number of models times `--max-tree-size`.
 - Every `--eviction-interval` seconds (default 120), each tree that is over budget evicts leaf entries, least recently used first, until it is back within budget. A tree within budget skips the walk.
 - When a worker is removed, its entries are purged from every tree immediately instead of waiting for eviction.
 - After each eviction cycle, the `smg_cache_tree_chars`, `smg_cache_tree_tokens` and `smg_cache_tree_tenants` gauges report each model's tree size (see [Monitoring](#monitoring)).
@@ -344,7 +344,7 @@ Request counts miss long-context imbalance: a few long requests can fill one eng
 
 ### Memory
 
-`--max-tree-size` bounds each model's string tree (characters) and token tree (tokens). When `smg_cache_tree_chars` or `smg_cache_tree_tokens` sits at the budget, eviction is trimming the working set; raise the budget if memory allows. `--eviction-interval` sets how often eviction runs (and, in hash mode, the placement sweep).
+`--max-tree-size` bounds each model's string tree (cached characters plus 1,024 per node a worker stands on) and token tree (tokens). When `smg_cache_tree_chars` or `smg_cache_tree_tokens` sits at the budget, eviction is trimming the working set; raise the budget if memory allows. `--eviction-interval` sets how often eviction runs (and, in hash mode, the placement sweep).
 
 ---
 
@@ -357,7 +357,7 @@ Request counts miss long-context imbalance: a few long requests can fill one eng
 | `smg_cache_aware_policy_branch_total` | counter | `branch` | Tree-mode decisions — `tree_match` (affinity kept), `spill` (the match cleared the threshold but the request went to a worker outside the matched set), `expected_wait_fallback` (match ratio at or below `--cache-threshold`), `first_healthy_fallback` (no worker could be selected) — and KV-event decisions: `event_hit` (the chosen worker holds leading blocks), `event_spill` (other workers held blocks, the chosen one none), `event_miss` (no worker held the request's first block), and the warm-up picks `warmup_slice` and `warmup_divert` |
 | `smg_cache_aware_prefix_margin_held_total` | counter | none | Affinity picks kept on their holder only by the held prefix's price (`--balance-prefix-margin-tokens`); the swing-sized margin alone would have spilled them |
 | `smg_cache_aware_match_ratio` | histogram | none | Predicted overlap of each tree- and KV-event-mode decision: the best tree match ratio, or the chosen worker's cached blocks over the request's blocks (0 when it holds none); buckets `0`, `0.1`, ... `1.0` |
-| `smg_cache_tree_chars` | gauge | `model` | String-tree size in characters, summed across workers |
+| `smg_cache_tree_chars` | gauge | `model` | String-tree size, summed across workers: the cached characters of the nodes each worker stands on plus 1,024 for each such node |
 | `smg_cache_tree_tokens` | gauge | `model` | Token-tree size in tokens, summed across workers |
 | `smg_cache_tree_tenants` | gauge | `model`, `tree` | Workers (tenants) tracked by the model's `string` or `token` tree |
 | `smg_cache_placement_entries` | gauge | `model` | Hash-mode heads with a live holder |

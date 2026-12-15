@@ -313,7 +313,7 @@ curl -X POST http://localhost:30000/workers \
 
 ## TokenSpeed PD and EPD (gRPC)
 
-TokenSpeed serves PD over gRPC and moves the KV cache with Mooncake. For multimodal models it also supports EPD (encode-prefill-decode): encode workers run the vision tower and ship the embeddings to prefill over Mooncake. `$MODEL` below is the model to serve; for EPD, a vision-language model.
+TokenSpeed serves PD over gRPC or as direct-ZMQ workers (see [ZMQ Direct Workers](zmq-workers.md)) and moves the KV cache with Mooncake. For multimodal models it also supports EPD (encode-prefill-decode): encode workers run the vision tower and ship the embeddings to prefill over Mooncake. `$MODEL` below is the model to serve; for EPD, a vision-language model.
 
 ```bash
 # Prefill worker
@@ -470,7 +470,7 @@ PD mode serves Chat Completions, Completions, the Anthropic Messages API, and th
 | **SMG flags** | `--prefill <url>` (NIXL) or `--prefill <url> <bootstrap_port>` (Mooncake) | `--prefill <url> <bootstrap_port>` |
 | **HTTP workers** | Register with `kv_connector` for a KV handoff | No extra registration |
 
-TokenSpeed PD works like SGLang PD (both legs at once, bootstrap port on the prefill URL), over gRPC with Mooncake only.
+TokenSpeed PD works like SGLang PD (both legs at once, bootstrap port on the prefill URL), over gRPC or direct ZMQ, with Mooncake only.
 
 ---
 

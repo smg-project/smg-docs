@@ -736,7 +736,7 @@ Abbreviated:
 |------|----------|
 | `message` | `completed`; `in_progress` when generation failed partway (the partial text is kept) |
 | `function_call` | `completed` once fully generated; `incomplete` when its JSON `arguments` were cut off (by `max_output_tokens` or anything else that ended the turn mid-call); `in_progress` when generation failed |
-| `reasoning` | `completed` |
+| `reasoning` | `completed`; `in_progress` when generation failed with the reasoning still open, that is, before any text or tool call followed it (the partial reasoning is kept) |
 | `mcp_call` | `completed`, or `failed` with a structured `error` (see [Tool Errors](#tool-errors)) |
 | Built-in calls (`web_search_call`, `code_interpreter_call`, `file_search_call`, `image_generation_call`) | `completed`, also on failure; the failure details are in the item content |
 
@@ -1952,7 +1952,7 @@ endpoints' request bodies; see [Conversation Management](#conversation-managemen
 | 424 | `connect_mcp_server_failed` | The request names an `mcp` tool and no MCP server could be bound; a declared server that cannot be reached beside one that binds is dropped with a warning instead. See [Tool Configuration](#tool-configuration) |
 | 429 | `admission_queue_full`, `scheduler_queue_full` | Admission control; see [Rate Limiting](openai.md#rate-limiting) |
 | 429 | `background_responses_limit_reached` | The gateway already runs `--max-background-responses` background responses; see [Background Mode](#background-mode) |
-| 500 | `load_previous_response_chain_failed`, `check_conversation_failed`, `storage_error` | A failure the history store itself answered: a refused statement, a record that cannot be decoded, an invalid chain. Retrying does not help |
+| 500 | `load_previous_response_chain_failed`, `load_conversation_history_failed`, `resolve_item_reference_failed`, `check_conversation_failed`, `retrieve_response_failed`, `cancel_response_failed`, `storage_error`, and `internal_error` on the conversation routes | A failure the history store itself answered, named for the step that read or wrote it: a refused statement, a record that cannot be decoded, an invalid chain. Retrying does not help |
 | 503 | `storage_unavailable` | The history store is down or did not answer within its per-call bound (`--postgres-op-timeout-secs` / `--redis-op-timeout-secs` / `--oracle-op-timeout-secs`, default 5 seconds); retry once the store answers again. See [Store Failures While Serving](../../concepts/data/chat-history.md#store-failures-while-serving) |
 | 503 | `no_available_workers` | No healthy workers available |
 

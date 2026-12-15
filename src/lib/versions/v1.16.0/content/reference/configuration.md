@@ -124,7 +124,7 @@ Routing flags configure the default policy (`--policy`). In PD mode, `--prefill-
 | `--worker-warmup-thin-ratio` | `0.5` | A worker whose index holds less than this share of the fleet's median (or nothing) is thin and receives the warm-up slice until it has grown by `--worker-warmup-blocks`, whatever emptied it (a resync after a publisher restart, a resubscription, an engine that came back empty). A finite value from `0.0` to `1.0`; `0` keeps the age rule alone. |
 | `--worker-warmup-divert-every` | `8` | One cache hit in this many is diverted to a thin worker although another worker holds its prefix (shallow overlaps first, one in flight per thin worker), so an index emptied by a resync refills on a workload where every request has a holder. `0` disables the diversion. |
 | `--eviction-interval` | `120` | Seconds between cache-tree eviction cycles (placement-map TTL sweeps with `--cache-index hash`). Also the sweep interval of the manual-policy and sticky-session maps. Must be greater than 0 for `cache_aware`. |
-| `--max-tree-size` | `67108864` | Size budget for each model's approximation tree, shared across all of that model's workers: characters for HTTP workers, tokens for gRPC workers. Eviction keeps every tree at or under it. |
+| `--max-tree-size` | `67108864` | Size budget for each model's approximation tree, shared across all of that model's workers. For requests routed by text, it counts the cached characters of the nodes each worker stands on plus 1,024 for each such node; for requests routed by token IDs (gRPC, and HTTP requests that carry them), the tokens each worker holds. Eviction keeps every tree at or under it. |
 | `--block-size` | `16` | Match granularity for token routing: the token-tree page size, and the KV block size assumed in event-driven selection. Must be greater than 0. |
 | `--cache-index` | `tree` | Index under-layer: `tree` (radix prefix trees) or `hash` (a TTL'd exact-match placement map keyed on request heads at `--cache-boundaries`; token-bearing requests only, untokenized requests stay load-balanced). `hash` requires `--cache-boundaries`. |
 | `--cache-boundaries` | none | Comma-separated, strictly ascending token positions (each greater than 0) at which serving engines retain reusable prefix state, for example `2048,8192`. `cache_aware` with `--cache-index hash`, and `prefix_hash`, hash request heads at the deepest boundary the request reaches. |
@@ -447,7 +447,7 @@ Prefill bootstrap ports come from the fixed `sglang.ai/bootstrap-port` pod annot
 
 ### File, Consul and Slurm Providers
 
-`--discovery-provider kubernetes|file|slurm|consul` names the provider; give it or `--service-discovery` (the Kubernetes shorthand), not both. The selectors, namespace, port and annotation options above belong to the Kubernetes provider; `--model-id-from` and `--model-alias` apply to every provider.
+`--discovery-provider kubernetes|file|slurm|consul` names the provider; give it or `--service-discovery` (the Kubernetes shorthand), not both. The selectors, namespace, port, annotation and `--model-id-from` options above belong to the Kubernetes provider: the other providers ignore `--model-id-from` and take a worker's model ID from their own records (a file manifest's `workers[].model_id`, a Consul instance's `smg_` metadata). `--model-alias` applies to every provider.
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -1310,6 +1310,18 @@ Described in [Multimodal Configuration](#multimodal-configuration).
 | `SMG_MM_FETCH_MAX_RETRIES`, `SMG_MM_FETCH_INITIAL_BACKOFF_MS`, `SMG_MM_FETCH_MAX_BACKOFF_MS` | Fallbacks for the media fetch retry flags |
 | `SMG_VLLM_ENCODER_INPUT_DTYPE`, `SMG_TOKENSPEED_ENCODER_INPUT_DTYPE`, `SMG_TOKENSPEED_IMAGE_ENCODER_INPUT_DTYPE`, `SMG_TOKENSPEED_VIDEO_ENCODER_INPUT_DTYPE`, `SMG_TOKENSPEED_AUDIO_ENCODER_INPUT_DTYPE` | Encoder input wire dtype |
 | `SMG_MM_THREADS`, `SMG_MM_ONE_PASS_WIRE`, `SMG_VIDEO_MAX_DECODE_PIXELS` | Preprocessing pool size, the one-pass wire write switch, and the cap on one video decode's work |
+
+### TokenSpeed Session Cache Variables
+
+Read by the gateway for regular generation on TokenSpeed direct-ZMQ workers (see [ZMQ Direct Workers](../getting-started/zmq-workers.md)); none has a flag. A value the gateway cannot use fails that worker's registration.
+
+| Environment Variable | Default | Description |
+|---------------------|---------|-------------|
+| `SMG_TOKENSPEED_SESSION_CACHE` | `off` | `tag` forwards each request's `X-SMG-Session-ID` to the worker as its negotiated `cache_session_id`. `demote` also reads `X-SMG-Parent-Session-ID` and, when a parent session returns, asks the worker to demote its idle child sessions. Any other value is refused. A trusted ingress must supply IDs unique across the worker's traffic and route each session family through the same gateway and worker. A tagged request needs every rank on the connection to support the session field |
+| `SMG_TOKENSPEED_SESSION_ID_HEADER` | `x-smg-session-id` | The request header that carries the session ID |
+| `SMG_TOKENSPEED_PARENT_SESSION_ID_HEADER` | `x-smg-parent-session-id` | The request header that carries the parent session ID |
+
+With either mode on, each header name must be a valid header name that the gateway does not deny, and the two names must differ; otherwise registration fails. A session ID must be one non-empty value of at most 4096 bytes without surrounding whitespace, a parent session needs a session ID, and a session cannot be its own parent; a request that breaks these rules is refused as an invalid argument.
 
 ### Engine Servicer Variables
 

@@ -96,14 +96,14 @@ See the [Configuration Reference](../reference/configuration.md#rl-control-plane
 | `--tenant-api-key` without `--api-key` or control-plane auth | Nothing: every request gets `401` |
 | No keys | Every request; use this only for local development |
 
-Per-tenant keys (`--tenant-api-key`) are never accepted on these routes. When control-plane auth is on, its audit log (enabled by default) records these calls like any other control-plane operation.
+Per-tenant keys (`--tenant-api-key`) are never accepted on these routes. When control-plane auth is on, its audit log records these calls like any other control-plane operation. The audit log is on by default for the Rust binary (`--disable-audit-logging` turns it off) and off by default for the Python launcher used by the pip package and the Docker image (`--control-plane-audit-enabled` turns it on); see [Python Launcher Differences](../reference/configuration.md#python-launcher-differences).
 
 When SMG calls an engine, it sends:
 
 - The request method, the engine path, the query string without `selector`, and the body bytes, unchanged, to the worker's [control endpoint](#control-endpoints).
 - The caller's `Content-Type`, or `application/json` when the request has a body but no content type.
 - Only the `x-request-id`, `traceparent`, and `tracestate` headers from the caller. The caller's `Authorization` header is never forwarded.
-- The worker's own API key, if it has one, as `Authorization: Bearer <key>`. Workers added with `--worker-urls` or service discovery use `--api-key`; `POST /workers` takes an `api_key` field.
+- The worker's own API key, if it has one, as `Authorization: Bearer <key>`. HTTP workers added with `--worker-urls` or service discovery use `--api-key`. A gRPC worker added that way is handed no key: a `grpc://` address never gets one, and at a bare address the key is withheld when gRPC answers. `POST /workers` takes an `api_key` field.
 
 Calls to an HTTP worker go through the HTTP client SMG already negotiated for it, so they keep its HTTP version, TLS identity and CA roots, and connection pool settings. Calls to a gRPC or ZMQ worker's control endpoint use a shared HTTP/1.1 client built from the worker's pool settings, with the same TLS identity and CA roots as SMG's other upstream clients.
 

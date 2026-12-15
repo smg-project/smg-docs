@@ -176,6 +176,7 @@ Other layers also answer 429 or 503. The error code tells them apart:
 | `selection_queue_timeout` | 503 | The request sat inside the gateway [ahead of worker selection](#bound-ahead-of-worker-selection) longer than `--queue-timeout-secs` (gRPC and ZMQ worker paths; the response carries `Retry-After: 2`) |
 | `worker_overload_protection_shed` | 503 | [Overload protection](overload-protection.md) shed the request, for example because every candidate worker is overloaded; see that page for its `Retry-After` |
 | `tenant_rate_limit_exceeded` | 429 | [Tenant rate limiting](tenant-rate-limiting.md) |
+| `policy_rate_limit_exceeded`, `policy_hold_full`, `policy_hold_timeout`, `policy_preempted` | 429 (or the status the policy spec's refusal block states), 503 for `policy_preempted` | A [Grand Central](../routing/load-balancing.md#grand-central) policy spec's admission: a rate limit, a full hold, a wait in a hold that ran out, or a higher-priority arrival that took the request's place (sent with `X-SMG-Preempted: true`). Never retried inside the gateway; `Retry-After` when the spec supplies one |
 | `no_available_workers` | 503 | No worker for the model can take the request, for example because each one is unhealthy or has an open [circuit breaker](circuit-breakers.md); the response carries `Retry-After: 1` |
 
 ---

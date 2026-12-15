@@ -819,8 +819,8 @@ worker sends them. Unlike Chat Completions, a Responses stream normally has no
 The exception is a request to an external OpenAI-compatible provider that carries tools
 SMG executes itself (MCP tools or MCP-backed built-ins): its stream ends with exactly one
 `data: [DONE]`, sent by SMG after the terminal event. A sentinel the provider sends is
-never relayed, so a client that stops reading at the first `data: [DONE]` has already
-seen the terminal event.
+never relayed, so the first `data: [DONE]` a client sees always marks the end of the
+stream, never the end of an intermediate model turn of the tool loop.
 
 **Paired item events.** Every item opens with `response.output_item.added` and closes with
 `response.output_item.done`, with its content events in between:

@@ -563,6 +563,29 @@ Scope: **{item["area"]} / {item["concern"]}**. Other concerns are deferred.
             summary.write(f'- {item["title"]}: {url}\n')
 
 
+def trace_failure(messages, result):
+    """Name why a trace failed: the action logs only a sanitized result.
+
+    Run 48757162093's grpc-multimodal scan ended with is_error after 57
+    minutes, and nothing recorded the error (an output-token cap, as run
+    49352645869 later showed).
+    """
+    if not isinstance(result, dict):
+        return f'last message is {type(result).__name__}, not a result'
+    parts = [f'{key}={result[key]}' for key in
+             ('type', 'subtype', 'is_error', 'num_turns', 'duration_ms', 'stop_reason')
+             if key in result]
+    reason = result.get('result') or result.get('errors')
+    if reason:
+        parts.append('result=' + json.dumps(reason)[:1500])
+    assistants = [m for m in messages if isinstance(m, dict) and m.get('type') == 'assistant'
+                  and isinstance(m.get('message'), dict)]
+    if assistants:
+        parts.append(f'assistant_rounds={len({m["message"].get("id") for m in assistants})}')
+        parts.append(f'last_stop_reason={assistants[-1]["message"].get("stop_reason")}')
+    return '; '.join(parts)
+
+
 def successful_trace(path, action_outcome='success', max_rounds=200, label='Claude', details=None):
     """Return a successful, bounded result; never infer approval from step status.
 
@@ -577,7 +600,7 @@ def successful_trace(path, action_outcome='success', max_rounds=200, label='Clau
     result = messages[-1]
     if (not isinstance(result, dict) or result.get('type') != 'result'
             or result.get('subtype') != 'success' or result.get('is_error') is not False):
-        raise ValueError(f'{label} did not finish successfully')
+        raise ValueError(f'{label} did not finish successfully: {trace_failure(messages, result)}')
     assistants = [m.get('message', {}).get('id') for m in messages
                   if isinstance(m, dict) and m.get('type') == 'assistant']
     if (not assistants or any(not isinstance(i, str) or not i for i in assistants)

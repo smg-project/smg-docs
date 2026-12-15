@@ -65,6 +65,12 @@ permissions:
 
 env:
   PYTHONDONTWRITEBYTECODE: '1'
+  # Claude Code caps a Fable 5 response at 64000 output tokens by default; the
+  # model allows 128000. A scan answers every required commit in one final
+  # structured response: routing-workers' passing answer was about 163k
+  # characters on 2026-12-14, and run 49352645869's ended with "response
+  # exceeded the 64000 output token maximum" after 67 minutes.
+  CLAUDE_CODE_MAX_OUTPUT_TOKENS: '128000'
 
 # Serialize the entire run, including publication. A retry must not race another
 # planner over the same gaps. Every run rechecks live PRs before publishing.
@@ -403,7 +409,7 @@ jobs:
         if: steps.followup_context.outputs.needed == 'true'
         env:
           SCAN_DIR: ${{ runner.temp }}/nightly-docs-scans
-          COMPLETED_SCAN_OUTPUT: ${{ runner.temp }}/nightly-docs-completed.json
+          COMPLETED_SCAN_OUTPUT: ${{ runner.temp }}/nightly-docs-completed-${{ matrix.shard }}.json
           SCAN_ACTION_OUTCOME: ${{ steps.followup.outcome }}
           SCAN_EXECUTION_FILE: ${{ steps.followup.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}
           SCAN_OUTPUT: ${{ runner.temp }}/nightly-docs-scans/nightly-docs-scan-${{ matrix.shard }}.json
@@ -412,7 +418,7 @@ jobs:
         if: steps.complete.outcome == 'success'
         with:
           name: nightly-docs-completed-scan-${{ matrix.shard }}
-          path: ${{ runner.temp }}/nightly-docs-completed.json
+          path: ${{ runner.temp }}/nightly-docs-completed-${{ matrix.shard }}.json
           if-no-files-found: error
           retention-days: 14
 
@@ -458,19 +464,16 @@ jobs:
           pattern: nightly-docs-scan-*
           path: ${{ runner.temp }}/nightly-docs-scans
           merge-multiple: true
+      # Each completion file is named by shard, so merging keeps every one.
+      # Without merging, a pattern that matches a single artifact extracts it
+      # straight into the path, and run 49258097321 lost its only follow-up.
       - uses: actions/download-artifact@v5
         with:
           pattern: nightly-docs-completed-scan-*
-          path: ${{ runner.temp }}/nightly-docs-completed-scans
-          merge-multiple: false
-      - name: Collect validated completion results
-        run: |
-          mkdir -p "$RUNNER_TEMP/nightly-docs-completed"
-          for file in "$RUNNER_TEMP"/nightly-docs-completed-scans/*/*.json; do
-            [ -f "$file" ] || continue
-            shard=$(basename "$(dirname "$file")")
-            cp "$file" "$RUNNER_TEMP/nightly-docs-completed/$shard.json"
-          done
+          path: ${{ runner.temp }}/nightly-docs-completed
+          merge-multiple: true
+      - name: Ensure the completion directory exists
+        run: mkdir -p "$RUNNER_TEMP/nightly-docs-completed"
       - name: Combine scans and defer duplicate or conflicting concerns
         id: plan
         env:

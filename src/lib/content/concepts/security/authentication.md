@@ -54,7 +54,7 @@ Track all control plane operations for security monitoring and compliance.
 |--------|----------|---------------|
 | **Control plane JWT/OIDC** | Enterprise SSO integration with identity providers (admin routes) | `--jwt-issuer`, `--jwt-audience` |
 | **Control plane API keys** | Service accounts and programmatic access (admin routes) | `--control-plane-api-keys` |
-| **Data plane API key** | Shared bearer token gating data plane routes; also the default API key of startup and discovered workers | `--api-key` |
+| **Data plane API key** | Shared bearer token gating data plane routes; also the default API key of startup and discovered workers, except gRPC workers | `--api-key` |
 | **Data plane tenant keys** | Per-tenant bearer tokens for data plane routes, each resolving to its own tenant identity | `--tenant-api-key` |
 
 ### When to Use Each Method
@@ -374,10 +374,12 @@ smg \
    (or a `--tenant-api-key` key). Requests without a valid token receive
    `401 Unauthorized`. Public routes such as `/health` and `/v1/models`
    stay open.
-2. **Becomes the API key of startup and discovered workers.** Workers from
-   `--worker-urls` (and from `--prefill` and `--decode`) and workers that
-   Kubernetes service discovery registers get the `--api-key` value as
-   their worker API key. A worker added through `POST /workers` uses only
+2. **Becomes the API key of startup and discovered workers — except gRPC
+   workers.** Workers from `--worker-urls` (and from `--prefill` and
+   `--decode`) and workers that Kubernetes service discovery registers get
+   the `--api-key` value as their worker API key; a `grpc://` worker is
+   handed none, and a discovered pod that answers gRPC registers without
+   one. A worker added through `POST /workers` uses only
    the `api_key` in its own spec; SMG logs a warning when one arrives
    without a key while `--api-key` is set.
 
@@ -387,11 +389,14 @@ What reaches a worker depends on the path:
 |------|--------------------------|
 | HTTP regular router | The client's `Authorization` header as sent, else the worker's API key as `Authorization: Bearer <key>`. A matched gateway key (`--api-key` or a tenant key) is removed at authentication, so the worker receives its own API key or, when it has no key, no `Authorization` header at all. |
 | HTTP PD router | The client's allowlisted headers on both the prefill and the decode request, with the same `Authorization` precedence as the regular router: the client's header when one reaches the router, else each worker's own API key as `Authorization: Bearer <key>`. |
-| gRPC and ZMQ workers | No API key and no `Authorization` metadata. |
+| gRPC workers | Never the gateway's `--api-key`. A gRPC worker registered with its own `api_key` receives it as `Authorization: Bearer <key>` metadata on every gRPC call — generation, health checks, load queries, and KV-event subscriptions alike — in clear text, since the worker channel is plaintext. Without a key in its spec, no `Authorization` metadata. |
+| ZMQ workers | No API key and no `Authorization` metadata. |
 | SMG's own calls to HTTP workers (health checks, metadata discovery, load polling) | The worker's API key, as `Authorization: Bearer <key>`. |
 | External providers | See [External Providers](../../getting-started/external-providers.md#api-key-handling). |
 
-Service discovery registers each pod as a bare `host:port`, so SMG reaches it over plain HTTP (or plaintext gRPC), and a worker API key crosses the network unencrypted.
+A gRPC worker can carry a key only from its own spec, and only with an explicit `grpc://` URL, which selects the plaintext worker channel — the key travels in clear text. A keyed registration is otherwise refused: one with a `grpcs://` URL (or an `https://` URL on a gRPC worker), because the gRPC worker channel does not support authenticated TLS; one with a bare `host:port` address that turns out to answer gRPC, because the plaintext channel must be selected explicitly; and one whose key cannot travel in a gRPC header (a value ending in a space or tab, or holding a control character other than a tab).
+
+Service discovery registers each pod as a bare `host:port`, so SMG reaches it over plain HTTP (or plaintext gRPC). A pod that answers HTTP gets the `--api-key` value as its worker key, which then crosses the network unencrypted; a pod that answers gRPC registers without a key.
 
 This is useful when:
 
@@ -645,7 +650,7 @@ A directory that cannot be watched fails the start with an error naming `--secre
 
 Requests already in flight finish under the keys they were admitted with; every request after the swap is checked against the new set. A reload never turns authentication on or off — an empty key file is refused, so a plane keyed at start stays keyed — and it covers only the API keys the gateway accepts:
 
-- The shared key the gateway **sends upstream** is not rotated: startup and discovered workers keep the start's `--api-key` value as their worker key until a restart. A reload changes only what the gateway accepts from clients, so rotate a secret the gateway shares with its workers by restarting the gateway.
+- The shared key the gateway **sends upstream** is not rotated: startup and discovered HTTP workers keep the start's `--api-key` value as their worker key until a restart. A reload changes only what the gateway accepts from clients, so rotate a secret the gateway shares with its workers by restarting the gateway.
 - TLS certificates, private keys and CA bundles are not re-read by the route; under `--secrets-auto-reload` the gateway watches them and loads a changed file in place, as [Automatic Reload](#automatic-reload) describes ([Configure TLS](../../getting-started/tls.md)).
 - The store connection URLs (`--postgres-db-url-file`, `--redis-url-file`) are read once at startup.
 

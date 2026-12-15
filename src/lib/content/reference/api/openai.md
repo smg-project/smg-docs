@@ -1113,11 +1113,13 @@ or a rule over the whole request:
 
 | Failure | `code` |
 |---------|--------|
-| The body is not valid JSON | `invalid_json` |
+| The body is not valid JSON, or its objects and arrays nest more than 127 levels | `invalid_json` |
 | The body does not match the request schema | `missing_required_parameter`, `unknown_parameter`, `invalid_type` (a value of the wrong shape, including a non-object body), `invalid_value` (a value outside an enumeration), or `integer_below_min_value` (a negative integer where the field cannot be negative) |
 | A field crosses a documented bound | The kind of value and the bound crossed: `integer_above_max_value`, `decimal_below_min_value`, `string_above_max_length`, `empty_array`, ... |
 | A cross-field or [provider-profile](#provider-profiles) rule fails | The rule's own code: `stream_options_requires_stream`, `tool_choice_requires_tools`, `mutually_exclusive_parameters`, ... |
 | The `Content-Type: application/json` header is missing, the body is not the valid gzip stream its `Content-Encoding` names (see [Compressed Request Bodies](#compressed-request-bodies)), or the body fails to parse for any other reason | `json_parse_error` |
+
+Objects and arrays in the body may nest at most 127 levels, counting the request object itself. A deeper body is refused as `invalid_json` before any field is validated, with a syntax-error message naming the exceeded recursion limit.
 
 A `401` from API-key authentication has an empty body. Errors from HTTP workers are
 relayed with the worker's status and body. An external provider's error is relayed under
@@ -1130,7 +1132,7 @@ itself produced the error.
 
 | Status | `code` | Returned when |
 |--------|--------|---------------|
-| 400 | `invalid_json` | The body is not valid JSON |
+| 400 | `invalid_json` | The body is not valid JSON, or its objects and arrays nest more than 127 levels, counting the request object itself; a too-deep body is refused before any field is validated, with a syntax-error message naming the exceeded recursion limit |
 | 400 | `missing_required_parameter`, `unknown_parameter`, `invalid_type`, `invalid_value`, `integer_below_min_value` | The body does not match the request schema; `param` names the field when one is known |
 | 400 | `integer_above_max_value`, `decimal_below_min_value`, `string_above_max_length`, `empty_array`, ... | A field is outside its documented bounds; the code names the kind of value and the bound crossed, `param` the field |
 | 400 | The rule's code | A cross-field rule (`stream_options_requires_stream` for `stream_options` without `stream`, `top_logprobs_requires_logprobs`, `tool_choice_function_not_found` for a `tool_choice` naming a missing tool, `json_schema_schema_not_object` for a non-object `json_schema`, ...) or a [provider-profile](#provider-profiles) rule failed |

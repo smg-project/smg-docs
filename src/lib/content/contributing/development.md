@@ -820,6 +820,7 @@ The integration tests bind fixed local ports. Make sure no other test run (from 
 
 - CI uses Rust 1.100.0, the version `rust-toolchain.toml` pins for the checkout. A `rustup override` or a `+<toolchain>` argument bypasses the pin and can report different lints.
 - CI lints with `--all-features` and also lints the self-hosted-only and Anthropic-only builds.
+- The `rust-aarch64` job lints `llm-multimodal` and `kv-index` on an arm64 runner, where their AArch64-only code compiles. An x86_64 machine never builds that code, so a lint in it surfaces only in that job; [CI at a Glance](#ci-at-a-glance) lists the commands to reproduce it on an arm64 machine.
 - `-D warnings` turns every `warn`-level workspace lint into an error.
 
 ---

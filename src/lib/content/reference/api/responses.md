@@ -816,8 +816,8 @@ The stream closes after the terminal event. Streams from HTTP workers are relaye
 worker sends them. Unlike Chat Completions, a Responses stream normally has no
 `data: [DONE]` sentinel.
 
-The exception is an external OpenAI-compatible provider request that declares tools SMG
-executes itself (MCP tools or MCP-backed built-ins): its stream ends with exactly one
+The exception is a request to an external OpenAI-compatible provider carrying tools SMG
+executes itself (MCP tools or MCP-backed built-ins): the stream ends with exactly one
 `data: [DONE]`, sent by SMG after the terminal event. A sentinel the provider sends is
 never relayed, so a client that stops reading at the first `data: [DONE]` has already
 seen the terminal event.

@@ -103,7 +103,7 @@ When SMG calls an engine, it sends:
 - The request method, the engine path, the query string without `selector`, and the body bytes, unchanged, to the worker's [control endpoint](#control-endpoints).
 - The caller's `Content-Type`, or `application/json` when the request has a body but no content type.
 - Only the `x-request-id`, `traceparent`, and `tracestate` headers from the caller. The caller's `Authorization` header is never forwarded.
-- The worker's own API key, if it has one, as `Authorization: Bearer <key>`. Workers added with `--worker-urls` or service discovery use `--api-key`; `POST /workers` takes an `api_key` field.
+- The worker's own API key, if it has one, as `Authorization: Bearer <key>`. Workers added with `--worker-urls` or service discovery use `--api-key`, except gRPC workers, which get no key; `POST /workers` takes an `api_key` field.
 
 Calls to an HTTP worker go through the HTTP client SMG already negotiated for it, so they keep its HTTP version, TLS identity and CA roots, and connection pool settings. Calls to a gRPC or ZMQ worker's control endpoint use a shared HTTP/1.1 client built from the worker's pool settings, with the same TLS identity and CA roots as SMG's other upstream clients.
 

@@ -8,6 +8,7 @@ from itertools import zip_longest
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -602,6 +603,37 @@ def previous_pending(repo, branch, context):
     return pending_from_report(previous_report(repo, branch, context), context)
 
 
+PR_MARKERS = re.compile(r'<!-- (?:nightly-docs|docs-release-sync|smg-doc-sync):[^\n]*? -->')
+SUMMARY_LIMIT = 300
+
+
+def scan_prs(prs):
+    """Show scans each closed PR's identity and markers, not its whole body.
+
+    Closed-PR bodies were 2.3 MB of every 4.4 MB scan context by December
+    2026 and grow with each PR, leaving less room and costing every turn that
+    rereads them. Duplicate and publication guards keep using the full bodies
+    in the unscoped context. Open PRs keep their bodies: they hold pages and
+    describe pending changes.
+    """
+    slim = []
+    for pr in prs:
+        if pr['state'] == 'open':
+            slim.append(pr)
+            continue
+        body = pr.get('body') or ''
+        prose = [part.strip() for part in re.split(r'\n\s*\n', PR_MARKERS.sub('', body))
+                 if part.strip() and not part.lstrip().startswith('#')]
+        summary = ' '.join(prose[0].split()) if prose else ''
+        if len(summary) > SUMMARY_LIMIT:
+            summary = summary[:SUMMARY_LIMIT].rstrip() + '...'
+        slim.append({key: pr[key] for key in
+                     ('number', 'title', 'state', 'merged', 'branch', 'files', 'release_deferred')
+                     if key in pr}
+                    | {'markers': PR_MARKERS.findall(body), 'summary': summary})
+    return slim
+
+
 def scan_context(context, slug, assignments, backlog=0):
     # Path ownership is a prioritization hint, not a source-attribution boundary.
     # Cross-cutting wiring (e.g. app_context.rs enabling MCP config) can introduce
@@ -623,6 +655,7 @@ def scan_context(context, slug, assignments, backlog=0):
               if k not in ('commit_ledger', 'backlog_batches', 'publication_attempts',
                            'max_prs', 'requested_max_prs')}
     return {**shared, 'proposal_limit': docs.MAX_PRS,
+            "existing_prs": scan_prs(context.get('existing_prs', [])),
             "code_history": [f"{i}: {line}" for i, line in enumerate(history, 1)],
             "release_audit_candidates": audit_candidates,
             "pending_concerns": visible_pending(context, slug, backlog),

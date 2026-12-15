@@ -655,6 +655,20 @@ class TraceTests(unittest.TestCase):
             with self.subTest(outcome=outcome, last=messages[-1:]), self.assertRaises(ValueError):
                 self.accept(messages, outcome)
 
+    def test_failed_trace_names_its_error(self):
+        error = "API Error: Claude's response exceeded the 64000 output token maximum."
+        messages = [{'type': 'assistant', 'message': {'id': 'a', 'stop_reason': 'tool_use'}},
+                    {'type': 'assistant', 'message': {'id': 'b', 'stop_reason': 'stop_sequence'}},
+                    {'type': 'result', 'subtype': 'success', 'is_error': True, 'num_turns': 154,
+                     'duration_ms': 4007012, 'result': error}]
+        with self.assertRaises(ValueError) as raised:
+            self.accept(messages, 'failure')
+        self.assertEqual(str(raised.exception),
+                         'Claude did not finish successfully: type=result; subtype=success; is_error=True; '
+                         f'num_turns=154; duration_ms=4007012; result={json.dumps(error)}; '
+                         'assistant_rounds=2; last_stop_reason=stop_sequence')
+        self.assertEqual(docs.trace_failure([], None), 'last message is NoneType, not a result')
+
     def test_recovered_review_exposes_its_structured_verdict(self):
         verdict = {'accurate': True, 'reason': 'ok', 'reviewed_pages': ['a.md']}
         result = {'type': 'result', 'subtype': 'success', 'is_error': False,

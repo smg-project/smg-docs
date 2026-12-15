@@ -812,9 +812,15 @@ event: response.completed
 data: {"type":"response.completed","sequence_number":8,"response":{"id":"resp_abc123","object":"response","created_at":1705312345,"status":"completed","model":"meta-llama/Llama-3.1-8B-Instruct","output":[...],"usage":{"input_tokens":10,"output_tokens":8,"total_tokens":18},...}}
 ```
 
-The stream closes after the terminal event. Unlike Chat Completions, a Responses stream
-has no `data: [DONE]` sentinel. Streams from HTTP workers are relayed as the worker sends
-them.
+The stream closes after the terminal event. Streams from HTTP workers are relayed as the
+worker sends them. Unlike Chat Completions, a Responses stream normally has no
+`data: [DONE]` sentinel.
+
+The exception is a request to an external OpenAI-compatible provider that carries tools
+SMG executes itself (MCP tools or MCP-backed built-ins): its stream ends with exactly one
+`data: [DONE]`, sent by SMG after the terminal event. A sentinel the provider sends is
+never relayed, so the first `data: [DONE]` a client sees always marks the end of the
+stream, never the end of an intermediate model turn of the tool loop.
 
 **Paired item events.** Every item opens with `response.output_item.added` and closes with
 `response.output_item.done`, with its content events in between:

@@ -105,6 +105,7 @@ Checked on every document the gateway takes in — the startup file before any t
 
 - `default_policy` must **not** set `tenant_key`; every entry under `tenants` **must**.
 - Tenant keys must be non-empty, have no surrounding whitespace, be unique across `tenants`, and be a canonical serving-path tenant key: `auth:<id>`, `header:<id>`, `ip:<address>`, or exactly `anonymous` — a bare ID copy-pasted without its prefix is rejected rather than silently never matching.
+- The `<id>` after `auth:` or `header:` must be 1 to 200 bytes (the prefix is not counted) with no surrounding whitespace of its own, and a `header:` ID may only use printable ASCII and tabs — what an HTTP header value decodes to. No live caller's key exceeds these bounds, so a key outside them could never match a request.
 - The address in an `ip:` tenant key must be a valid IP address written in its canonical form. A key whose address doesn't parse (`ip:not-an-address`) is rejected, and so is a parseable but non-canonical spelling such as an uppercased or expanded IPv6 address: `ip:2001:DB8::1` is refused because it could never match `ip:2001:db8::1`, the compressed lowercase form the gateway resolves a request's address to.
 - A `header:` tenant key requires `--trust-tenant-header`, since without it no request resolves to a `header:` tenant.
 - `tokens_per_minute` and `requests_per_minute` must be `> 0`, on every scope (`default_policy`, each tenant, each model rule).

@@ -89,7 +89,7 @@ Under [Grand Central](../concepts/routing/load-balancing.md#grand-central) (`--g
 The startup error names the flag that makes the pair wait and the ways out: switch the scheduler off; set no prefill cap and pass `--disable-pd-admission` or `--pd-admission-wait-secs 0`; or supply a `--policy-spec` whose admission holds requests by priority in its `queues`, in the scheduler's place. With no prefill cap set, three setups start with the scheduler and Grand Central both on: a regular (non-disaggregated) gateway outside IGW mode, a PD pair over HTTP (where the decode admission holds nothing), and a gateway under a controller (`--grand-central-address`).
 
 !!! warning "Startup behavior"
-    With the scheduler enabled, a bad configuration **stops the gateway at startup** with an error naming the field and the problem: a YAML file that cannot be read or parsed (including an unknown key), an unknown class name in the file or in `--priority-scheduler-default-max-class`, or a value that fails [validation](#validation). The one case that does not stop startup is capacity: if the configured reservation floors + shares sum to more than the fleet's initial live capacity, the gateway logs at `ERROR` and **falls back to legacy admission** — a too-small fleet does not take the data plane down.
+    With the scheduler enabled, a bad configuration **stops the gateway at startup** with an error naming the field and the problem: a YAML file that cannot be read or parsed (including an unknown key), an unknown class name in the file or in `--priority-scheduler-default-max-class`, a `tenant_policies` key [no request can match](#tenant-keys), or a value that fails [validation](#validation). The one case that does not stop startup is capacity: if the configured reservation floors + shares sum to more than the fleet's initial live capacity, the gateway logs at `ERROR` and **falls back to legacy admission** — a too-small fleet does not take the data plane down.
 
 ---
 
@@ -114,8 +114,9 @@ classes:
     starvation_threshold_secs: 120
     can_preempt: false
 
-# Per-tenant priority ceiling. Tenants not listed use
-# --priority-scheduler-default-max-class.
+# Per-tenant priority ceiling, keyed by canonical tenant key and matched
+# exactly (see Tenant policy below). Tenants not listed use
+# --priority-scheduler-default-max-class; there is no wildcard key.
 tenant_policies:
   "auth:acme":
     max_class: interactive
@@ -159,7 +160,9 @@ At startup the gateway validates, for every class:
 - `starvation_threshold_secs > 0`
 - `reserved_per_slot` finite and ≥ 0
 
-A validation failure is a startup error naming the class and the field: the gateway refuses to start rather than falling back to legacy admission.
+It also checks every `tenant_policies` key against the [tenant-key rules](#tenant-keys): a key no request can resolve to — a bare ID without its prefix, a `"*"` wildcard, a `header:` key without `--trust-tenant-header`, a non-canonical IP spelling — would make its policy silently never apply, so one error lists every such key instead.
+
+A validation failure is a startup error naming the field at fault: the gateway refuses to start rather than falling back to legacy admission.
 
 Capacity is checked separately, against the live fleet. If the effective reservations exceed the fleet's *initial* capacity, the gateway logs at `ERROR` and [falls back to legacy admission](#enabling-the-scheduler) — the one scheduler failure that does not stop startup. A later capacity shrink never triggers that fallback: reservations are recomputed for the new capacity, and if they no longer fit, every class is scaled down proportionally — each keeps the same fraction of what it asked for, with the rounding remainder left unreserved and shared by every class.
 
@@ -172,11 +175,26 @@ A tenant's priority ceiling is resolved per request:
 1. If the tenant key appears in `tenant_policies`, its `max_class` is used.
 2. Otherwise the gateway-wide `--priority-scheduler-default-max-class` applies.
 
-The resolved `max_class` is the upper bound for the [tenant clamp](#tenant-clamp). Tenant keys are the same keys the gateway uses elsewhere for tenancy (for example `auth:acme`).
+The resolved `max_class` is the upper bound for the [tenant clamp](#tenant-clamp).
 
 | Field | Type | Meaning |
 |-------|------|---------|
 | `max_class` | `system` \| `interactive` \| `default` \| `bulk` | Highest class this tenant may be admitted under. A request's effective class is `min(header_class, max_class)`. |
+
+### Tenant keys
+
+`tenant_policies` is keyed by the canonical tenant key the gateway resolves a request to — the same keys used for [tenant rate limiting](tenant-rate-limiting.md) — and a request's key is looked up by **exact match**. There is no pattern or wildcard form: `"*"` is not a tenant key and matches no caller; the ceiling for unlisted tenants is `--priority-scheduler-default-max-class`.
+
+A key must be one of the four forms a serving request can resolve to:
+
+- `auth:<id>` — an authenticated caller: the tenant ID of a `--tenant-api-key` caller (`auth:acme`), or `auth:` followed by the hex SHA-256 of the shared `--api-key`.
+- `header:<value>` — a trusted tenant header's value. These keys require `--trust-tenant-header`: without the flag no request resolves to a `header:` tenant, so the key is refused.
+- `ip:<address>` — an unauthenticated caller's address, written canonically: `ip:2001:db8::1` is a key, but the expanded `ip:2001:0db8::1` is refused, because no request's key spells the address that way.
+- `anonymous` — exactly this string, for callers with no resolved identity.
+
+The `<id>` or `<value>` after the prefix must be 1 to 200 bytes (the prefix is not counted) with no surrounding whitespace, and a `header:` value may only use printable ASCII and tabs — what an HTTP header value decodes to. No live caller's key exceeds these bounds, so a key outside them could never match a request.
+
+With `--priority-scheduler-enabled`, a `tenant_policies` key that breaks any of these rules **stops the gateway at startup**: the error lists every offending key and the rules above, rather than leaving a policy that silently never applies.
 
 ---
 

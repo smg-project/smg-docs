@@ -109,7 +109,7 @@ Launching SMG with [`--dp-aware`](../reference/configuration.md#data-parallelism
 
 ### Alternative: launch a vLLM worker
 
-vLLM works the same way: in SMG gRPC mode, a worker launched without `--kv-events-config` already publishes — the servicer turns vLLM's ZMQ publisher on at a port found free on the host, and `SMG_VLLM_SERVICER_KV_EVENTS=0` leaves it off. Pass `--kv-events-config` to pin the endpoint and enable gap replay:
+vLLM works the same way: in SMG gRPC mode, a worker whose ranks share one host already publishes when launched without `--kv-events-config` — the servicer turns vLLM's ZMQ publisher on at a port found free on the host, and `SMG_VLLM_SERVICER_KV_EVENTS=0` leaves it off. A [multi-node data-parallel worker](grpc-workers.md#vllm-multi-node-data-parallelism) is the exception: a port probed free on the leader means nothing on the other nodes, so its automatic publisher stays off and publishing needs an explicit `--kv-events-config`. Pass `--kv-events-config` to pin the endpoint and enable gap replay:
 
 ```bash
 pip install "smg-grpc-servicer[vllm]"
@@ -131,6 +131,8 @@ Event-driven routing needs the worker in SMG gRPC mode (`--grpc`; `pip install "
 | `publisher: "zmq"` | Selects the ZMQ publisher the servicer reads. Recent vLLM versions default to it once events are enabled. |
 | `endpoint` / `topic` | As for SGLang; keep the wildcard `tcp://*:PORT` form. With data parallelism the port is `endpoint` port + `dp_rank`, and the servicer subscribes to every rank. |
 | `replay_endpoint` | As for SGLang: the servicer fills gaps in each rank's events from it before forwarding later batches; without it, a missed batch costs the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)). Each rank serves replay on `replay_endpoint` port + `dp_rank`. |
+
+Those wildcard fixed-port endpoints suit a worker whose ranks share one host. On a [multi-node data-parallel worker](grpc-workers.md#vllm-multi-node-data-parallelism) the endpoint must be exactly `"tcp://*:0"`: each node binds an ephemeral port on its own reachable IP (`VLLM_HOST_IP` overrides the detection) and reports the concrete address at the engine handshake, and the servicer subscribes to each rank's reported endpoint instead of offsetting ports. A fixed port, a loopback or concrete host, or a node-local scheme fails the worker's startup; the full rules, `replay_endpoint` included, are in that section.
 
 SMG learns the block size from the `BlockStored` events themselves; set SMG's `--block-size` to vLLM's `--block-size` so the approximate token tree uses the same pages.
 
@@ -243,7 +245,7 @@ INFO KV event stream connected worker_url=grpc://worker-1:50051 start_seq=0
 
 If you do not see the first line with `kind=Events` for a worker, the worker is not a gRPC worker, or the policy that places it is not `cache_aware`. The placing policy is the model's (`--policy`, or the first worker's `policy` label) for a regular worker, and the role's `--prefill-policy`, `--decode-policy` or `--encode-policy` — not the model's — for a prefill, decode or encode worker. The same line with `kind=Loads` announces a stream of the worker's load records alone, not a KV-event subscription.
 
-If events are disabled on the worker — an explicit `--kv-events-config` without a ZMQ publisher, the worker's `SMG_<ENGINE>_SERVICER_KV_EVENTS=0`, or a TokenSpeed hybrid model on an engine whose KV events carry no cache group — the servicer rejects the stream and SMG stops trying:
+If events are disabled on the worker — an explicit `--kv-events-config` without a ZMQ publisher, the worker's `SMG_<ENGINE>_SERVICER_KV_EVENTS=0`, a [multi-node data-parallel vLLM worker](grpc-workers.md#vllm-multi-node-data-parallelism) launched without an explicit `--kv-events-config`, or a TokenSpeed hybrid model on an engine whose KV events carry no cache group — the servicer rejects the stream and SMG stops trying:
 
 ```text
 WARN Backend does not implement SubscribeKvEvents, disabling KV event subscription for this worker worker_url=grpc://worker-1:50051

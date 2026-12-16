@@ -217,7 +217,7 @@ SMG_VLLM_SERVICER_IMPL=python python -m vllm.entrypoints.grpc_server \
 
 When both are set, the flag wins: the parsed `--servicer-impl` is read ahead of the environment, and the decision is written back to `SMG_VLLM_SERVICER_IMPL` so the worker's own guard agrees with it. A `VLLM_PLUGINS` setting that leaves out the `smg-servicer` plugin only removes the flag; the environment variable works regardless.
 
-In Rust mode, the servicer starts vLLM's engine core processes from its own process — the same cores `vllm serve --headless` would start, built from the launcher's parsed arguments — and talks to them over a same-host ZMQ connection; Python keeps only the process lifecycle. That ZMQ hop is inside the worker — the gateway still connects over `grpc://`, so this is not the [ZMQ direct backend](zmq-workers.md). The gateway cannot tell the two implementations apart.
+In Rust mode, the servicer starts vLLM's engine core processes from its own process — the same cores `vllm serve --headless` would start, built from the launcher's parsed arguments — and talks to them over a same-host ZMQ connection (over TCP instead when the [data-parallel ranks span hosts](#vllm-multi-node-data-parallelism)); Python keeps only the process lifecycle. That ZMQ hop is inside the worker — the gateway still connects over `grpc://`, so this is not the [ZMQ direct backend](zmq-workers.md). The gateway cannot tell the two implementations apart.
 
 Two launches run vLLM's headless launcher in a spawned child process instead of starting the cores from the servicer: the worker ranks of a multi-node engine, and the `ray` data-parallel backend. Otherwise the servicer sets vLLM's `VLLM_WORKER_MULTIPROC_METHOD` to `spawn` unless the environment already sets it, so the cores are spawned rather than forked; an explicit other value is kept, with a logged warning. One core's exit ends the engine: the servicer shuts the remaining cores down and the worker exits with code 1.
 
@@ -246,7 +246,56 @@ Because the servicer's ZMQ connection to the engine cores bypasses vLLM's own fr
 - **Media positions**: a prompt position an attached media item fills may hold any ID up to the tokenizer's largest, added tokens included, even past the model's vocabulary — some multimodal models' placeholder token lies there, and the position takes the item's embedding instead of an embedding-table row. Asking for `prompt_logprobs` removes the allowance: it scores every prompt ID after the first against the model's logits, so such a placeholder is then refused.
 - **PD decode leg**: in [PD disaggregation](pd-disaggregation.md), a single-sample (`n` of 1) request claiming `do_remote_prefill: true`, on a worker whose KV connector pulls the prompt's KV on that claim (NIXL, Mooncake or MoRIIO as `kv_consumer` or `kv_both`), has its prompt held to that same tokenizer bound: it carries the prefill side's expanded prompt, and the pulled KV supplies those positions. Only the trailing tokens the engine still computes itself (at least the last; more under a speculative drafter's prefill lookahead) keep the model's bound. On any other connector configuration the claim changes nothing, and `prompt_logprobs` restores the ordinary bounds here too.
 
-`SubscribeKvEvents` relays vLLM's ZMQ KV-event publisher, which the servicer turns on by itself — on this path as on the Python one — when the launcher is given no `--kv-events-config`, at a port found free on the host rather than vLLM's fixed default, so two engines on one host do not collide. An explicit `--kv-events-config` is kept exactly as given, whether it names an endpoint or turns publishing off; without one, `SMG_VLLM_SERVICER_KV_EVENTS=0` in the worker's environment leaves the publisher off. With the publisher off, `SubscribeKvEvents` answers `UNIMPLEMENTED`. See [KV Events Cache-Aware Routing](kv-events-cache-aware.md).
+`SubscribeKvEvents` relays vLLM's ZMQ KV-event publisher, which the servicer turns on by itself — on this path as on the Python one — when the launcher is given no `--kv-events-config`, at a port found free on the host rather than vLLM's fixed default, so two engines on one host do not collide. An explicit `--kv-events-config` is kept exactly as given, whether it names an endpoint or turns publishing off; without one, `SMG_VLLM_SERVICER_KV_EVENTS=0` in the worker's environment leaves the publisher off. With the publisher off, `SubscribeKvEvents` answers `UNIMPLEMENTED`. On a [multi-node data-parallel launch](#vllm-multi-node-data-parallelism) the automatic publisher stays off, and publishing needs an explicit `--kv-events-config` whose endpoint is exactly `"tcp://*:0"`. See [KV Events Cache-Aware Routing](kv-events-cache-aware.md).
+
+### vLLM Multi-Node Data Parallelism
+
+A vLLM gRPC worker can run its data-parallel ranks across hosts behind one gRPC endpoint. The Rust servicer on the leader node serves the whole engine: it binds the engine handshake at `tcp://<address>:<port>` instead of the same-host IPC wire, starts the leader's own engine cores, and waits for every rank — the remote nodes' included — to dial in before the worker serves (the startup bounds `SMG_VLLM_SERVICER_STARTUP_TIMEOUT_SECS` and `SMG_VLLM_SERVICER_STARTUP_CEILING_SECS` cover that wait). The gateway still connects to `--host` and `--port` over `grpc://` as usual.
+
+On the leader node, give the launch the engine's full width, the leader's share of it, and the TCP endpoint remote engine cores dial:
+
+```bash
+python -m vllm.entrypoints.grpc_server \
+  --model meta-llama/Llama-3.1-8B-Instruct \
+  --host 0.0.0.0 \
+  --port 50051 \
+  --data-parallel-size 4 \
+  --data-parallel-size-local 2 \
+  --data-parallel-address 10.0.0.5 \
+  --data-parallel-rpc-port 13345
+```
+
+Start the remaining ranks on the other nodes with vLLM's own headless launcher, aimed at the same address and port; `--data-parallel-start-rank` names each node's first rank:
+
+```bash
+vllm serve meta-llama/Llama-3.1-8B-Instruct \
+  --headless \
+  --data-parallel-size 4 \
+  --data-parallel-size-local 2 \
+  --data-parallel-start-rank 2 \
+  --data-parallel-address 10.0.0.5 \
+  --data-parallel-rpc-port 13345
+```
+
+The launcher resolves the data-parallel flags on the leader as follows, failing startup on an invalid or conflicting value:
+
+| Flag | Meaning on the leader |
+|---|---|
+| `--data-parallel-size` | The engine's full data-parallel width, across every node. |
+| `--data-parallel-size-local` | How many of those ranks the leader runs. A value equal to the full size — or a `--data-parallel-size` of 1 — keeps the same-host IPC launch; a value above the size fails startup. |
+| `--nnodes` | Stands in for an unset `--data-parallel-size-local`: a size that divides evenly over the nodes gives each node `size ÷ nodes` ranks; a node count that is itself a multiple of the size, with the total parallel world size (data × tensor × pipeline × prefill-context) dividing evenly over the nodes, gives the leader one rank. Any other combination fails startup and asks for an explicit `--data-parallel-size-local`. |
+| `--data-parallel-address` | A bare host or IP every node can reach — IPv4, a hostname, or an IPv6 literal (brackets accepted). A scheme, path, port or userinfo is refused, as are loopback and wildcard addresses. |
+| `--data-parallel-rpc-port` | The TCP port the handshake binds, 1–65535, and required: `SMG_VLLM_SERVICER_HANDSHAKE_PORT` stands in when the flag is unset, and setting both to different ports fails startup. It must differ from the worker's gRPC and metrics ports. |
+
+The leader is rank 0: `--data-parallel-start-rank` and `--node-rank` must be 0 or unset on the gRPC launch — higher ranks belong on the headless nodes. Not supported: `--data-parallel-hybrid-lb`, `--data-parallel-external-lb` and `--data-parallel-rank` (one servicer fronts the whole group), `--data-parallel-backend ray` (its engine actors skip the leader's TCP handshake; use `mp`), and an `ECMooncakeConnector` encoder-cache consumer (remote ranks' encoder-cache endpoints cannot be derived from the leader's single `ec_ip`).
+
+For an MoE model, whose data-parallel ranks step together through one process group, the launcher reads vLLM's rendezvous facts off the leader's parallel config — `data_parallel_master_ip`, `data_parallel_master_port` and `data_parallel_size`, plus the master-port list and coordinator-store port where the installed vLLM has them — and the servicer hands them to every rank, remote and local, in the engine handshake, so all engine cores join the same rendezvous. The fields are validated when the server starts: an empty master IP, a port outside its range, or a size that does not match the engine count fails with an error naming the field. A dense model's ranks run independently, and no rendezvous is sent.
+
+On a multi-node launch the automatic KV-event publisher stays off: a port probed free on the leader means nothing on the other nodes. Without an explicit `--kv-events-config` nothing publishes — the start log says `KV event publishing left off: multi-node data-parallel worker nodes run on separate hosts ...` — and `SubscribeKvEvents` answers `UNIMPLEMENTED`. To publish, pass a `--kv-events-config` that names `"endpoint": "tcp://*:0"` explicitly: vLLM then binds an ephemeral port on each node's own reachable IP (set `VLLM_HOST_IP` on a node whose detected IP is not the reachable one) and reports the concrete address at the handshake, and the servicer subscribes to each rank's reported publisher, keeping each rank's own topic.
+
+Any other endpoint is refused at startup with a message saying why it cannot be both bound and dialed across nodes: a fixed-port wildcard or a loopback host resolves to the wrong host for remote ranks, a concrete IPv4 or hostname address makes vLLM's publisher connect instead of bind (leaving nothing to subscribe to), a fixed IPv6 endpoint does not get ZMQ's IPv6 mode, port 0 on a concrete host is never resolved, and `ipc://` or `inproc://` is node-local. A `replay_endpoint` may be `"tcp://*:0"` too, or a fixed non-loopback IPv4 or hostname `tcp://` address whose per-rank port range — its port through port + local ranks − 1 — stays within 1–65535 and clear of the worker's gRPC and metrics ports. The range must avoid the handshake port as well, unless the replay address and `--data-parallel-address` are two different IP literals and so cannot be the same host. A config that turns publishing off, or names a publisher other than `zmq`, is accepted as given.
+
+Until the handshake completes, `SubscribeKvEvents` answers `UNAVAILABLE` — the publishers' addresses are not yet known — and the gateway's KV-event monitor retries rather than giving up. A rank whose reported endpoint cannot be dialed across hosts, a group where only some ranks report a publisher, or two ranks reporting the same endpoint leaves the relay uninstalled: a warning says why, and `SubscribeKvEvents` answers `UNIMPLEMENTED`. See [KV Events Cache-Aware Routing](kv-events-cache-aware.md) for what the relay feeds.
 
 ### Rust SGLang Servicer
 

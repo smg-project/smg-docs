@@ -139,6 +139,8 @@ The event's own fields (`message` and any structured fields) sit at the top leve
 
 Every request that matches a route on the main listener is logged inside an `http_request` span that carries `method`, `path`, `version`, `request_id` and, when tracing is on, `trace_id`, plus `status_code` and `latency` (microseconds) once the response is ready. That is the whole access record: no headers, no bodies, no prompts, and the path without its query string (a credential a client puts in a query parameter does not reach the log). `--access-log-fields` adds named optional fields to the record; see [Optional Access-Log Fields](#optional-access-log-fields) for what each one records, and the [Configuration Reference](../reference/configuration.md#logging-configuration) for the flag. When a Symphony table reads the response's output and the reading is not clean, the span also records [`symphony.*` fields](#symphony-outcome-fields).
 
+When the client authenticates with [inbound mTLS](tls.md#require-client-certificates-inbound-mtls), the `http_request` span also records the verified certificate's identity as `client_cert_subject` (the subject distinguished name) and `client_cert_spiffe_uri` (the first `spiffe://` URI subject alternative name, when the certificate carries one); see [Client Identity](tls.md#client-identity).
+
 | Target | Level | Message | When |
 |--------|-------|---------|------|
 | `smg::request` | INFO | `started processing request` | A request arrives |

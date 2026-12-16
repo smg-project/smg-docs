@@ -50,7 +50,9 @@ SMG's own authentication is separate from the credentials it passes to backends:
 Anthropic SDKs send their key in `x-api-key`, which the Anthropic API backend passes upstream. When gateway authentication is on, clients must also send the gateway key as `Authorization: Bearer <key>`. The gateway key never reaches Anthropic: it is removed from `Authorization` at authentication, and from `x-api-key` too when sent there, while the client's own Anthropic key in `x-api-key` passes through.
 
 !!! note "Browser clients"
-    Cross-origin browser calls need [`--cors-allowed-origins`](../configuration.md#request-handling-configuration). Without the flag, SMG sends no `access-control-allow-*` headers, so the browser refuses the cross-origin call; clients other than browsers are unaffected. A `*` value allows any origin, method, and header, and lets the browser read every response header. With explicit origins, a cross-origin request may carry the `Content-Type`, `Authorization`, `If-Match`, `anthropic-version`, `anthropic-beta`, `traceparent`, and `tracestate` headers; `x-api-key` is not on that list. The response headers the browser may then read are `x-request-id`, `request-id`, `traceparent`, `tracestate`, `ETag`, `x-smg-config-revision`, `X-SMG-Error-Code`, and `Retry-After`.
+    Cross-origin browser calls need [`--cors-allowed-origins`](../configuration.md#request-handling-configuration). Without the flag, SMG sends no `access-control-allow-*` headers, so the browser refuses the cross-origin call; clients other than browsers are unaffected. A `*` value allows any origin, method, and request header, and lets the browser read every response header.
+
+    With explicit origins, a cross-origin request may carry the `Content-Type`, `Authorization`, `If-Match`, `anthropic-version`, `anthropic-beta`, `traceparent`, and `tracestate` headers; `x-api-key` is not on that list. The response headers the browser may then read are `x-request-id`, `request-id`, `traceparent`, `tracestate`, `ETag`, `x-smg-config-revision`, `X-SMG-Error-Code`, and `Retry-After`.
 
 ---
 

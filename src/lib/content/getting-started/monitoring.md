@@ -76,7 +76,9 @@ smg launch \
 | `--enable-trace` | `false` | Enable OpenTelemetry tracing |
 | `--otlp-traces-endpoint` | `localhost:4317` | OTLP gRPC collector endpoint, as `host:port` (`http://` is added when no scheme is given) |
 
-Spans are batched and exported over OTLP gRPC with the service name `smg`. The gateway exports its own request spans: `http_request` for each HTTP request that matches a route (method, path, request ID, status code, and latency in microseconds) and `grpc_execute` for each dispatch through the gRPC pipeline (request type, request ID, model, and mode). The recorded path never includes the query string, so a credential a client mistakenly puts in a query parameter stays out of spans and [request logs](logging.md#request-and-response-logs).
+Spans are batched and exported over OTLP gRPC with the service name `smg`. The gateway exports its own request spans: `http_request` for each HTTP request (method, path, request ID, status code, and latency in microseconds) and `grpc_execute` for each dispatch through the gRPC pipeline (request type, request ID, model, and mode). The recorded path never includes the query string, so a credential a client mistakenly puts in a query parameter stays out of spans and [request logs](logging.md#request-and-response-logs).
+
+Every request served on the main port — and on the [admin listener](control-plane-auth.md#admin-listener) when `--admin-port` is set — gets an `http_request` span, whether or not its path matches a route: a request to an unknown path, answered `404` with error code `unknown_url`, is traced like any other. Probes served on the dedicated [`--health-check-port` listener](../concepts/reliability/graceful-shutdown.md#dedicated-probe-port) bypass the gateway's middleware and are never traced.
 
 The log level does not gate span export: the trace layer has its own filter, so the spans are exported even at `--log-level warn` and `error`, and under any `RUST_LOG`. The log level and `RUST_LOG` still govern what appears in the logs; see [Log Levels](logging.md#log-levels).
 

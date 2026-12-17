@@ -1200,7 +1200,17 @@ mode:
   `response_already_failed`, a response not created with `background: true` `400`
   `cancellation_not_supported`, and an unknown ID — or another tenant's response — `404`
   `response_not_found`.
-- **HTTP workers**: The request is sent to every registered worker; SMG returns the first successful answer, otherwise the last error. Whether cancellation succeeds depends on backend support.
+- **HTTP workers**: The request is sent concurrently to the HTTP regular workers and
+  the decode workers of HTTP [PD](../../concepts/routing/pd-disaggregation.md) pairs —
+  the workers a background response can live on. Prefill workers and workers connected
+  over gRPC or ZMQ are not asked. A request arriving through a Kubernetes Gateway API
+  `InferencePool` backend asks only that pool's workers. SMG returns the first
+  successful answer, otherwise the last error; whether cancellation succeeds depends
+  on backend support. A `2xx` answer ends the fan-out even when its body cannot be
+  read; the read failure is returned in its place: `502` `read_response_body_failed`
+  for a body cut short in transit, `502` `upstream_response_too_large` for one over
+  `--max-payload-size`, or `504` `call_upstream_timeout` when the request timeout
+  (`--request-timeout-secs` or the worker's `timeout_secs`) runs out mid-body.
 
 ### Path Parameters
 

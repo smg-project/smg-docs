@@ -20,7 +20,6 @@ This guide covers setting up a development environment, building and testing SMG
 | `pre-commit` | — | Git hooks |
 | OpenCV and libclang | optional | `--all-features` builds; install with `make opencv-deps` |
 | Docker | optional | Running the Postgres storage tests locally |
-| Go | 1.24 (optional) | The Go bindings in `bindings/golang` |
 
 The Python bindings themselves support Python 3.9 and later, but ruff and mypy target 3.12 and the e2e harness requires it. Building and testing smg needs no Node.js; only `make generate-java-types`, which runs the OpenAPI generator through `npx`, and the [documentation site](#documentation) do.
 
@@ -224,7 +223,7 @@ smg/
 │   ├── external_router/        # smg-external-router: third-party provider routers
 │   ├── gateway_perf/           # gateway-perf: the gateway's cost per request, base against head, on a CPU mock bed (the perf-* make targets)
 │   ├── grand_central/          # smg-grand-central: Grand Central, the routing policy engine (filter, score, and pick stages under one versioned spec) and its standalone controller binary
-│   ├── grpc_client/            # smg-grpc-client: engine gRPC clients, .proto files, Python and Go packages
+│   ├── grpc_client/            # smg-grpc-client: engine gRPC clients, .proto files, and the Python proto package
 │   ├── kv_index/               # kv-index: radix trees for cache-aware routing
 │   ├── mcp/                    # smg-mcp: Model Context Protocol client
 │   ├── mesh/                   # smg-mesh: HA mesh gossip and state synchronization
@@ -243,8 +242,7 @@ smg/
 │   ├── worker/                 # smg-worker: the worker domain — identity, registry, health, load monitoring, job queue, KV event subscriptions
 │   └── workflow/               # wfaas: workflow engine for multi-step operations
 ├── bindings/
-│   ├── python/                 # PyPI package `smg`: `smg launch` / `smg serve` and the Rust extension
-│   └── golang/                 # Go SDK over a Rust FFI library
+│   └── python/                 # PyPI package `smg`: `smg launch` / `smg serve` and the Rust extension
 ├── clients/
 │   ├── rust/                   # smg-client: Rust HTTP client
 │   ├── python/                 # smg-client: Python client (types generated from OpenAPI)
@@ -552,7 +550,7 @@ E2E_RUNTIME=mock E2E_ENGINE=mock MOCK_WORKER_BIN=target/debug/mock-worker \
   ROUTER_LOCAL_MODEL_PATH=$HOME/models pytest e2e_test/chat_completions -s -vv
 ```
 
-`scripts/e2e-test.sh <suite>` wraps pytest with two reruns per failure for the `router`, `chat`, `responses`, `embeddings`, `realtime`, `benchmarks`, and `go` suites; without an argument it runs the router, embeddings, chat, and responses suites.
+`scripts/e2e-test.sh <suite>` wraps pytest with two reruns per failure for the `router`, `chat`, `responses`, `embeddings`, `realtime`, and `benchmarks` suites; without an argument it runs the router, embeddings, chat, and responses suites.
 
 | Variable | Effect |
 |----------|--------|
@@ -576,19 +574,12 @@ On a pull request, CI runs each GPU and third-party-provider lane only when the 
 | GPUs | Lanes (engines) |
 |------|-----------------|
 | None (CPU) | Classes marked for the mock engine in the chat, completions, router, and Responses suites, on the scripted mock worker (`e2e-cpu-mock`) |
-| 1 | Chat (SGLang, vLLM, TensorRT-LLM, TokenSpeed); chat on the deprecated Python gRPC servicer (SGLang, vLLM); chat over ZMQ (vLLM, TokenSpeed, SGLang); worker-side multimodal processing (vLLM); completions and embeddings (SGLang, vLLM); realtime (vLLM); router suite (SGLang, vLLM); Responses API (SGLang); Go bindings (SGLang) |
+| 1 | Chat (SGLang, vLLM, TensorRT-LLM, TokenSpeed); chat on the deprecated Python gRPC servicer (SGLang, vLLM); chat over ZMQ (vLLM, TokenSpeed, SGLang); worker-side multimodal processing (vLLM); completions and embeddings (SGLang, vLLM); realtime (vLLM); router suite (SGLang, vLLM); Responses API (SGLang) |
 | 2 | PD disaggregation (SGLang, vLLM with NIXL or Mooncake, TokenSpeed); PD multimodal (vLLM); ZMQ data-parallel chat (vLLM, TokenSpeed) |
 | 4 | Chat (SGLang, vLLM, TensorRT-LLM); router suite (SGLang); EPD multimodal (TokenSpeed); PD topologies (SGLang, vLLM, TokenSpeed) |
 | Other | Third-party provider lanes on CPU runners (Anthropic Messages, OpenAI Responses and Realtime, xAI Responses); Kubernetes discovery on a kind cluster and MLX on Apple silicon, in separate workflows with triggers of their own |
 
 The exception to a push's full run is a version-bump push, one that changes nothing but version strings: it runs the CPU lanes alone and inherits the GPU lanes from the tip it replaced, provided that tip has a passed push, schedule, or dispatch run of the matrix. A pull request's run does not qualify, because it can pass with the GPU lanes skipped; without a qualifying run, the push runs every lane.
-
-### Go Bindings
-
-```bash
-cd bindings/golang
-make test   # builds the Rust FFI library (release), then runs go test ./...
-```
 
 ### Benchmarks
 
@@ -664,7 +655,7 @@ impl LoadBalancingPolicy for MyPolicy {
 }
 ```
 
-Config changes are the number one source of bugs: a new option has to reach the CLI arguments in `cli/mod.rs`, `config/types.rs`, both conversion paths in `cli/configure.rs`, the Python bindings, and the Go SDK.
+Config changes are the number one source of bugs: a new option has to reach the CLI arguments in `cli/mod.rs`, `config/types.rs`, both conversion paths in `cli/configure.rs`, and the Python bindings.
 
 ---
 
@@ -737,10 +728,10 @@ Releases are cut by the core maintainers from `main` onto a `release/<x.y>` bran
 1. `make release-plan` previews the versions the next cut will write, and changes nothing. Every workspace crate and gRPC Python package changed since the baseline tag moves by the level its conventional commits ask for; the gateway and the files that mirror its version are set to the cut's version whatever the commits say; a component that changed but is already bumped is listed and left as it is. `TAG=vX.Y.Z` picks the baseline, by default the highest final release tag (never a candidate) — the same baseline a cut compares against. `VERSION=X.Y.Z-rc.N` names the cut's version, by default the first candidate of `main`'s development version (a `main` at `1.15.0-dev` previews `1.15.0-rc.1`). The output is the proposal alone, without the per-component verdicts and issue count that `make check-versions` prints, and the exit code stays 0 whatever the plan finds.
 2. `make release-cut VERSION=X.Y.Z-rc.1` creates `release/<x.y>` from `main`, commits the version bump on it, and opens the PR that moves `main` to the next development version: the gateway and the files that mirror its version to the `-dev` version above the branch (`1.15.0-dev` for a `1.14` cut), and every crate and package to at least the version the cut gave the branch, so the next cut's bump starts from the versions crates.io and PyPI will hold. `main` moves by that PR alone; a cut from a `main` that reads below the previous final release's version is refused — merge the pending PR that moves `main` first, or cut from a commit after it. After the cut, the branch moves only by pull requests: `make release-pick` cherry-picks fixes from `main`, and `make release-bump` opens the version-bump PR for the next candidate or the final.
 3. `make release-check VERSION=X.Y.Z` prints the release gate: CI green on the branch head itself, consistent versions, no crate or package sitting at a version already on crates.io or PyPI with changes landed after it, and a recorded verifier run for each of the four model providers (DeepSeek, GLM, Kimi, MiniMax). The `PR Test (SMG)` matrix runs on pushes to `release/**` and on pull requests against it; on `main` the matrix runs on a 6-hour schedule and on pull requests, not on pushes. For the registry item, `release-check` compares the branch head's versions with crates.io (every publishable workspace crate) and PyPI (the gRPC Python packages): a version a registry already holds is skipped by its publish dispatch, so the release would ship none of the changes landed after it. A version-bump PR against the release branch moves such a crate or package to a new version. For an offline rehearsal, `REGISTRY=0` makes `release-check` and `release-publish-plan` skip the registry reads; the gate then reports the item as not read rather than passing. Once the gate is green, `make release-tag VERSION=X.Y.Z` tags the branch head; it refuses when the versions are inconsistent.
-4. Publishing is a set of manual dispatches against the tag; `make release-publish-plan` prints the dispatches to run and the artifacts they produce, and marks any version a registry already holds as skipped by its dispatch. `release-pypi`, `release-helm`, `release-crates`, `release-grpc`, and `release-go` run on `workflow_dispatch` only; a crate publishes when its exact version is not on crates.io yet. `release-go` publishes the Go module tag `crates/grpc_client/go/v<version>` and refuses a dispatch whose ref is not the version's release tag (`v<version>`): a branch can move between a dispatch and a retry, and another release's tag would give the module tag that release's code. The two image workflows have extra triggers that never publish: `release-engine-docker` runs as a dry run on a pull request that touches the engine image's build files, and `release-docker` builds the gateway image on a push to `main` or `release/**` that touches the Dockerfile. Both push images only on a dispatch, and the gateway image's `latest` tag moves only for a final release.
+4. Publishing is a set of manual dispatches against the tag; `make release-publish-plan` prints the dispatches to run and the artifacts they produce, and marks any version a registry already holds as skipped by its dispatch. `release-pypi`, `release-helm`, `release-crates`, and `release-grpc` run on `workflow_dispatch` only; a crate publishes when its exact version is not on crates.io yet. The two image workflows have extra triggers that never publish: `release-engine-docker` runs as a dry run on a pull request that touches the engine image's build files, and `release-docker` builds the gateway image on a push to `main` or `release/**` that touches the Dockerfile. Both push images only on a dispatch, and the gateway image's `latest` tag moves only for a final release.
 5. After a final, `make release-bump-main` opens the PR that moves `main`'s crates and packages to at least the release's versions (the bumps its candidates and final added on the branch since the cut); the gateway keeps its development version, and moves to the one after the release only when `main` still reads below it (the PR from its cut never merged). Between releases `main` reads the next development version (`X.Y.Z-dev`), above every release before it and below the `X.Y.Z` line it leads; `main` never carries an `-rc` suffix and never goes back — after a patch of an older line, `release-bump-main` keeps the gateway's version and moves only the crates and packages the patch raised.
 
-A bump, whether from `release-cut` or `release-bump`, writes the same version string to every version file (`model_gateway/Cargo.toml`, both binding `Cargo.toml` files, `bindings/python/pyproject.toml`, `bindings/python/src/smg/version.py`, `deploy/helm/smg/Chart.yaml`, and the `SMG_RELEASE_TAG` line of the `release-engine-docker` workflow) and raises the version of every workspace crate and gRPC Python package changed since the previous tag and not yet bumped.
+A bump, whether from `release-cut` or `release-bump`, writes the same version string to every version file (`model_gateway/Cargo.toml`, `bindings/python/Cargo.toml`, `bindings/python/pyproject.toml`, `bindings/python/src/smg/version.py`, `deploy/helm/smg/Chart.yaml`, and the `SMG_RELEASE_TAG` line of the `release-engine-docker` workflow) and raises the version of every workspace crate and gRPC Python package changed since the previous tag and not yet bumped.
 
 Crate and package versions follow [Semantic Versioning](https://semver.org/). `make check-versions` checks that every workspace crate and gRPC Python package changed since the previous tag has a version bump, and derives the required level from conventional commits: a `!` after any type (such as `feat!` or `fix!`) or `BREAKING CHANGE` in the message for major, `feat` for minor, anything else for patch. A version counts as bumped only when no release tag — neither the tag compared against nor one from another release line — carries that version with different code: the registries accept a version once. A proposed version that a release tag already carries is stepped past, patch by patch, until a free one is found.
 
@@ -758,9 +749,8 @@ On `main` between releases, every crate and package changed since the last relea
 | `rust-tests` | `cargo test` and the Postgres tests, split into shards that each group crates | [Rust tests](#rust-unit-and-integration-tests) |
 | `cargo-audit` | `Cargo.lock` against the [RustSec advisory database](https://rustsec.org/), when the dependency graph changes (`Cargo.lock`, any `Cargo.toml`, `.cargo/audit.toml`, the audit script, or the workflow) | `bash scripts/ci_cargo_audit.sh` |
 | `rust-aarch64` | Clippy and `cargo test` for the crates with AArch64-only code (`llm-multimodal`, `kv-index`) on a GitHub-hosted arm64 runner, on the same pull requests `rust-lint` runs for; libjpeg-turbo is installed so the TurboJPEG decode tests run instead of skipping, and `SMG_REQUIRE_TURBOJPEG=1` turns any remaining skip into a failure | On an arm64 machine with libjpeg-turbo installed: `cargo clippy -p llm-multimodal -p kv-index --all-targets -- -D warnings`, then `SMG_REQUIRE_TURBOJPEG=1 cargo test -p llm-multimodal -p kv-index` |
-| `build-wheel`, `python-unit-tests` | The Python wheel and Go FFI library; binding, servicer, and e2e-harness unit tests | [Python Bindings](#python-bindings) |
+| `build-wheel`, `python-unit-tests` | The Python wheel; binding, servicer, and e2e-harness unit tests | [Python Bindings](#python-bindings) |
 | `e2e-*` | GPU lanes against real engines, a CPU lane against the scripted mock worker (`e2e-cpu-mock`), and CPU lanes against third-party providers | [End-to-End Tests](#end-to-end-tests) |
-| `go-unit-tests`, `go-bindings-e2e` | The Go bindings | [Go Bindings](#go-bindings) |
 | `finish` | Fails if any job above failed; required for merge | — |
 | `API review approval` | Approval of the current head commit by a designated API reviewer, when the PR touches an API surface by path (protocol types, routes, handlers, gateway configuration and CLI, gRPC schemas and servicers, WIT interfaces, client SDKs, bindings) or carries the `api-change` label; other PRs pass automatically; required for merge — see [Merge Requirements](index.md#merge-requirements) | — |
 | `Bellwether Fixtures` | The `bellwether_*` fixture tests and the response-template crate's unit and `layout` tests, when the protocol, worker, tokenizer, Symphony, or response-template crates, the gRPC router, or the dependency manifests change | [Bellwether Fixture Tests](#bellwether-fixture-tests) |

@@ -423,9 +423,26 @@ it. Resume forces dry-run and cannot be combined with diagnostic mode. It avoids
 regenerating accepted content, not the final validation gates. Unlike a
 diagnostic, it may select any number of batches.
 
-A publishing audit (a scheduled run, or a dispatch with `dry_run: false`) continues
-on its own. When its final review rejects batches, the `release-continue` job
-queues a resume run for the rejected batches plus the owners of every page their
+A full audit's final review is advisory. Every release since v1.14.0 ended with
+some of its roughly 45 batches rejected, often for text inherited unchanged from
+main, so an all-pass gate held every release's documentation back. Now, once the
+two repair passes and the final review have run, the audit publishes the snapshot
+anyway, as long as the site checks (`test:docs`, `check`, `build`) pass:
+
+- With no findings, the release PR opens ready for review.
+- Otherwise it opens as a **draft** whose body lists one checklist item per
+  rejected batch: its pages, failed gates, the pages the reviewer named in
+  `related_fixes`, and the finding (each cut at 4,000 characters, the body at
+  60,000). A batch whose final-review job did not finish is listed as unreviewed.
+  Fix or dismiss each item on the PR branch, then mark it ready for review.
+
+Stale or malformed review evidence (a hash that does not match the assembled
+snapshot) still fails the run. Resume and `release_publish_run` runs keep the
+all-pass gate, since they exist to reach or reuse an all-pass review.
+
+The `release-continue` job now acts only when an audit failed after every final
+review recorded a verdict (for example, the site checks failed). It queues a
+resume run for the rejected batches plus the owners of every page their
 reviewers listed in `related_fixes`, marked with `release_auto_round`. When such
 an automatic round passes, it queues `release_publish_run` for itself with
 `dry_run: false`, which opens the release PR. After four automatic rounds, or

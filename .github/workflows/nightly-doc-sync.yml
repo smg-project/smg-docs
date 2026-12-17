@@ -125,9 +125,11 @@ jobs:
     secrets: inherit
 
   release-continue:
-    # A publishing audit continues on its own: a final-review rejection queues
-    # the next bounded resume round, and a passing automatic round queues
-    # publication of that run. Each queued run waits behind this one.
+    # A full audit opens its release PR even when the final review rejects
+    # batches (a draft with a checklist). This job continues only an audit that
+    # failed after every final review recorded a verdict: it queues a bounded
+    # resume round, and a passing automatic round queues publication of that
+    # run. Each queued run waits behind this one.
     needs: [release-check, release-snapshot]
     if: >-
       always() && !cancelled() && needs.release-snapshot.result != 'skipped' &&
@@ -161,6 +163,9 @@ jobs:
           pattern: release-final-review-*
           merge-multiple: true
           path: ${{ runner.temp }}/release-docs
+      - name: Install gh CLI if needed
+        # The org runner has no gh; dispatching the next round needs it.
+        run: bash scripts/doc-sync/install-gh.sh
       - name: Queue the next automatic release step
         run: |
           if [ ! -f "$RUNNER_TEMP/release-docs/context.json" ]; then

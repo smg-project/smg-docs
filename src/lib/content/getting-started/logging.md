@@ -148,7 +148,7 @@ When the client authenticates with [inbound mTLS](tls.md#require-client-certific
 | `smg::response` | INFO | `finished streaming the response` | A streamed response's body ended; written only when `response_bytes` is among `--access-log-fields`, and records the bytes streamed, known only at the stream's end |
 | `smg::response` | WARN | `request failed with client error` | A 4xx response |
 | `smg::response` | WARN | `request refused by policy` | A 5xx the gateway itself answered: a preemption's 503 (`policy_preempted`, `scheduler_preempted`), or a rate-limit or hold refusal (`policy_rate_limit_exceeded`, `policy_hold_full`, `policy_hold_timeout`) that a policy answers with a 5xx instead of its default 429; the line carries the refusal's code as `error_code` |
-| `smg::response` | ERROR | `request failed with server error` | Any other 5xx response, a worker's own included — whatever code or header it bears |
+| `smg::response` | ERROR | `request failed with server error` | Any other 5xx response, a worker's own included — whatever error code or `X-SMG-Preempted` header it bears |
 | `smg::response` | ERROR | `response stream failed after the head was sent` | The response body failed after streaming began |
 | `smg::response` | INFO | `client closed the connection before the response` | The client disconnected before the gateway answered; logged with `status_code` 499 |
 | `smg::response` | INFO | `client closed the connection before the response stream ended` | The client disconnected while the response body was still streaming |

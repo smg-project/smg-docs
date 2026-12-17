@@ -309,11 +309,10 @@ Use these when workers are not started via `smg serve`. Each command starts one 
 
     ```bash
     # gRPC worker (grpc://<host>:50051)
-    python -m sglang.launch_server \
+    python -m smg_grpc_servicer.sglang \
       --model-path meta-llama/Llama-3.1-8B-Instruct \
       --host 0.0.0.0 \
-      --port 50051 \
-      --grpc-mode
+      --port 50051
 
     # HTTP worker (http://<host>:8000)
     python -m sglang.launch_server \
@@ -370,7 +369,7 @@ Use these when workers are not started via `smg serve`. Each command starts one 
       --port 50051
     ```
 
-For ZMQ direct workers (`ipc://` URLs), the engine runs headless and connects to the gateway instead; see [ZMQ Workers](zmq-workers.md).
+For ZMQ direct workers (`ipc://` URLs, or `tcp://` for an engine on another trusted host), the engine runs headless and connects to the gateway instead; see [ZMQ Workers](zmq-workers.md).
 
 ### PD Disaggregation Workers
 
@@ -380,20 +379,18 @@ For prefill-decode disaggregation, start separate prefill and decode workers, ea
 
     ```bash
     # Prefill worker
-    python -m sglang.launch_server \
+    python -m smg_grpc_servicer.sglang \
       --model-path meta-llama/Llama-3.1-8B-Instruct \
       --host 0.0.0.0 \
       --port 50051 \
-      --grpc-mode \
       --disaggregation-mode prefill \
       --disaggregation-bootstrap-port 8998
 
     # Decode worker
-    python -m sglang.launch_server \
+    python -m smg_grpc_servicer.sglang \
       --model-path meta-llama/Llama-3.1-8B-Instruct \
       --host 0.0.0.0 \
       --port 50052 \
-      --grpc-mode \
       --disaggregation-mode decode
     ```
 
@@ -785,7 +782,7 @@ curl http://localhost:30000/workers
 
 - [Multiple Workers](multiple-workers.md) — connect local or external worker endpoints
 - [gRPC Workers](grpc-workers.md) — gateway-side tokenization, parsing, and tool handling
-- [ZMQ Direct Workers](zmq-workers.md) — same-host engines with no engine API server in the path
+- [ZMQ Direct Workers](zmq-workers.md) — engines with no engine API server in the path, over `ipc://` or `tcp://`
 - [PD Disaggregation](pd-disaggregation.md) — split prefill and decode paths
 - [Service Discovery](service-discovery.md) — Kubernetes pod-based worker registration
 

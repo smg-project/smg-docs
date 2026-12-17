@@ -6,7 +6,7 @@ title: gRPC Workers
 
 When workers connect via gRPC instead of HTTP, SMG becomes a full OpenAI-compatible server: it handles tokenization, chat templates, reasoning extraction, and tool calling at the gateway level. Workers run raw inference only.
 
-For vLLM, TokenSpeed, or SGLang engines on the same host as the gateway, the [ZMQ direct backend](zmq-workers.md) is an alternative: it runs the same gateway pipeline over local IPC sockets.
+For vLLM, TokenSpeed, or SGLang engines, the [ZMQ direct backend](zmq-workers.md) is an alternative: it runs the same gateway pipeline over ZMQ sockets, `ipc://` on the gateway's host or `tcp://` to an engine on another trusted host.
 
 <div class="prerequisites" markdown>
 
@@ -57,14 +57,13 @@ The vLLM, SGLang, TokenSpeed and MLX gRPC servers come from the `smg-grpc-servic
 === "SGLang"
 
     ```bash
-    python -m sglang.launch_server \
+    python -m smg_grpc_servicer.sglang \
       --model-path meta-llama/Llama-3.1-8B-Instruct \
       --host 0.0.0.0 \
-      --port 50051 \
-      --grpc-mode
+      --port 50051
     ```
 
-    `--grpc-mode` serves the worker through `smg-grpc-servicer`, which needs SGLang 0.5.21 or later.
+    `python -m smg_grpc_servicer.sglang` is `smg-grpc-servicer`'s own entrypoint for SGLang and works across SGLang releases. On SGLang older than 1.0 (0.5.21 or later), `python -m sglang.launch_server ... --grpc-mode` also serves the worker through `smg-grpc-servicer`; SGLang 1.0 and later restrict `--grpc-mode` to `--encoder-only` workers. Under the deprecated Python servicer (`--servicer-impl python`), the standalone entrypoint refuses `--enable-metrics`, because it attaches no HTTP sidecar.
 
     This starts the Rust servicer, the default. Adding `--servicer-impl python` — or setting `SMG_SGLANG_SERVICER_IMPL=python` in the worker's environment — serves the same contract from the deprecated Python servicer instead; see [Rust SGLang Servicer](#rust-sglang-servicer).
 
@@ -306,22 +305,20 @@ SGLang gRPC workers make the same choice: the Rust servicer is the default, and 
 
 Like the vLLM switch, the selection requires SMG v1.12.0 or newer wheels and engine images.
 
-Select an implementation explicitly with `--servicer-impl` on `python -m sglang.launch_server` — a flag the `smg-grpc-servicer` package adds to SGLang's parser as an `sglang.srt.plugins` plugin — or with the `SMG_SGLANG_SERVICER_IMPL` environment variable. `rust` names the default; selecting `python` runs the deprecated Python servicer, and the launcher logs a deprecation warning:
+Select an implementation explicitly with `--servicer-impl` on `python -m smg_grpc_servicer.sglang` (or on `python -m sglang.launch_server --grpc-mode` on SGLang older than 1.0) — a flag the `smg-grpc-servicer` package adds to SGLang's parser as an `sglang.srt.plugins` plugin — or with the `SMG_SGLANG_SERVICER_IMPL` environment variable. `rust` names the default; selecting `python` runs the deprecated Python servicer, and the launcher logs a deprecation warning:
 
 ```bash
-python -m sglang.launch_server \
+python -m smg_grpc_servicer.sglang \
   --model-path meta-llama/Llama-3.1-8B-Instruct \
   --host 0.0.0.0 \
   --port 50051 \
-  --grpc-mode \
   --servicer-impl python
 
 # The environment variable selects it on the same entrypoint:
-SMG_SGLANG_SERVICER_IMPL=python python -m sglang.launch_server \
+SMG_SGLANG_SERVICER_IMPL=python python -m smg_grpc_servicer.sglang \
   --model-path meta-llama/Llama-3.1-8B-Instruct \
   --host 0.0.0.0 \
-  --port 50051 \
-  --grpc-mode
+  --port 50051
 ```
 
 When both are set, the flag wins: `--servicer-impl python` overrides an exported `rust`. The decision a flag makes is written back to `SMG_SGLANG_SERVICER_IMPL`, so the processes the worker spawns inherit the same choice. The selection defaults to `rust`, and a value other than `python` or `rust` fails startup. At startup the worker logs which implementation it chose and whether the flag, the environment or the default decided it.
@@ -564,7 +561,7 @@ An unknown parser name fails the registration. See [Parser Selection](../concept
 ## Next Steps
 
 - [gRPC Pipeline Concepts](../concepts/architecture/grpc-pipeline.md) — Pipeline architecture, parser selection, and all supported parsers
-- [ZMQ Workers](zmq-workers.md) — Same-host vLLM, TokenSpeed, and SGLang engines over the ZMQ direct backend
+- [ZMQ Workers](zmq-workers.md) — vLLM, TokenSpeed, and SGLang engines over the ZMQ direct backend (`ipc://` or `tcp://`)
 - [Multimodal Pipeline](../concepts/architecture/multimodal.md) — Image and video processing on the router or the worker
 - [Tokenizer Caching](../concepts/performance/tokenizer-caching.md) — Two-level cache for reduced CPU overhead
 - [MCP in Responses API](mcp.md) — Configure Model Context Protocol servers for `/v1/responses`

@@ -63,7 +63,7 @@ A group the gateway cannot interpret leaves the plain score standing, as does a 
 
 ## Step 1 — Launch the SGLang worker
 
-A worker launched with `--grpc-mode` and no `--kv-events-config` already publishes: the servicer turns SGLang's ZMQ KV-event publisher on by itself, at a port found free on the host rather than SGLang's fixed default (with data parallelism, a block of free ports, one per rank), so workers that share a host do not collide. The start log says so: `KV event publishing enabled: no --kv-events-config was given, ...`. Setting `SMG_SGLANG_SERVICER_KV_EVENTS=0` in the worker's environment leaves the publisher off. A [multi-node data-parallel engine](grpc-workers.md#sglang-multi-node-engines) is the exception: a port probed free on the leader means nothing on the other nodes, so its automatic publisher stays off and publishing needs an explicit `--kv-events-config`.
+A gRPC worker launched through `smg-grpc-servicer` (`python -m smg_grpc_servicer.sglang`) and no `--kv-events-config` already publishes: the servicer turns SGLang's ZMQ KV-event publisher on by itself, at a port found free on the host rather than SGLang's fixed default (with data parallelism, a block of free ports, one per rank), so workers that share a host do not collide. The start log says so: `KV event publishing enabled: no --kv-events-config was given, ...`. Setting `SMG_SGLANG_SERVICER_KV_EVENTS=0` in the worker's environment leaves the publisher off. A [multi-node data-parallel engine](grpc-workers.md#sglang-multi-node-engines) is the exception: a port probed free on the leader means nothing on the other nodes, so its automatic publisher stays off and publishing needs an explicit `--kv-events-config`.
 
 That default supplies no `replay_endpoint`, so a missed batch costs the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)). Pass `--kv-events-config` to pin the endpoint and enable gap replay. An explicit config is kept exactly as given — include `"publisher":"zmq"`, since one that leaves it out publishes nothing.
 
@@ -72,20 +72,19 @@ Install the SGLang extra of the servicer, then launch the SGLang server:
 ```bash
 pip install "smg-grpc-servicer[sglang]"
 
-python -m sglang.launch_server \
+python -m smg_grpc_servicer.sglang \
   --model-path meta-llama/Llama-3.1-8B-Instruct \
   --host 0.0.0.0 \
   --port 50051 \
-  --grpc-mode \
   --page-size 16 \
   --kv-events-config '{"publisher":"zmq","endpoint":"tcp://*:5557","replay_endpoint":"tcp://*:5558","topic":"kv-events"}'
 ```
 
-What each flag does:
+What each part does:
 
-| Flag | Why |
+| Part | Why |
 |---|---|
-| `--grpc-mode` | Serves SMG's gRPC `SglangScheduler` service from `smg-grpc-servicer` (needs SGLang 0.5.21 or later) instead of SGLang's HTTP server. Required for SMG to talk to this worker over gRPC. |
+| `python -m smg_grpc_servicer.sglang` | Serves SMG's gRPC `SglangScheduler` service from `smg-grpc-servicer` instead of SGLang's HTTP server, on any SGLang release. Required for SMG to talk to this worker over gRPC. On SGLang older than 1.0, `python -m sglang.launch_server ... --grpc-mode` does the same. |
 | `--page-size 16` | The KV cache page size, in tokens. Use the same value for SMG's `--block-size` (see [Block size alignment](#block-size-alignment)). |
 | `--kv-events-config` | Optional: without it the servicer publishes at a free port, with no gap replay. An explicit JSON object, parsed by SGLang's `KVEventsConfig.from_cli`, replaces that default exactly as given: `"publisher":"zmq"` turns publishing on (leaving it out means the default `"null"`, which publishes nothing), and `replay_endpoint` lets the servicer fill gaps in the stream from SGLang's replay buffer. |
 

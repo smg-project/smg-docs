@@ -351,6 +351,7 @@ token when the whole string is tokenized again.
 |-------|-------------|
 | `prompt_tokens`, `completion_tokens`, `total_tokens` | Token counts. With `n` > 1 the shared prompt is counted once and the choices' completions are summed |
 | `prompt_tokens_details.cached_tokens` | Prompt tokens served from the worker's prefix cache |
+| `prompt_tokens_details.image_tokens` | Chat completions on gRPC workers: the tokens SMG's multimodal expansion wrote into the prompt for the request's images, at most `prompt_tokens`. Omitted when SMG expanded no image (for example, when the worker processes media references itself). See [Multimodal](../../concepts/architecture/multimodal.md) |
 | `completion_tokens_details.reasoning_tokens` | Reasoning tokens. On gRPC workers an engine's own count stands (SGLang reports one), and where SMG's reasoning parser splits reasoning into `reasoning_content` itself, SMG counts the split-off tokens. A chat completion always carries the field (`0` without reasoning); the legacy Completions endpoint reports only a non-zero count |
 | `completion_tokens_details.accepted_prediction_tokens` | Speculative decoding: draft tokens the target model accepted |
 | `completion_tokens_details.rejected_prediction_tokens` | Speculative decoding: draft tokens rejected (drafted minus accepted). Omitted when the drafted count is unknown — see below |
@@ -1242,7 +1243,7 @@ Header names are case-insensitive. SMG reads the following request headers:
 | `X-SMG-Routing-Key` | Routing key for sticky sessions and the key-based policies (`manual`, `consistent_hashing`, `prefix_hash`). It is the default name in `--routing-key-headers` | [Sticky Sessions and Routing Keys](../../concepts/routing/sticky-sessions.md) |
 | `X-SMG-Routing-Tokens` | Routing hint carrying the prompt's leading token IDs | [Routing Hint Headers](#routing-hint-headers) |
 | `X-SMG-Target-Worker` | 0-based index of the worker to use among the model's available workers. Honored only by `consistent_hashing`; an index with no available worker fails with `503` | [Load Balancing](../../concepts/routing/load-balancing.md) |
-| `X-SMG-Priority` | Priority class: `system`, `interactive`, `default`, or `bulk`. Read only when the priority scheduler is enabled | [Priority Scheduler](../priority-scheduler.md) |
+| `X-SMG-Priority` | Priority class: `system`, `interactive`, `default`, or `bulk`. Read when the priority scheduler is enabled, and under [`--grand-central on`](../../concepts/routing/load-balancing.md#matching-requests-by-their-caller) by the policy document's priority table with the scheduler on or off | [Priority Scheduler](../priority-scheduler.md) |
 | `X-SMG-Tenant-ID` | Tenant identity asserted by a trusted upstream, resolved as tenant key `header:<value>`. Read only with `--trust-tenant-header`, and only when API-key auth has not already identified the caller. `--tenant-header-name` renames it | [Tenant Rate Limiting](../tenant-rate-limiting.md) |
 | `X-SMG-MCP` | `enabled` makes SMG run the MCP tool loop itself for `/v1/messages` requests with MCP toolsets sent to an Anthropic provider, instead of forwarding them as-is | [Messages API](messages.md) |
 | Names set with `--storage-context-headers` | Copied into the storage hook request context | [Configuration Reference](../configuration.md) |

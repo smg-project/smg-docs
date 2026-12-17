@@ -310,7 +310,7 @@ In PD and EPD mode `/readiness` answers `200` only while every role has enough h
 
 ## Load Monitoring Configuration
 
-The load monitor polls every worker group for load reports. A gRPC worker also streams its load records over its `SubscribeKvEvents` stream — riding the KV events under a cache-aware policy, in loads-only mode under any other — and is not polled in a round where every streaming rank's record arrived within the poll interval; the poll stands in when the stream goes quiet. The reports feed the load-aware policies (`cache_aware`, `least_load`, `power_of_two`), worker overload protection, and the `smg_engine_*` gauges. `--help` also lists the PD admission wait under this heading; that gate uses the running window each decode engine advertises at registration rather than the load reports.
+The load monitor polls every worker group for load reports. A gRPC worker also streams its load records over its `SubscribeKvEvents` stream — riding the KV events under a cache-aware policy, in loads-only mode under any other — and is not polled in a round where every streaming rank's record arrived within the poll interval; the poll stands in when the stream goes quiet. The reports feed the load-aware policies (`cache_aware`, `least_load`, `power_of_two`), worker overload protection, and the `smg_engine_*` gauges. `--help` also lists the PD admission wait under this heading; that gate uses the running window each decode engine advertises at registration; a worker that advertises none takes its window from its newest load report.
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -527,7 +527,7 @@ See [Configure Logging](../getting-started/logging.md).
 |--------|---------|-------------|
 | `--prometheus-port` | `29000` | Port of the metrics server, which serves `/metrics`. Must be at least `1` (`0` is rejected at startup), and each listener (`--port`, `--prometheus-port`, `--health-check-port`, `--admin-port`, `--mesh-port`) needs its own port. |
 | `--prometheus-host` | the unspecified address of `--host`'s family: `0.0.0.0`, or `::` for an IPv6 `--host` | IP address the metrics server binds, IPv6 with or without brackets. A value that is not an IP address is a configuration error. |
-| `--prometheus-duration-buckets` | see below | Space-separated histogram bucket boundaries, in seconds, for metrics whose names end in `duration_seconds`, `ttft_seconds`, or `tpot_seconds`. |
+| `--prometheus-duration-buckets` | see below | Space-separated histogram bucket boundaries, in seconds, for metrics whose names end in `duration_seconds`, `ttft_seconds`, or `tpot_seconds`, and for `smg_router_dispatch_wait_seconds` and `smg_router_dispatch_wait_after_body_seconds`. |
 | `--tenant-token-metrics-enabled` | `false` | Report worker-reported token usage by authenticated tenant on regular HTTP workers, as `smg_tenant_tokens_total` and `smg_tenant_token_usage_outcomes_total`. Only tenants configured through the tenant API keys are labelled. |
 
 Default buckets: `0.001 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1 2.5 5 10 15 30 45 60 90 120 180 240 300 480 900 1200 1800 2700 3600 5400 7200`.
@@ -755,7 +755,7 @@ The `--parser` switch of earlier releases (`legacy`/`symphony`) and the legacy p
 | Default | unset |
 | Description | Path to the MCP (Model Context Protocol) server configuration file (YAML), loaded at startup. `--help` lists it under Parsers. |
 
-The file's `servers` register through the job queue once the gateway is up; its pool limits, top-level `proxy:` block, inventory settings and approval policy are in place from startup. A server entry's own `proxy:` block replaces the top-level one for that server. When the file sets no top-level `proxy:`, the gateway builds one from `MCP_HTTP_PROXY` (else `HTTP_PROXY`), `MCP_HTTPS_PROXY` (else `HTTPS_PROXY`), and `MCP_NO_PROXY` (else `NO_PROXY`). A server for which none of these resolve a proxy uses the HTTP client's standard environment proxies (upper- or lowercase), if any. See [Model Context Protocol (MCP)](../concepts/extensibility/mcp.md).
+The file's `servers` register through the job queue once the gateway is up; its pool limits, top-level `proxy:` block and approval policy are in place from startup. Its `inventory` settings, `pool.idle_timeout` and `warmup` are accepted but not applied (see [Accepted but Not Applied](../concepts/extensibility/mcp.md#accepted-but-not-applied)). A server entry's own `proxy:` block replaces the top-level one for that server. When the file sets no top-level `proxy:`, the gateway builds one from `MCP_HTTP_PROXY` (else `HTTP_PROXY`), `MCP_HTTPS_PROXY` (else `HTTPS_PROXY`), and `MCP_NO_PROXY` (else `NO_PROXY`). A server for which none of these resolve a proxy uses the HTTP client's standard environment proxies (upper- or lowercase), if any. See [Model Context Protocol (MCP)](../concepts/extensibility/mcp.md).
 
 ---
 

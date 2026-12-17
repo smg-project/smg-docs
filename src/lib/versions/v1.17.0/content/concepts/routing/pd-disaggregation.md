@@ -315,7 +315,7 @@ The startup worker lists may be empty: add legs at runtime with `POST /workers` 
 === "SGLang (gRPC)"
 
     ```bash
-    # Workers run with --grpc-mode
+    # Workers serve gRPC through smg-grpc-servicer (python -m smg_grpc_servicer.sglang)
     smg launch \
       --pd-disaggregation \
       --prefill grpc://prefill-0:50051 8998 \

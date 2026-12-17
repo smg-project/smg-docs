@@ -838,7 +838,7 @@ A request whose route resolves no caller is of no tenant and in band `0`: no `ma
 
 A binding of any plan can match by both fields: a pair's request states its caller on the HTTP and gRPC pair routes alike, and an EPD request states its caller as any single request does, so a `pd-pair` or an `epd` binding matches by the tenant and the priority band like a `single` one.
 
-A document in which any binding matches by `match.tenant` or `match.priority` also takes no [shadow](#shadow-profiles): a `shadow` on any of its bindings, matching by the caller or not, is refused by its path.
+A document in which any binding matches by a fact of the request (`match.tenant`, `match.priority`, `match.header`, `match.prompt_tokens` or `match.uncached_tokens`) still takes [shadows](#shadow-profiles), with one limit: a shadow whose profile reads who holds a prompt is refused by its path, and under `pd-pair` or `epd` so is a side's shadow whose profile reads a hash ring.
 
 ### Holding a Binding to Labelled Workers
 
@@ -915,7 +915,7 @@ A shadow that is due is sometimes not asked, and is then counted as `skipped`:
 
 A shadow that panics costs its request nothing: the live decision serves the request as decided, and the panic counts in `smg_policy_faults_total` under `kind="decision"`.
 
-The shadow must be a profile no binding uses live — not one named as a binding's `profile`, nor under any side of its `profiles` — because stages may change their state when they decide; naming one is refused with `a profile unused by live decisions`. Build the shadow from the built-in stages: a shadow profile that holds a plugin stage is refused as not in this build, by the stage's name. A `single` binding whose `match.phase` list is non-empty and leaves out `single` would load a shadow that never runs, so its shadow is refused too. And a document in which any binding [matches by the caller](#matching-requests-by-their-caller) takes no shadow on any binding.
+The shadow must be a profile no binding uses live — not one named as a binding's `profile`, nor under any side of its `profiles` — because stages may change their state when they decide; naming one is refused with `a profile unused by live decisions`. A shadow profile may hold a plugin stage. Such a shadow is asked only when the request's budget left after the live decision covers a 1 ms floor plus the plugin's frames; otherwise it is skipped. In a document in which any binding [matches by a fact of the request](#matching-requests-by-their-caller), a shadow whose profile reads who holds a prompt is refused, and under `pd-pair` or `epd` so is a side's shadow whose profile reads a hash ring.
 
 Typically the shadow is a twin of the live profile — it agrees wherever its stages keep no state of their own — or the candidate profile you are evaluating before making it live.
 

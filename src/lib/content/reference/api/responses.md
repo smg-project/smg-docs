@@ -1210,7 +1210,8 @@ mode:
   body cannot be read, and the read failure is returned in its place: `502`
   `read_response_body_failed` for a body cut short in transit, `502`
   `upstream_response_too_large` for one over `--max-payload-size`, or `504`
-  `call_upstream_timeout` when the request timeout runs out mid-body.
+  `call_upstream_timeout` when the request timeout (`--request-timeout-secs`, or the
+  worker's `timeout_secs`) runs out mid-body.
 
 ### Path Parameters
 

@@ -304,7 +304,9 @@ The gateway therefore never has more disaggregated requests in flight to a decod
 - **Window full**: the request waits in the gateway for up to `--pd-admission-wait-secs` (default `30`). If no room frees, it is shed with the `503 worker_overload_protection_shed` response and `Retry-After` header described above, whether or not `--worker-overload-shed` is set.
 - **Wider than the window**: a batched request that needs more rooms than the window holds is shed immediately.
 - **`0`** sheds as soon as the window is full, without waiting.
-- **No window reported**: workers whose engine reports no running window are never gated.
+- **No window known**: a worker with no window label is not gated until one of its load reports states its window.
+
+The gateway learns a worker's window from its `max_num_seqs` or `max_running_requests` label when one names it — the gRPC servicers advertise the label, and a hand-set label pins the window to the operator's figure. A labelled window never moves. A worker whose labels name no window takes it from its newest complete [load report](#load-monitoring) instead: one listing every DP rank, each stating its own window, summed across the ranks. A later report that states a different figure moves the bound, narrower or wider, and requests already waiting are held to the newest one; a report that states none leaves the last window standing.
 
 This gate is on by default and independent of the overload thresholds. Keep the wait well under the engine's bootstrap deadline (120 s on TokenSpeed) so a request that waits still dispatches with time to spare. `smg_pd_admission_waits_total` counts dispatches that waited and were admitted; `smg_pd_admission_sheds_total` counts sheds. See [PD Disaggregation](../routing/pd-disaggregation.md) for the rest of the PD request path.
 

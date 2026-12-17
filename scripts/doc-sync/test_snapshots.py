@@ -347,17 +347,41 @@ class SnapshotGitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'overview'):
             s.validate_bundle(ctx, 0, bad)
 
-    def test_missing_review_or_rejected_batch_cannot_finalize(self):
+    def test_missing_or_rejected_review_is_a_finding_but_stale_review_cannot_finalize(self):
         ctx, _ = self.context(); directory = Path(self.evidence.name)
         value = self.bundle(ctx)
         s.write_json(directory/'bundle-0.json', value)
-        with self.assertRaises(FileNotFoundError): s.finalize(ctx, directory)
+        s.finalize(ctx, directory)
+        [missing] = s.read_json(directory/'final-findings.json')
+        self.assertEqual((missing['batch'], missing['failed']), (0, ['reviewed']))
         s.write_json(directory/'review-0.json', self.verdict(ctx, value, complete=False))
-        with self.assertRaisesRegex(ValueError, 'review'): s.finalize(ctx, directory)
+        s.finalize(ctx, directory)
+        [rejected] = s.read_json(directory/'final-findings.json')
+        self.assertEqual(rejected['failed'], ['complete'])
+        self.assertEqual(rejected['pages'], [p.removeprefix(self.prefix + 'content/') for p in self.paths])
         s.write_json(directory/'review-0.json', self.verdict(ctx, value))
+        s.finalize(ctx, directory)
+        self.assertEqual(s.read_json(directory/'final-findings.json'), [])
         value['files'][self.paths[1]] = 'Changed after review'
         s.write_json(directory/'bundle-0.json', value)
-        with self.assertRaisesRegex(ValueError, 'review'): s.finalize(ctx, directory)
+        with self.assertRaisesRegex(ValueError, 'stale snapshot review'): s.finalize(ctx, directory)
+
+    def test_release_pr_body_lists_findings_within_the_github_limit(self):
+        ctx, _ = self.context()
+        body = s.release_pr_body(ctx, [])
+        self.assertTrue(body.startswith(s.release_marker(RELEASE)))
+        self.assertIn('passed their independent final review', body)
+        finding = {'batch': 0, 'pages': ['reference/index.md'], 'failed': ['accurate'],
+                   'related_fixes': ['reference/feature.md'], 'reason': 'Wrong flag @someone ' + 'x' * 9000}
+        body = s.release_pr_body(ctx, [finding])
+        self.assertIn('- [ ] **Batch 0**: `reference/index.md` (failed: accurate)', body)
+        self.assertIn('`reference/feature.md`', body)
+        self.assertNotIn('@someone', body)
+        self.assertIn('truncated', body)
+        many = s.release_pr_body(ctx, [{**finding, 'batch': i} for i in range(40)])
+        self.assertLessEqual(len(many), s.PR_BODY_LIMIT)
+        self.assertIn('more findings', many)
+        self.assertTrue(many.endswith('Source: ' + RELEASE['url']))
 
     def test_all_accepted_pages_assemble_and_unsupported_page_leaves_nav(self):
         ctx, _ = self.context(); directory = Path(self.evidence.name)
@@ -888,7 +912,7 @@ class RepairTests(unittest.TestCase):
             s.rejected_batches(ctx, directory)
         with patch.dict(os.environ, {'DIAGNOSTIC_RUN_ID': '123'}):
             with self.assertRaisesRegex(ValueError, 'cannot publish'):
-                s.publish(ctx)
+                s.publish(ctx, Path(self.evidence.name))
 
     def test_diagnostic_rejects_correct_local_pages_when_related_pages_contradict_them(self):
         ctx, directory, values = self.proposal(rejected=())
@@ -935,8 +959,9 @@ class RepairTests(unittest.TestCase):
             with patch.dict(os.environ, {'REVIEW_JSON': json.dumps(raw)}):
                 s.review(ctx, 1, directory, require_accepted=False)
             self.assertEqual(s.rejected_batches(ctx, directory), [1])
-            with self.assertRaisesRegex(ValueError, 'rejected full snapshot'):
-                s.finalize(ctx, directory)
+            s.finalize(ctx, directory)
+            [finding] = s.read_json(directory / 'final-findings.json')
+            self.assertEqual(finding['failed'], ['regression:released-feature'])
             self.assertEqual(s.repair_findings(ctx, directory)[0]['verdict']['regression_checks'], [check])
 
     def test_regression_evidence_requires_exact_coverage_and_explicit_results(self):
@@ -951,13 +976,17 @@ class RepairTests(unittest.TestCase):
                     s.validate_review(ctx, 1, {**raw, 'regression_checks': invalid})
             self.assertTrue(s.validate_review(ctx, 1, {**raw, 'regression_checks': [check]}))
 
-    def test_record_rejection_is_repairable_but_cannot_finalize(self):
+    def test_record_rejection_is_repairable_and_finalizes_as_a_finding(self):
         ctx, directory, _ = self.proposal()
         raw = s.read_json(directory / 'review-1.json')['verdict']
         with patch.dict(os.environ, REVIEW_JSON=json.dumps(raw)):
             s.review(ctx, 1, directory, require_accepted=False)
             with self.assertRaisesRegex(ValueError, 'rejected'):
                 s.review(ctx, 1, directory)
+        s.finalize(ctx, directory)
+        self.assertEqual([f['batch'] for f in s.read_json(directory / 'final-findings.json')], [1])
+        # A resumed run still needs every batch accepted.
+        s.write_json(directory / 'resume.json', {'input_sha': '0' * 64})
         with self.assertRaisesRegex(ValueError, 'rejected'):
             s.finalize(ctx, directory)
 
@@ -1098,10 +1127,11 @@ class RepairTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'stale'):
             s.finalize(ctx, directory)
         self.records(ctx, directory, values, rejected=(0,))
-        with self.assertRaisesRegex(ValueError, 'rejected'):
-            s.finalize(ctx, directory)
+        s.finalize(ctx, directory)
+        self.assertEqual([f['batch'] for f in s.read_json(directory / 'final-findings.json')], [0])
         self.records(ctx, directory, values)
         s.finalize(ctx, directory)
+        self.assertEqual(s.read_json(directory / 'final-findings.json'), [])
         self.assertEqual(Path(self.paths[1]).read_text(), '# Corrected example path\n')
 
     def test_missing_or_malformed_review_is_fatal_not_repairable(self):
@@ -1201,8 +1231,9 @@ class RepairTests(unittest.TestCase):
         values[1]['files'][self.paths[1]] = '# Feature\nSee https://github.com/smg-project/smg/pull/1.\n'
         s.write_json(directory / 'bundle-1.json', values[1])
         self.records(ctx, directory, values)
-        with self.assertRaisesRegex(ValueError, 'rejected'):
-            s.finalize(ctx, directory)
+        s.finalize(ctx, directory)
+        [finding] = s.read_json(directory / 'final-findings.json')
+        self.assertEqual((finding['batch'], finding['failed']), (1, ['reader_contract']))
         raw = s.read_json(directory / 'review-1.json')['verdict']
         with patch.dict(os.environ, REVIEW_JSON=json.dumps(raw)):
             with self.assertRaisesRegex(ValueError, 'code-change-reference'):
@@ -1453,7 +1484,7 @@ class RefreshBaseTests(unittest.TestCase):
         with patch.dict(os.environ, {'DOCS_PUBLISH_BASE': live, 'DRY_RUN': 'true'}), \
                 patch.object(releases, 'api', return_value={'sha': live}), \
                 patch.object(releases, 'verify'), patch.object(docs, 'existing_prs', return_value=[]):
-            s.publish(ctx)
+            s.publish(ctx, Path(self.evidence.name))
 
     def test_concurrent_release_page_edit_blocks_refresh(self):
         ctx, value = self.stage_reviewed_snapshot()
@@ -1495,7 +1526,7 @@ class RefreshBaseTests(unittest.TestCase):
         with patch.dict(os.environ, {'DOCS_PUBLISH_BASE': live, 'DRY_RUN': 'true'}), \
                 patch.object(releases, 'api', return_value={'sha': newer}), patch.object(releases, 'verify'):
             with self.assertRaisesRegex(ValueError, 'Docs main changed'):
-                s.publish(ctx)
+                s.publish(ctx, Path(self.evidence.name))
 
 
 class ReleasePublishTests(unittest.TestCase):
@@ -1511,7 +1542,7 @@ class ReleasePublishTests(unittest.TestCase):
         self.git('push', '-q', 'origin', 'HEAD:refs/heads/main')
         self.name = s.branch(RELEASE)
         self.ref = 'refs/heads/' + self.name
-        self.ctx = {'base': self.base, 'release': RELEASE}
+        self.ctx = {'base': self.base, 'release': RELEASE, 'batches': [['page.md']]}
         Path(s.REGISTRY).write_text('["v1.13.0", "v1.12.0"]\n')
         self.git('add', s.REGISTRY)
         self.tree = self.git('write-tree')
@@ -1541,13 +1572,30 @@ class ReleasePublishTests(unittest.TestCase):
         return self.git('ls-remote', '--heads', 'origin', self.ref).split()[0]
 
     def assert_published(self):
-        s.publish(self.ctx)
+        s.publish(self.ctx, Path(self.evidence.name))
         self.assertEqual(self.git('rev-parse', self.remote_head() + '^{tree}'), self.tree)
         self.assertEqual(len(self.created), 1)
         self.assertEqual(self.created[0][self.created[0].index('--head') + 1], self.name)
 
     def test_first_publication(self):
         self.assert_published()
+        self.assertNotIn('--draft', self.created[0])
+
+    def test_final_review_findings_open_a_draft_pr_with_a_checklist(self):
+        finding = {'batch': 0, 'pages': ['reference/index.md'], 'failed': ['accurate'],
+                   'related_fixes': [], 'reason': 'The flag default is wrong.'}
+        s.write_json(Path(self.evidence.name) / 'final-findings.json', [finding])
+        bodies = []
+        original = docs.run
+
+        def run(*args):
+            if args[:3] == ('gh', 'pr', 'create'):
+                bodies.append(Path(args[args.index('--body-file') + 1]).read_text())
+            return original(*args)
+        with patch.object(docs, 'run', side_effect=run):
+            self.assert_published()
+        self.assertIn('--draft', self.created[0])
+        self.assertIn('- [ ] **Batch 0**: `reference/index.md` (failed: accurate)', bodies[0])
 
     def test_closed_pr_reuses_retained_branch_for_new_snapshot(self):
         before = self.old_branch()
@@ -1562,7 +1610,7 @@ class ReleasePublishTests(unittest.TestCase):
     def test_open_pr_blocks_replacement_even_if_marker_was_removed(self):
         before = self.old_branch()
         self.prs[:] = [{'state': 'open', 'branch': self.name, 'body': 'Edited by a reviewer'}]
-        s.publish(self.ctx)
+        s.publish(self.ctx, Path(self.evidence.name))
         self.assertEqual(self.remote_head(), before)
         self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
         self.assertFalse(self.created)
@@ -1578,7 +1626,7 @@ class ReleasePublishTests(unittest.TestCase):
             return mutate(*args)
         with patch.object(docs, 'mutate_git', side_effect=race):
             with self.assertRaises(subprocess.CalledProcessError):
-                s.publish(self.ctx)
+                s.publish(self.ctx, Path(self.evidence.name))
         self.assertEqual(self.remote_head(), competing)
         self.assertFalse(self.created)
 
@@ -1592,14 +1640,14 @@ class ReleasePublishTests(unittest.TestCase):
             return mutate(*args)
         with patch.object(docs, 'mutate_git', side_effect=race):
             with self.assertRaises(subprocess.CalledProcessError):
-                s.publish(self.ctx)
+                s.publish(self.ctx, Path(self.evidence.name))
         self.assertEqual(self.remote_head(), competing)
         self.assertFalse(self.created)
 
     def test_dry_run_keeps_existing_branch_untouched(self):
         before = self.old_branch()
         with patch.dict(os.environ, {'DRY_RUN': 'true'}):
-            s.publish(self.ctx)
+            s.publish(self.ctx, Path(self.evidence.name))
         self.assertEqual(self.remote_head(), before)
         self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
         self.assertFalse(self.created)
@@ -1608,9 +1656,9 @@ class ReleasePublishTests(unittest.TestCase):
         before = self.old_branch()
         with patch.object(releases, 'api', return_value={'sha': 'b' * 40}):
             with self.assertRaisesRegex(ValueError, 'Docs main changed'):
-                s.publish(self.ctx)
+                s.publish(self.ctx, Path(self.evidence.name))
         with patch.object(docs, 'daily_remaining', return_value=0):
-            s.publish(self.ctx)
+            s.publish(self.ctx, Path(self.evidence.name))
         self.assertEqual(self.remote_head(), before)
         self.assertFalse(self.created)
 

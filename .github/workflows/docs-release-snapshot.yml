@@ -785,10 +785,13 @@ jobs:
           EXECUTION_FILE: ${{ runner.temp }}/claude-execution-output.json
           MAX_TURNS: ${{ matrix.max_turns }}
         run: python3 "$RUNNER_TEMP/nightly-docs-tools/nightly_docs.py" trace
-      - name: Require independent review and exact page coverage
+      - name: Record the final verdict for the release PR
+        # Advisory: a rejected batch becomes a checklist item on a draft
+        # release PR instead of blocking it. Coverage and evidence are still
+        # validated.
         env:
           REVIEW_JSON: ${{ steps.review.outputs.structured_output || steps.review-trace.outputs.structured_output }}
-        run: python3 "$RUNNER_TEMP/nightly-docs-tools/snapshots.py" review
+        run: python3 "$RUNNER_TEMP/nightly-docs-tools/snapshots.py" record-review
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -798,6 +801,8 @@ jobs:
           if-no-files-found: warn
 
   publish:
+    # Final review is advisory: a batch whose review job failed is listed as
+    # unreviewed on the draft release PR, like a rejected batch.
     needs: [prepare, assess, repair, review-repair, assess-followup, repair-followup, final-review]
     if: >-
       always() && inputs.diagnostic-run-id == '' &&
@@ -806,7 +811,8 @@ jobs:
       (needs.repair.result == 'success' && needs.review-repair.result == 'success' &&
       needs.assess-followup.result == 'success' &&
       (needs.assess-followup.outputs.needed == 'false' ||
-      (needs.repair-followup.result == 'success' && needs.final-review.result == 'success'))))))
+      (needs.repair-followup.result == 'success' &&
+      (needs.final-review.result == 'success' || needs.final-review.result == 'failure')))))))
     runs-on: smg-org-runner-cpu
     timeout-minutes: 30
     permissions:
@@ -857,7 +863,7 @@ jobs:
           pattern: ${{ needs.assess-followup.outputs.needed == 'true' && 'release-final-review-*' || needs.assess.outputs.needed == 'true' && 'release-repair-review-*' || 'release-review-*' }}
           merge-multiple: true
           path: ${{ runner.temp }}/release-docs
-      - name: Require all accepted batches and stage the release snapshot
+      - name: Stage the release snapshot and record final-review findings
         run: python3 "$RUNNER_TEMP/nightly-docs-tools/snapshots.py" finalize
       - name: Refresh unrelated working-page edits before final validation
         id: baseline

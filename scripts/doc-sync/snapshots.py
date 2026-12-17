@@ -806,6 +806,43 @@ def rejected_batches(ctx, directory):
     return rejected
 
 
+def final_findings(ctx, directory):
+    """Batches a publish-first release PR lists for its human reviewers.
+
+    A rejected verdict, failed reader contract or missing final review (its job
+    did not finish) is a finding, not a blocker: the final review is advisory
+    for a full audit. Stale or malformed evidence is still fatal.
+    """
+    findings = []
+    snapshot_sha = proposal_hash(ctx, directory)
+    for index in range(len(ctx['batches'])):
+        value = read_json(directory / f'bundle-{index}.json')
+        validate_bundle(ctx, index, value)
+        pages = [page.removeprefix(root(ctx['release']['tag']) + 'content/') for page in batch_paths(ctx, index)]
+        path = directory / f'review-{index}.json'
+        if not path.exists():
+            findings.append({'batch': index, 'pages': pages, 'failed': ['reviewed'], 'related_fixes': [],
+                             'reason': 'No final review was recorded for this batch: its review job did not finish.'})
+            continue
+        result = read_json(path)
+        if result.get('diagnostic'):
+            raise ValueError('Diagnostic reviews cannot authorize a full snapshot')
+        if (result.get('batch') != index or result.get('bundle_sha') != bundle_hash(value)
+                or result.get('snapshot_sha') != snapshot_sha):
+            raise ValueError('Missing or stale snapshot review')
+        raw = result['verdict']
+        violations = reader_bundle_violations(value)
+        if validate_review(ctx, index, raw) and not violations:
+            continue
+        failed = [gate for gate in REVIEW_GATES if not raw[gate]]
+        failed += [f'regression:{check["id"]}' for check in raw['regression_checks'] if not check['satisfied']]
+        if violations:
+            failed.append('reader_contract')
+        findings.append({'batch': index, 'pages': pages, 'failed': failed,
+                         'related_fixes': raw.get('related_fixes', []), 'reason': raw['reason']})
+    return findings
+
+
 def repair_findings(ctx, directory):
     # Validate the entire evidence set before sharing any findings with a writer.
     return [read_json(directory / f'review-{index}.json')
@@ -900,7 +937,11 @@ def continue_release(ctx, directory):
 
 
 def finalize(ctx, directory):
-    """Require all reviewed data; models cannot forge release metadata or scripts."""
+    """Stage the reviewed snapshot; models cannot forge release metadata or scripts.
+
+    A full audit records its final-review findings for the PR instead of
+    failing on them (see final_findings).
+    """
     if (directory / 'diagnostic.json').exists():
         raise ValueError('Diagnostics cannot finalize or publish a release snapshot')
     if (directory / 'resume.json').exists():
@@ -908,8 +949,14 @@ def finalize(ctx, directory):
     if (directory / 'promotion.json').exists():
         if proposal_hash(ctx, directory) != read_json(directory / 'promotion.json')['snapshot_sha']:
             raise ValueError('Promoted snapshot changed after validation')
-    if rejected_batches(ctx, directory):
-        raise ValueError('Missing or rejected full snapshot review')
+    if (directory / 'resume.json').exists() or (directory / 'promotion.json').exists():
+        # Resume and promotion stay strict: they exist to reach or reuse an all-pass review.
+        if rejected_batches(ctx, directory):
+            raise ValueError('Missing or rejected full snapshot review')
+        findings = []
+    else:
+        findings = final_findings(ctx, directory)
+    write_json(directory / 'final-findings.json', findings)
     assemble(ctx, directory)
     safe_write(root(ctx['release']['tag']) + 'sync.json', (json.dumps({
         'source_release': ctx['release'], 'docs_base': ctx['base'],
@@ -983,7 +1030,51 @@ def refresh_base(ctx):
     outputs(base=live)
 
 
-def publish(ctx):
+# GitHub refuses a PR body over 65,536 characters.
+PR_BODY_LIMIT = 60000
+FINDING_LIMIT = 4000
+
+
+def release_pr_body(ctx, findings):
+    """The release PR's body: what passed, and a checklist of every final-review finding."""
+    tag = ctx['release']['tag']
+    run = (f'{os.environ.get("GITHUB_SERVER_URL", "https://github.com")}/'
+           f'{os.environ.get("GITHUB_REPOSITORY", "")}/actions/runs/{os.environ.get("GITHUB_RUN_ID", "")}')
+    head = (release_marker(ctx['release']) + '\n\nReconcile documentation with the published '
+            + tag + ' source. The snapshot copies the main documentation, then writers corrected every '
+            'page against the release source in up to three passes. Version isolation, links, type checks '
+            'and the production build passed.\n\n')
+    total = len(ctx['batches'])
+    if not findings:
+        head += f'All {total} batches passed their independent final review.\n'
+        items = []
+    else:
+        head += (f'**The final review rejected {len(findings)} of {total} batches.** This PR is a draft '
+                 'so the release documentation is not held back by them. For each item, check the '
+                 'finding against the release source, fix the page or confirm it is a false positive, '
+                 'and tick it. Mark the PR ready for review when every item is ticked. The full '
+                 f'review records are in the [audit run]({run}) artifacts.\n\n')
+        items = []
+        for finding in findings:
+            reason = finding['reason'].replace('@', '&#64;')
+            if len(reason) > FINDING_LIMIT:
+                reason = reason[:FINDING_LIMIT] + ' ... (truncated; see the run artifacts)'
+            related = ''.join(f'\n  - `{path}`' for path in finding['related_fixes'])
+            items.append(
+                f'- [ ] **Batch {finding["batch"]}**: ' + ', '.join(f'`{page}`' for page in finding['pages'])
+                + f' (failed: {", ".join(finding["failed"])})\n'
+                + (f'  Related pages to fix:{related}\n' if related else '')
+                + f'  <details><summary>Finding</summary>\n\n  {reason}\n\n  </details>\n')
+    tail = '\nSource: ' + ctx['release']['url']
+    body = head + ''.join(items) + tail
+    while len(body) > PR_BODY_LIMIT and items:
+        items.pop()
+        body = (head + ''.join(items) + f'- {len(findings) - len(items)} more findings: see the '
+                f'[audit run]({run}) artifacts.\n' + tail)
+    return body
+
+
+def publish(ctx, directory):
     """Publish a reviewed snapshot; reuse idle branches with a compare-and-swap push."""
     if os.environ.get('DIAGNOSTIC_RUN_ID'):
         raise ValueError('Diagnostics cannot publish a release snapshot')
@@ -1004,7 +1095,10 @@ def publish(ctx):
         print('Release PR already open or daily quota reached; no duplicate published')
         return
     if os.environ.get('DRY_RUN') == 'true':
-        print('Dry run: complete release snapshot validated; no PR published')
+        findings_path = directory / 'final-findings.json'
+        count = len(read_json(findings_path)) if findings_path.exists() else 0
+        print(f'Dry run: complete release snapshot validated with {count} final-review findings; '
+              'no PR published')
         return
     docs.mutate_git('switch', '-c', name)
     docs.git('config', 'user.name', 'github-actions[bot]')
@@ -1012,15 +1106,13 @@ def publish(ctx):
     docs.mutate_git('commit', '-s', '-m', f'docs: reconcile {ctx["release"]["tag"]} snapshot')
     # Also require an absent branch to remain absent when this is a first push.
     docs.mutate_git('push', f'--force-with-lease={ref}:{expected}', 'origin', f'HEAD:{ref}')
-    body = (release_marker(ctx['release']) + '\n\nReconcile documentation with the published '
-            + ctx['release']['tag'] + ' source. Every snapshot page was independently reviewed; '
-            'version isolation, links, type checks and the production build passed.\n\n'
-            'This release snapshot includes the mechanical content/navigation/image copy when needed. '
-            'Ordinary concern updates retain their 999-line cap.\n\nSource: ' + ctx['release']['url'])
+    findings_path = directory / 'final-findings.json'
+    findings = read_json(findings_path) if findings_path.exists() else []
     with tempfile.NamedTemporaryFile(mode='w', suffix='.md') as f:
-        f.write(body); f.flush()
+        f.write(release_pr_body(ctx, findings)); f.flush()
         print(docs.run('gh', 'pr', 'create', '--repo', repo, '--base', 'main', '--head', name,
-                       '--title', f'docs: reconcile {ctx["release"]["tag"]} documentation', '--body-file', f.name))
+                       '--title', f'docs: reconcile {ctx["release"]["tag"]} documentation', '--body-file', f.name,
+                       *(['--draft'] if findings else [])))
 
 
 def main():
@@ -1072,7 +1164,7 @@ def main():
         refresh_base(ctx)
     elif command == 'publish':
         verify_promoted_pages(ctx, directory)
-        publish(ctx)
+        publish(ctx, directory)
     else:
         raise ValueError('Unknown snapshot command')
 

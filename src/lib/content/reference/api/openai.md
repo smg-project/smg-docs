@@ -186,7 +186,7 @@ a typed object shared by the Kimi, MiniMax, z.ai, and DeepSeek dialects:
 
 | Field | Values | Meaning |
 |-------|--------|---------|
-| `type` | `enabled`, `disabled`, `adaptive` | Thinking toggle. `adaptive` states no preference; any other value is rejected |
+| `type` | `enabled`, `disabled`, `adaptive` | Thinking toggle. `adaptive` states no preference; DeepSeek V4 reads it as `enabled`, and Kimi K3 and z.ai reject it. Any other value is rejected |
 | `effort` | string | Effort level; takes precedence over `reasoning_effort` |
 | `keep` | string | Kimi `keep` mode; accepted and ignored by SMG's renderers |
 | `clear_thinking` | boolean | z.ai: whether earlier turns' reasoning is dropped from the prompt |
@@ -1050,7 +1050,7 @@ Profile rules judge the request as a whole, so `error.param` is null:
 | Kimi | A message tool name not matching `[A-Za-z_][A-Za-z0-9_]*`, or longer than 256 characters | `tool_name_invalid` |
 | Kimi | A message tool name already declared in `tools` or on another message | `tool_name_duplicate` |
 | Kimi K3 | `temperature` other than 0, 0.6, or 1; `top_p` other than 0.95; a non-zero `presence_penalty` or `frequency_penalty`; `n` other than 1 | `temperature_not_allowed`, `top_p_not_allowed`, `presence_penalty_not_allowed`, `frequency_penalty_not_allowed`, `n_not_allowed` |
-| Kimi K3, z.ai, DeepSeek V4 | `thinking.type: adaptive` | `thinking_type_not_supported` |
+| Kimi K3, z.ai | `thinking.type: adaptive` | `thinking_type_not_supported` |
 | Kimi K3 | `thinking.effort` other than `low`, `high`, or `max` | `thinking_effort_invalid` |
 | MiniMax | A tool-call ID used twice in the history | `tool_call_id_duplicate` |
 | MiniMax | A `tool` message whose `tool_call_id` answers no pending call | `tool_call_id_mismatch` |
@@ -1082,7 +1082,7 @@ its `400` carries the `X-SMG-Error-Code` header.
 | MiniMax | Streaming requests get `stream_options.include_usage: true` unless set. `root` messages are hoisted above all other messages and merged into one leading message that keeps the `root` role: texts are joined by a blank line in their original order, a parts list keeps its parts, and the merged message carries the first one's `name`. On gRPC workers, responses are scanned for tool calls even when the request declares no tools |
 | z.ai | `thinking.clear_thinking` becomes the `clear_thinking` chat-template variable unless `chat_template_kwargs` sets it. `tool_stream` is accepted and dropped (SMG streams tool-call deltas anyway). GLM-5.x, GLM-4.7, and GLM-4.6 get `temperature` 1.0 and `top_p` 0.95 when omitted |
 | z.ai GLM-5.3 | Effort `minimal` → `low`, `medium` → `high`, and `xhigh` → `max` in both `reasoning_effort` and `thinking.effort`, matching z.ai's own API; workers and external providers see only the level |
-| DeepSeek V4 | Effort `minimal` → `low`; on V4, `medium` and `xhigh` → `high` (V4.1 keeps both as native levels, though a request forwarded to an HTTP worker or external provider still sends `medium` as `high`, matching DeepSeek's own API). Thinking is on unless turned off (`thinking.type: disabled`, effort `none`, or a template override), and the result is written to `chat_template_kwargs.thinking` when that is unset. Streams use DeepSeek's usage format (see [Stream Usage](#stream-usage)) |
+| DeepSeek V4 | Effort `minimal` → `low`; on V4, `medium` and `xhigh` → `high` (V4.1 keeps both as native levels, though a request forwarded to an HTTP worker or external provider still sends `medium` as `high`, matching DeepSeek's own API). `thinking.type: adaptive` → `enabled`, as DeepSeek's own API reads it: thinking turns on, winning over an effort of `none`, and workers and external providers see `enabled`. Otherwise thinking is on unless turned off (`thinking.type: disabled`, effort `none`, or a template override). The decision is written to `chat_template_kwargs.thinking` when that is unset. Streams use DeepSeek's usage format (see [Stream Usage](#stream-usage)) |
 
 ---
 

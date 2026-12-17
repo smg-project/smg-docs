@@ -298,7 +298,7 @@ Reasoning separation is on by default (`separate_reasoning` defaults to `true`).
 }
 ```
 
-Set `"separate_reasoning": false` in a request to leave the reasoning text in `content`. When streaming, a parser holds back text that might be the start of a marker, such as a trailing `</thi`. At the end of the stream it releases that text to the correct field instead of dropping it. A chat request's logprobs are not held with the text: the entries go out with their chunk, the reasoning tokens' and the markers' included (see [Token Logprobs](#token-logprobs)).
+Set `"separate_reasoning": false` in a request to leave the reasoning text in `content`. When streaming, a parser holds back text that might be the start of a marker, such as a trailing `</thi`. At the end of the stream it releases that text to the correct field instead of dropping it. A chat request's logprobs are not held with the text: the entries go out with their chunk, the reasoning tokens and the markers included (see [Token Logprobs](#token-logprobs)).
 
 Streaming detokenization holds bytes back in a similar way while a multi-byte character is split across tokens: a token that ends mid-character emits nothing until the character's remaining bytes arrive. When generation itself ends mid-character — for example, when `max_tokens` runs out partway through a character's tokens — the end of the stream releases any complete text the decoder still holds and drops the incomplete trailing character rather than rendering it as a replacement character (`U+FFFD`). Stray invalid bytes that are not the start of a character still render as `U+FFFD`. Non-streaming responses decode the same way: a response cut off mid-character ends at the last complete character.
 

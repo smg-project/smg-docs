@@ -16,7 +16,7 @@ Every family carries `model` (the served model) and `wire` (the engine family th
 
 ## Request Families
 
-On the SGLang and TokenSpeed wires, a deep `HealthCheck` sends the servicer's own one-token request through the ordinary request path (see [Health Checks](../concepts/reliability/health-checks.md#probes-by-worker-type)), but the probe records nothing in these families — no request in the counters, refused or otherwise, no token total or histogram, no latency, and no error when it fails — so an idle worker's request families read zero however often it is probed. The one exception is the embedding probe of an SGLang model that serves no generation: admitted like a client's request, it appears in `smg_servicer_requests_active` while it is in flight, and in no other family.
+On the SGLang and TokenSpeed wires, the servicer answers a `HealthCheck` RPC by sending itself a single-token request through the ordinary request path (see [Health Checks](../concepts/reliability/health-checks.md#probes-by-worker-type)). The probe records nothing in these families — no request in the counters, refused or otherwise, no token total or histogram, no latency, and no error when it fails — so an idle worker's request families read zero however often it is probed. The one exception is the embedding probe of an SGLang model that serves no generation: admitted like a client's request, it appears in `smg_servicer_requests_active` while it is in flight, and in no other family.
 
 ### `smg_servicer_requests_total`
 

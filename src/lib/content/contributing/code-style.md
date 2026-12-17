@@ -57,7 +57,7 @@ Because of `-D warnings`, a lint set to `warn` in `[workspace.lints]` fails CI j
 
 | Lint | Level | Rule |
 |------|-------|------|
-| `unsafe_code` | deny | No `unsafe`. The few FFI modules that need it, such as `bindings/golang/src/lib.rs`, opt out at module level |
+| `unsafe_code` | deny | No `unsafe`. The few FFI modules that need it, such as `crates/multimodal/src/webp_native.rs`, opt out at module level |
 | `clippy::unwrap_used` | deny | No `.unwrap()` in production code; tests may unwrap (`clippy.toml`) |
 | `clippy::expect_used`, `clippy::panic` | warn | Return errors instead. A justified exception carries `#[expect(..., reason = "...")]` |
 | `clippy::dbg_macro`, `todo`, `unimplemented`, `unreachable` | deny | No debug or placeholder macros |

@@ -43,7 +43,7 @@ Requests refused before they reached the engine, by reason: `duplicate_id` (the 
 
 ### `smg_servicer_requests_active`
 
-Admitted requests still preprocessing, streaming, or unwinding an abort. Of the servicer's own health probes, only the SGLang embedding probe described above counts here, while it is in flight.
+Admitted requests still preprocessing, streaming, or unwinding an abort. Of the servicer's own health probes, only the SGLang embedding probe described above counts here while it is in flight.
 
 | Type | Labels |
 |------|--------|

@@ -664,7 +664,7 @@ vLLM NIXL dispatches where the prefill leg returned no `kv_transfer_params`, so 
 
 #### `smg_pd_admission_waits_total`
 
-gRPC prefill-decode dispatches that waited for room in the decode engine's running window (its `--max-num-seqs` / `--max-running-requests`) before being sent (smg-project/smg#2466).
+gRPC prefill-decode dispatches that waited for room in the decode worker's running window (the engine's `--max-num-seqs` / `--max-running-requests`) before being sent.
 
 | Type | Labels |
 |------|--------|
@@ -672,7 +672,7 @@ gRPC prefill-decode dispatches that waited for room in the decode engine's runni
 
 #### `smg_pd_admission_sheds_total`
 
-gRPC prefill-decode dispatches shed with `503 worker_overload_protection_shed`, because no decode room freed within `--pd-admission-wait-secs` (default `30`) or because the request needs more rooms than the window holds. Each shed also increments `smg_worker_overload_shed_total{stage="pd_admission"}`. Decode engines that report no running window are never gated.
+gRPC prefill-decode dispatches shed with `503 worker_overload_protection_shed`, because no decode room freed within `--pd-admission-wait-secs` (default `30`) or because the request needs more rooms than the window holds. Each shed also increments `smg_worker_overload_shed_total{stage="pd_admission"}`. A decode worker whose window is unknown — no `max_num_seqs`/`max_running_requests` label and no load report stating one — is not gated.
 
 | Type | Labels |
 |------|--------|
@@ -680,7 +680,7 @@ gRPC prefill-decode dispatches shed with `503 worker_overload_protection_shed`, 
 
 #### `smg_pd_admission_window`
 
-The running window the PD admission gate bounds a decode worker by: the engine's running-request window the gate claims rooms against. `0` when the engine reports none and the gate abstains for that worker.
+The running window the PD admission gate bounds a decode worker by: the window its `max_num_seqs` / `max_running_requests` label names, else the one its newest complete load report states. Set when the worker registers and moved with each load report that changes the window (a labelled window never moves). `0` while no window is known and the gate abstains for that worker.
 
 | Type | Labels |
 |------|--------|

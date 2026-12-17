@@ -109,7 +109,7 @@ Launching SMG with [`--dp-aware`](../reference/configuration.md#data-parallelism
 
 ### Alternative: launch a vLLM worker
 
-vLLM works the same way: in SMG gRPC mode, a worker whose ranks share one host already publishes when launched without `--kv-events-config` — the servicer turns vLLM's ZMQ publisher on at a port found free on the host, with gap replay at a second free port, and `SMG_VLLM_SERVICER_KV_EVENTS=0` leaves it off. A [multi-node data-parallel worker](grpc-workers.md#vllm-multi-node-data-parallelism) is the exception: a port probed free on the leader means nothing on the other nodes, so its automatic publisher stays off and publishing needs an explicit `--kv-events-config`. Pass `--kv-events-config` to pin the endpoints:
+vLLM works the same way: in SMG gRPC mode, a worker whose ranks share one host already publishes when launched without `--kv-events-config` — the servicer turns vLLM's ZMQ publisher on at a port found free on the host, with gap replay at a second free port, and `SMG_VLLM_SERVICER_KV_EVENTS=0` leaves the publisher off. A [multi-node data-parallel worker](grpc-workers.md#vllm-multi-node-data-parallelism) is the exception: a port probed free on the leader means nothing on the other nodes, so its automatic publisher stays off and publishing needs an explicit `--kv-events-config`. Pass `--kv-events-config` to pin the endpoints:
 
 ```bash
 pip install "smg-grpc-servicer[vllm]"
@@ -138,7 +138,7 @@ SMG learns the block size from the `BlockStored` events themselves; set SMG's `-
 
 ### Alternative: launch a TokenSpeed worker
 
-TokenSpeed works the same way, and the TokenSpeed gRPC server *is* the SMG gRPC entrypoint, so there is no separate `--grpc` flag. A worker launched without `--kv-events-config` already publishes — the servicer turns the scheduler's ZMQ publisher on at a port found free on the host, with gap replay at a second free port, and `SMG_TOKENSPEED_SERVICER_KV_EVENTS=0` leaves it off.
+TokenSpeed works the same way, and the TokenSpeed gRPC server *is* the SMG gRPC entrypoint, so there is no separate `--grpc` flag. A worker launched without `--kv-events-config` already publishes — the servicer turns the scheduler's ZMQ publisher on at a port found free on the host, with gap replay at a second free port, and `SMG_TOKENSPEED_SERVICER_KV_EVENTS=0` leaves the publisher off.
 
 An encode worker (`--disaggregation-mode encode`) has no KV cache and gets no automatic publisher; its configuration is left as given.
 
@@ -328,7 +328,7 @@ The stream metrics of the subscriptions (`smg_kv_event_*`, `smg_kv_events_unavai
 - **Per-gateway index.** Each gateway subscribes to every worker itself. With `--enable-mesh`, gateways synchronize the approximate trees, not the event index.
 - **Partitioned by salt and LoRA, not extra key.** The event index keys each stored block under the cache salt and LoRA adapter the engine reported with it, and hashes a partitioned request's blocks the same way, so a salted or LoRA request matches only blocks stored under its own partition. `extra_key` does not enter the event hashes: requests that differ only in their extra key are scored together, though the engine keeps their caches separate. See [Cache Partitions](../concepts/routing/cache-aware.md#cache-partitions) for how the partition fields reach the engines and when requests carrying them are refused.
 - **Unaligned stores are skipped.** The servicers drop any main-attention `BlockStored` event whose token count is not its block count times its block size; those blocks never reach the index. A hybrid model's sliding-window and state group stores span the step's whole token range by design and are exempt: the Rust servicer forwards them without tokens so the gateway can track each group's retention (see [How the pieces fit together](#how-the-pieces-fit-together)); they never enter the prefix index.
-- **An explicit config must name `replay_endpoint`.** The automatic default supplies one, so gap replay is on out of the box; an explicit `--kv-events-config` that omits it gets no gap replay, and a gap then costs the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)).
+- **An explicit config must name `replay_endpoint` to keep gap replay.** The automatic default supplies one, so gap replay is on out of the box; with an explicit `--kv-events-config` that omits it, a gap costs the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)).
 
 ---
 

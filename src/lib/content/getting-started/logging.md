@@ -148,13 +148,13 @@ When the client authenticates with [inbound mTLS](tls.md#require-client-certific
 | `smg::response` | INFO | `finished streaming the response` | A streamed response's body ended; written only when `response_bytes` is among `--access-log-fields`, and records the bytes streamed, known only at the stream's end |
 | `smg::response` | WARN | `request failed with client error` | A 4xx response |
 | `smg::response` | WARN | `request refused by policy` | A 5xx the gateway itself answered: a preemption's 503 (`policy_preempted`, `scheduler_preempted`), or a rate-limit or hold refusal (`policy_rate_limit_exceeded`, `policy_hold_full`, `policy_hold_timeout`) that a policy answers with a 5xx instead of its default 429; the line carries the refusal's code as `error_code` |
-| `smg::response` | ERROR | `request failed with server error` | Any other 5xx response. A worker's own 5xx logs here even when it carries one of the codes above or the `X-SMG-Preempted` header |
+| `smg::response` | ERROR | `request failed with server error` | Any other 5xx response; a worker's own 5xx logs here even when it carries one of the codes above or the `X-SMG-Preempted` header |
 | `smg::response` | ERROR | `response stream failed after the head was sent` | The response body failed after streaming began |
 | `smg::response` | INFO | `client closed the connection before the response` | The client disconnected before the gateway answered; logged with `status_code` 499 |
 | `smg::response` | INFO | `client closed the connection before the response stream ended` | The client disconnected while the response body was still streaming |
 | `smg::response` | DEBUG | `request refused; reported by the refusing router` | A refusal the routing layer already logged with its own WARN line |
 
-The logging layer writes one ERROR line per 5xx response, with one exception: a 5xx the gateway itself answered as a policy refusal or preemption is a deliberate decision, not a server failure, so its one line is the `request refused by policy` WARN above. A request to an unknown path gets a bare `404` and is not logged.
+The logging layer writes one ERROR line per 5xx response, unless the gateway itself answered it as a policy refusal or preemption: that is a deliberate decision, not a server failure, so its one line is the `request refused by policy` WARN above. A request to an unknown path gets a bare `404` and is not logged.
 
 A client that disconnects first — an SDK timeout, a user who navigated away, a proxy cutting an idle stream — is a normal outcome, not a gateway failure, so its one line is INFO. A disconnect before the response takes the place of the response line and records `status_code` 499 and the latency so far; a disconnect mid-stream follows the response line already written when the response head went out. The same lines cover the rare request the server itself dropped unanswered, such as on a handler panic or a connection cut by a forced shutdown. All of these count in `smg_http_responses_total` as a `499` with `error_code="client_closed_request"`; see the [Metrics Reference](../reference/metrics.md#layer-1-http-metrics).
 

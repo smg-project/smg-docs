@@ -65,7 +65,7 @@ A group the gateway cannot interpret leaves the plain score standing, as does a 
 
 A worker launched with `--grpc-mode` and no `--kv-events-config` already publishes: the servicer turns SGLang's ZMQ KV-event publisher on by itself, at a port found free on the host rather than SGLang's fixed default (with data parallelism, a block of free ports, one per rank), so workers that share a host do not collide. The start log says so: `KV event publishing enabled: no --kv-events-config was given, ...`. Setting `SMG_SGLANG_SERVICER_KV_EVENTS=0` in the worker's environment leaves the publisher off.
 
-That default supplies no `replay_endpoint`, so a missed batch costs the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)). Pass `--kv-events-config` to pin the endpoint and enable gap replay. An explicit config is kept exactly as given — include `"publisher":"zmq"`, since one that leaves it out publishes nothing.
+The default also includes a `replay_endpoint`, at a second port found free on the host (with data parallelism, a second non-overlapping block, one replay port per rank), so gap replay works without any configuration: a missed batch is filled from SGLang's replay buffer instead of costing the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)). Pass `--kv-events-config` to pin the endpoints instead. An explicit config is kept exactly as given — include `"publisher":"zmq"` (one that leaves it out publishes nothing) and a `replay_endpoint` (one that omits it gets no gap replay).
 
 Install the SGLang extra of the servicer, then launch the SGLang server:
 
@@ -87,7 +87,7 @@ What each flag does:
 |---|---|
 | `--grpc-mode` | Serves SMG's gRPC `SglangScheduler` service from `smg-grpc-servicer` (needs SGLang 0.5.21 or later) instead of SGLang's HTTP server. Required for SMG to talk to this worker over gRPC. |
 | `--page-size 16` | The KV cache page size, in tokens. Use the same value for SMG's `--block-size` (see [Block size alignment](#block-size-alignment)). |
-| `--kv-events-config` | Optional: without it the servicer publishes at a free port, with no gap replay. An explicit JSON object, parsed by SGLang's `KVEventsConfig.from_cli`, replaces that default exactly as given: `"publisher":"zmq"` turns publishing on (leaving it out means the default `"null"`, which publishes nothing), and `replay_endpoint` lets the servicer fill gaps in the stream from SGLang's replay buffer. |
+| `--kv-events-config` | Optional: without it the servicer publishes at a free port, with gap replay at a second free port. An explicit JSON object, parsed by SGLang's `KVEventsConfig.from_cli`, replaces that default exactly as given: `"publisher":"zmq"` turns publishing on (leaving it out means the default `"null"`, which publishes nothing), and `replay_endpoint` lets the servicer fill gaps in the stream from SGLang's replay buffer. |
 
 ### `--kv-events-config` field reference
 
@@ -109,13 +109,13 @@ Launching SMG with [`--dp-aware`](../reference/configuration.md#data-parallelism
 
 ### Alternative: launch a vLLM worker
 
-vLLM works the same way: in SMG gRPC mode, a worker whose ranks share one host already publishes when launched without `--kv-events-config` — the servicer turns vLLM's ZMQ publisher on at a port found free on the host, and `SMG_VLLM_SERVICER_KV_EVENTS=0` leaves it off. A [multi-node data-parallel worker](grpc-workers.md#vllm-multi-node-data-parallelism) is the exception: a port probed free on the leader means nothing on the other nodes, so its automatic publisher stays off and publishing needs an explicit `--kv-events-config`. Pass `--kv-events-config` to pin the endpoint and enable gap replay:
+vLLM works the same way: in SMG gRPC mode, a worker whose ranks share one host already publishes when launched without `--kv-events-config` — the servicer turns vLLM's ZMQ publisher on at a port found free on the host, with gap replay at a second free port, and `SMG_VLLM_SERVICER_KV_EVENTS=0` leaves it off. A [multi-node data-parallel worker](grpc-workers.md#vllm-multi-node-data-parallelism) is the exception: a port probed free on the leader means nothing on the other nodes, so its automatic publisher stays off and publishing needs an explicit `--kv-events-config`. Pass `--kv-events-config` to pin the endpoints:
 
 ```bash
 pip install "smg-grpc-servicer[vllm]"
 
 # --grpc serves vLLM through smg-grpc-servicer instead of the OpenAI HTTP server;
-# --kv-events-config pins the event endpoint and adds gap replay:
+# --kv-events-config pins the event and replay endpoints:
 vllm serve meta-llama/Llama-3.1-8B-Instruct \
   --grpc \
   --host 0.0.0.0 \
@@ -138,20 +138,20 @@ SMG learns the block size from the `BlockStored` events themselves; set SMG's `-
 
 ### Alternative: launch a TokenSpeed worker
 
-TokenSpeed works the same way, and the TokenSpeed gRPC server *is* the SMG gRPC entrypoint, so there is no separate `--grpc` flag. A worker launched without `--kv-events-config` already publishes — the servicer turns the scheduler's ZMQ publisher on at a port found free on the host, and `SMG_TOKENSPEED_SERVICER_KV_EVENTS=0` leaves it off.
+TokenSpeed works the same way, and the TokenSpeed gRPC server *is* the SMG gRPC entrypoint, so there is no separate `--grpc` flag. A worker launched without `--kv-events-config` already publishes — the servicer turns the scheduler's ZMQ publisher on at a port found free on the host, with gap replay at a second free port, and `SMG_TOKENSPEED_SERVICER_KV_EVENTS=0` leaves it off.
 
 An encode worker (`--disaggregation-mode encode`) has no KV cache and gets no automatic publisher; its configuration is left as given.
 
 A hybrid model (Gated DeltaNet, Mamba or KDA layers) keeps its recurrent state in State groups of TokenSpeed's cache, and whether the publisher turns on by itself for such a model depends on the engine installed beside the servicer. An engine whose KV events name their cache group — its `KVEvent.BlockStored` carries `group_idx` — publishes the model's history chain beside its State checkpoints, and the publisher turns on as for any other model. An engine whose events carry no group publishes a boundary only while every group holds it, so the model's history chain would never reach the router: on such an engine the servicer leaves the publisher off and logs why once (`KV event publishing left off: ...`). An explicit `--kv-events-config` turns the publisher on anyway.
 
-Pass `--kv-events-config` to pin the endpoint and enable gap replay:
+Pass `--kv-events-config` to pin the endpoints:
 
 ```bash
 # TokenSpeed is installed from source (engine + kernel + scheduler); see
 # scripts/ci_install_tokenspeed.sh in the smg repository. Install the servicer's extra deps:
 pip install "smg-grpc-servicer[tokenspeed]"
 
-# --kv-events-config pins the event endpoint and adds gap replay:
+# --kv-events-config pins the event and replay endpoints:
 python -m smg_grpc_servicer.tokenspeed \
   --model meta-llama/Llama-3.1-8B-Instruct \
   --host 0.0.0.0 \
@@ -166,7 +166,7 @@ python -m smg_grpc_servicer.tokenspeed \
 | `endpoint` / `topic` | ZMQ `PUB` address and topic. Use a **bind-style** endpoint (`tcp://*:PORT`): TokenSpeed binds only when the endpoint contains `*` or `::` or starts with `ipc://` or `inproc://`, so a concrete address like `tcp://127.0.0.1:PORT` makes it *connect* instead, leaving nothing bound and the stream idle. With attention data parallelism each rank publishes on `endpoint` port + rank, and the servicer subscribes to every rank, so the index sees every rank's cache. |
 | `replay_endpoint` | As for SGLang and vLLM: the servicer fills gaps in each rank's events from it before forwarding later batches; without it, a missed batch costs the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)). Each rank serves replay on `replay_endpoint` port + rank. |
 
-`--kv-events-config` is parsed by TokenSpeed's `KVEventsConfig.from_cli`. Gap replay needs an explicit `replay_endpoint` in the config — no default supplies one.
+`--kv-events-config` is parsed by TokenSpeed's `KVEventsConfig.from_cli`. An explicit config gets gap replay only when it names a `replay_endpoint` — the servicer adds nothing to a config it was given.
 
 SMG learns the block size from the `BlockStored` events; TokenSpeed's cache reuse granularity is `--prefix-granularity` (default 64 tokens; older builds call it `--block-size`, which remains an alias), so set SMG's `--block-size` to the same value.
 
@@ -267,7 +267,7 @@ While the model's event index is empty, token requests route on the approximate 
 
 Every batch on the stream carries a sequence number. `KvEventMonitor` applies batches in order and skips duplicates. When it sees a gap in the sequence, it reconnects immediately and asks the servicer to resume after the last batch it applied; after a stream error or a clean close, it reconnects with exponential backoff from 100 ms up to 5 s. A subscription call that is not answered within 2 s — a port that accepts but does not serve yet, such as an engine still starting — is abandoned and retried.
 
-With the Python servicer — SGLang, vLLM and TokenSpeed alike — a gap in a rank's events is filled from that rank's `replay_endpoint` before later batches are forwarded, so SMG receives an unbroken stream and the index stays intact. The servicer waits up to five seconds for each replay message before declaring a gap unfillable. A gap it cannot fill — no `replay_endpoint`, the missed batches already left the replay buffer, the replay failed, or the engine's publisher restarted — ends the stream with `DATA_LOSS`: SMG drops that worker's index entries and starts a new subscription.
+With the Python servicer — SGLang, vLLM and TokenSpeed alike — a gap in a rank's events is filled from that rank's `replay_endpoint` before later batches are forwarded, so SMG receives an unbroken stream and the index stays intact. The servicer waits up to five seconds for each replay message before declaring a gap unfillable. A gap it cannot fill — no `replay_endpoint` (an explicit config that omits one), the missed batches already left the replay buffer, the replay failed, or the engine's publisher restarted — ends the stream with `DATA_LOSS`: SMG drops that worker's index entries and starts a new subscription.
 
 The Python servicer keeps nothing between subscriptions: a resume cursor is answered with `OUT_OF_RANGE`, and a new subscription carries live events only. After any stream break between SMG and the servicer, SMG therefore drops the worker's index entries and rebuilds them from live events. The rebuilt index is not a snapshot of the engine's cache: affinity to that worker returns as it caches new prefixes.
 
@@ -300,7 +300,7 @@ The event index holds what the engines report: block-removed and all-blocks-clea
 | `--overlap-decay` | SMG | De-ranks candidates with a waiting-prefill backlog. Needs workers that report waiting uncached tokens (SGLang does; vLLM and TokenSpeed do not). |
 | `--selection-temperature` | SMG | Spreads picks across candidates with near-equal overlap instead of always taking the best. |
 | `--balance-token-usage-threshold` / `--overload-token-usage-threshold` | SMG | Suspend cache affinity under KV pressure (off by default). |
-| `replay_endpoint` / `buffer_steps` | `--kv-events-config` | Enable gap replay; raise `buffer_steps` (SGLang and vLLM only) if gaps go unfilled because the missed batches already left the buffer. |
+| `replay_endpoint` / `buffer_steps` | `--kv-events-config` | Include `replay_endpoint` in any explicit config to keep gap replay (the automatic default already supplies one); raise `buffer_steps` (SGLang and vLLM only) if gaps go unfilled because the missed batches already left the buffer. |
 | `hwm` | `--kv-events-config` | Raise if events are dropped under bursty load. |
 | `SMG_KV_EVENT_HISTORY_BATCHES` / `SMG_KV_EVENT_HISTORY_BYTES` | Rust servicer environment | How much relayed history a Rust servicer keeps per rank for a reconnecting gateway to resume from; see [Engine Servicer Variables](../reference/configuration.md#engine-servicer-variables). |
 
@@ -328,7 +328,7 @@ The stream metrics of the subscriptions (`smg_kv_event_*`, `smg_kv_events_unavai
 - **Per-gateway index.** Each gateway subscribes to every worker itself. With `--enable-mesh`, gateways synchronize the approximate trees, not the event index.
 - **Partitioned by salt and LoRA, not extra key.** The event index keys each stored block under the cache salt and LoRA adapter the engine reported with it, and hashes a partitioned request's blocks the same way, so a salted or LoRA request matches only blocks stored under its own partition. `extra_key` does not enter the event hashes: requests that differ only in their extra key are scored together, though the engine keeps their caches separate. See [Cache Partitions](../concepts/routing/cache-aware.md#cache-partitions) for how the partition fields reach the engines and when requests carrying them are refused.
 - **Unaligned stores are skipped.** The servicers drop any main-attention `BlockStored` event whose token count is not its block count times its block size; those blocks never reach the index. A hybrid model's sliding-window and state group stores span the step's whole token range by design and are exempt: the Rust servicer forwards them without tokens so the gateway can track each group's retention (see [How the pieces fit together](#how-the-pieces-fit-together)); they never enter the prefix index.
-- **Replay needs `replay_endpoint`.** The servicers fill gaps only when `replay_endpoint` is set in `--kv-events-config`; without it, a gap costs the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)).
+- **Replay needs `replay_endpoint`.** The automatic default supplies one, so gap replay is on out of the box. An explicit `--kv-events-config` gets gap replay only when it sets `replay_endpoint`; with one that omits it, a gap costs the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)).
 
 ---
 

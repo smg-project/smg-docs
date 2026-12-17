@@ -298,7 +298,7 @@ Reasoning separation is on by default (`separate_reasoning` defaults to `true`).
 }
 ```
 
-Set `"separate_reasoning": false` in a request to leave the reasoning text in `content`. When streaming, a parser holds back text that might be the start of a marker, such as a trailing `</thi`. At the end of the stream it releases that text to the correct field instead of dropping it. A chat request's logprobs are not held with the text: each chunk's entries go out with the chunk, the reasoning tokens' and the markers' included (see [Token Logprobs](#token-logprobs)).
+Set `"separate_reasoning": false` in a request to leave the reasoning text in `content`. When streaming, a parser holds back text that might be the start of a marker, such as a trailing `</thi`. At the end of the stream it releases that text to the correct field instead of dropping it. A chat request's logprobs are not held with the text: the entries go out with their chunk, the reasoning tokens' and the markers' included (see [Token Logprobs](#token-logprobs)).
 
 Streaming detokenization holds bytes back in a similar way while a multi-byte character is split across tokens: a token that ends mid-character emits nothing until the character's remaining bytes arrive. When generation itself ends mid-character — for example, when `max_tokens` runs out partway through a character's tokens — the end of the stream releases any complete text the decoder still holds and drops the incomplete trailing character rather than rendering it as a replacement character (`U+FFFD`). Stray invalid bytes that are not the start of a character still render as `U+FFFD`. Non-streaming responses decode the same way: a response cut off mid-character ends at the last complete character.
 
@@ -394,9 +394,9 @@ All 24 registered tool-call parsers. For auto-detection, the longest matching pa
 
 The parsers above split the output's text, not its logprobs. On Chat Completions, a request that sets `logprobs: true` gets one entry per generated token, in generation order, as the engine itself reports them — whichever parser or [Symphony table](#symphony-parsing) reads the output, and wherever each token's text lands. The reasoning and its markers, tool-call syntax, and markers the parser drops all keep their entries. Every entry sits in the choice's `logprobs.content` list, even when the token's text went to `reasoning_content` or `tool_calls`, and carries exactly the number of `top_logprobs` alternatives the request asked for — none when it asked for none.
 
-When streaming, a chunk's entries ride on its first delta, whether that delta is `content`, `reasoning_content` or a tool call's. A chunk whose text makes no delta at all — a thought's opener the parser consumed, a call's end — sends its entries on a chunk with an empty `delta`, so the stream carries every token's entry exactly once even when the text itself is held back or dropped. One difference between the modes: a non-streaming response lists everything the engine reported, tokens past a `stop` sequence the gateway matched included, while a stream ends its entries at that match.
+When streaming, a chunk's entries ride on its first delta, whether that delta is `content`, `reasoning_content` or a tool call's. Tokens whose text makes no delta at all — a thought's opener the parser consumed, a call's end — send their entries on a chunk with an empty `delta`, so the stream carries every token's entry exactly once even when the text itself is held back or dropped. One difference between the modes: a non-streaming response lists everything the engine reported, tokens past a `stop` sequence the gateway matched included, while a stream ends its entries at that match.
 
-This section covers Chat Completions. The [Responses API](../../reference/api/responses.md) returns logprobs only through its `include` option, and they cover the final message's output text alone.
+These rules apply to Chat Completions. The [Responses API](../../reference/api/responses.md) returns logprobs only through its `include` option, and they cover the final message's output text alone.
 
 ---
 

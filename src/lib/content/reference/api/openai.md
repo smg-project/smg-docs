@@ -186,7 +186,7 @@ a typed object shared by the Kimi, MiniMax, z.ai, and DeepSeek dialects:
 
 | Field | Values | Meaning |
 |-------|--------|---------|
-| `type` | `enabled`, `disabled`, `adaptive` | Thinking toggle. DeepSeek V4 reads `adaptive` as `enabled`, Kimi K3 and z.ai reject it, and elsewhere it states no preference; any other value is rejected |
+| `type` | `enabled`, `disabled`, `adaptive` | Thinking toggle. `adaptive` is read as `enabled` by DeepSeek V4, rejected by Kimi K3 and z.ai, and states no preference elsewhere; any other value is rejected |
 | `effort` | string | Effort level; takes precedence over `reasoning_effort` |
 | `keep` | string | Kimi `keep` mode; accepted and ignored by SMG's renderers |
 | `clear_thinking` | boolean | z.ai: whether earlier turns' reasoning is dropped from the prompt |

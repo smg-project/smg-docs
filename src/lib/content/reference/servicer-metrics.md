@@ -16,6 +16,8 @@ Every family carries `model` (the served model) and `wire` (the engine family th
 
 ## Request Families
 
+The servicer's own health probe is counted in none of these families. On the SGLang and TokenSpeed wires, a deep `HealthCheck` sends the servicer's own one-token request through the ordinary request path (see [Health Checks](../concepts/reliability/health-checks.md#probes-by-worker-type)); the probe records nothing here — no request in the counters, refused or otherwise, no token total or histogram, no latency, and no error when it fails — so an idle worker's request families read zero however often it is probed. The one exception is the embedding probe of an SGLang model that serves no generation: it is admitted like a client's request, so it appears in `smg_servicer_requests_active` while it is in flight, and in no other family.
+
 ### `smg_servicer_requests_total`
 
 Requests whose stream ended, by how they ended. A fan-out (`n > 1`) is one request with the reason of its last choice to end, an abort winning.
@@ -41,7 +43,7 @@ Requests refused before they reached the engine, by reason: `duplicate_id` (the 
 
 ### `smg_servicer_requests_active`
 
-Admitted requests still preprocessing, streaming, or unwinding an abort.
+Admitted requests still preprocessing, streaming, or unwinding an abort. The servicer's own health probe is not counted, with one exception: the SGLang embedding probe described above shows here while it is in flight.
 
 | Type | Labels |
 |------|--------|

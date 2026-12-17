@@ -396,7 +396,7 @@ The parsers above split the output's text, not its logprobs. On Chat Completions
 
 When streaming, a chunk's entries ride on its first delta, whether that delta is `content`, `reasoning_content` or a tool call's. Tokens whose text makes no delta at all — a thought's opener the parser consumed, a call's end — send their entries on a chunk with an empty `delta`, so the stream carries every token's entry exactly once even when the text itself is held back or dropped. One difference between the modes: a non-streaming response lists everything the engine reported, tokens past a `stop` sequence the gateway matched included, while a stream ends its entries at that match.
 
-These rules apply to Chat Completions. The [Responses API](../../reference/api/responses.md) returns logprobs only through its `include` option, and they cover the final message's output text alone.
+These rules apply to Chat Completions. The [Responses API](../../reference/api/responses.md) returns logprobs only when a non-streamed request asks for them through its `include` option, and they cover the final message's output text alone.
 
 ---
 

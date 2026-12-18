@@ -175,8 +175,7 @@ array of parts).
 
 A content part whose `type` SMG does not model, or a known type with a malformed payload,
 is forwarded unchanged to HTTP workers. gRPC workers reject it with `400`
-`unsupported_content_part`, and the gpt-oss (Harmony) path with `400`
-`harmony_build_failed`. Which workers accept which media is covered in
+`unsupported_content_part`. Which workers accept which media is covered in
 [Multimodal](../../concepts/architecture/multimodal.md).
 
 #### Thinking and Reasoning Effort

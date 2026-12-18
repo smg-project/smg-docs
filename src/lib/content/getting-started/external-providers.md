@@ -132,6 +132,8 @@ How the two combine depends on the router:
 
     When a provider router finds no worker for a requested model, it also refreshes the model lists of its own family's healthy external workers with the caller's `Authorization` token before it answers. Unlike the `GET /v1/models` fan-out, that refresh reads only the `provider` a worker's spec declares, never its URL, so a worker that declares no provider is refreshed by the OpenAI-compatible router even when its URL names another provider.
 
+    No other model-list refresh carries a caller's token. A miss outside the provider routers — a realtime request routed to the gateway's self-hosted workers takes this path — refreshes every healthy external worker's model list, asking each worker with only its own stored key (or no credential, for a worker registered without one). The caller's credentials stay at the gateway.
+
     Register only providers you trust with your callers' keys.
 
 ---

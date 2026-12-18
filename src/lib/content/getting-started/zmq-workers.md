@@ -48,7 +48,7 @@ The engine never sees text, so SMG also does the work that the engine's API serv
 | Task | What SMG does |
 |------|---------------|
 | Tokenization, chat templates, reasoning and tool-call parsing | Same as in [gRPC mode](grpc-workers.md) |
-| String stops | Sends a stop string that encodes to a single token as a stop token ID — on vLLM, counted toward the [stop-token-ID cap](#supported-engines) — and matches longer stop strings on the decoded text and trims them. For Harmony (gpt-oss) models, stops are matched on the parsed channel text |
+| String stops | Sends a stop string that encodes to a single token as a stop token ID (on vLLM, counted toward the [stop-token-ID cap](#supported-engines)), and matches longer stop strings on the decoded text and trims them. For Harmony (gpt-oss) models, stops are matched on the parsed channel text |
 | EOS (vLLM) | Attaches the model's EOS token IDs to every request: from `config.json` and `generation_config.json` when `--model-path` is a local directory, otherwise from the tokenizer. The attached IDs after the first count toward the [stop-token-ID cap](#supported-engines). TokenSpeed and SGLang stop at EOS on their own |
 | Default `max_tokens` (vLLM) | Uses the context length the engine reported at handshake minus the prompt length |
 | `n > 1` | Sends `n` single-sample requests and merges the results; an explicit `seed` becomes `seed + i` for sample `i`, so samples differ but stay reproducible (vLLM and TokenSpeed; the SGLang wire carries no `seed`) |
@@ -428,7 +428,7 @@ Two shapes don't run as rank workers:
 | Chat Completions, Completions, Responses, and Messages, including streaming | Yes | Yes | Yes |
 | Tool-call and reasoning parsing | Yes | Yes | Yes |
 | Structured outputs (`response_format`, constrained `tool_choice`, regex, grammar) | Yes | Yes, with `--grammar-backend` set on the engine | Yes |
-| String stops and EOS | Yes; an engine release past 0.34.0 takes at most 128 distinct stop token IDs per request, counting single-token stops and the model's EOS IDs after the first (see [Limits](#limits)) | Yes | Yes |
+| String stops and EOS | Yes; a request to an engine release past 0.34.0, or one naming no release, may carry at most 128 distinct stop token IDs (see [Limits](#limits)) | Yes | Yes |
 | Harmony (gpt-oss) stop strings | Yes | Yes | Yes |
 | Multimodal inputs | Yes, one modality per request | Yes; media whose `image_grid_thw`/`video_grid_thw` grids feed MRoPE positions are served only for the Qwen3.5 lineage (Qwen3.5, Qwen3.5-MoE, Qwen4-Exp), and only when the engine's handshake declares the checkpoint's `spatial_merge_size`, `image_token_id`, and `video_token_id`; patch-layout grids (Muse Spark) pass | Yes, images; video and audio are refused with a `400` (see [Limits](#limits)) |
 | Output logprobs | Yes, including `top_logprobs` | Sampled-token logprobs, with `--enable-output-logprobs`; `top_logprobs` above 1 is served when the engine's handshake declares the top-k candidate columns (every engine of a [grouped worker](#data-parallel-engines) must declare them), and rejected with a `400` otherwise (see [Limits](#limits)) | Yes, including `top_logprobs` |

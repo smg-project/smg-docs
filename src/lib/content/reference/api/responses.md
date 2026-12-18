@@ -38,7 +38,7 @@ How SMG serves `/v1/responses` depends on the worker behind the model:
 
 | Worker | Behavior |
 |--------|----------|
-| gRPC workers | SMG runs the request through its chat pipeline — gpt-oss (Harmony) models included — executes MCP tools, and stores responses and conversations |
+| gRPC workers | SMG runs every model, gpt-oss (Harmony) included, through its chat pipeline, executes MCP tools, and stores responses and conversations |
 | gRPC EPD (encode-prefill-decode) | Not served (`501`) |
 | HTTP workers, including PD | Forwarded to the worker's own `/v1/responses`; storage, chaining, and tools are the worker's |
 | External OpenAI-compatible providers | Forwarded upstream; SMG executes MCP tools and stores responses |
@@ -223,22 +223,25 @@ request that replays the history, as in the previous example, likewise needs no 
 message after the tool result.
 
 On gRPC workers, tool results are paired to the calls they answer under two vendor
-contracts. An ID naming one of OpenAI's hosted models (`gpt-4o`, `chatgpt-4o-latest`,
-`o3-mini`, `openai/gpt-4.1`; `gpt-oss` IDs name the open-weight models and select no
-contract) selects OpenAI's, and an ID with a `/`-separated segment equal to
-`deepseek-flash`, `deepseek-v4-flash`, `deepseek-v4-pro`, or `deepseek-v4.1-flash`
-(its dated variants `-1017` and `-1214` included) selects DeepSeek's.
+contracts. OpenAI's covers IDs naming the vendor's own hosted models, matched by the ID
+markers listed under [Text Format (Structured Outputs)](#text-format-structured-outputs):
+`gpt-4o`, `chatgpt-4o-latest`, `o3-mini`, or `openai/gpt-4.1` all select it, while
+`gpt-oss` IDs name the open-weight models and select no contract. DeepSeek's covers IDs
+with a `/`-separated segment equal to `deepseek-flash`, `deepseek-v4-flash`,
+`deepseek-v4-pro`, or `deepseek-v4.1-flash`, its dated variants `-1017` and `-1214`
+included.
 
 Under those contracts each result that carries a non-empty `call_id` must answer a call
 of the assistant turn right before it — the `function_call` items directly preceding
 the result, whether replayed from `previous_response_id` or `conversation` or sent in
-the request's own items. A result that answers no such call — sent ahead of its call,
-or with no call before it at all — is rejected with `400` `convert_request_failed`
-(`No tool call found for function call output with call_id '...'`). A stored result
-whose call did not survive the reload, as when a long chain is cut at the store's depth
-cap, is dropped from the replay rather than refused, so a refusal always names a result
-the client itself supplied — in the request's items or as an item it added to the
-conversation.
+the request's own items — and each call takes one result. A result that answers no such
+call is rejected with `400` `convert_request_failed`
+(`No tool call found for function call output with call_id '...'`): one sent ahead of
+its call or with no call before it at all, one naming a `call_id` that turn never
+issued, or a second result for a call already answered. A stored result whose call did
+not survive the reload, as when a long chain is cut at the store's depth cap, is
+dropped from the replay rather than refused, so a refusal names a result the client
+itself supplied rather than a cut the store made.
 
 Models under neither contract are not held to the pairing rule: their history reaches
 the engine as sent, unmatched results included. A result without a `call_id` is not

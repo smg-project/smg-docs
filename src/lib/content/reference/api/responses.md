@@ -38,7 +38,7 @@ How SMG serves `/v1/responses` depends on the worker behind the model:
 
 | Worker | Behavior |
 |--------|----------|
-| gRPC workers | SMG runs the request through its chat pipeline, executes MCP tools, and stores responses and conversations. gpt-oss models use SMG's Harmony pipeline |
+| gRPC workers | SMG runs the request through its chat pipeline — gpt-oss (Harmony) models included — executes MCP tools, and stores responses and conversations |
 | gRPC EPD (encode-prefill-decode) | Not served (`501`) |
 | HTTP workers, including PD | Forwarded to the worker's own `/v1/responses`; storage, chaining, and tools are the worker's |
 | External OpenAI-compatible providers | Forwarded upstream; SMG executes MCP tools and stores responses |
@@ -145,14 +145,14 @@ prompt — whether the model behind the worker accepts images is covered in
 [Multimodal](../../concepts/architecture/multimodal.md). Any other part is refused with
 `400` `unsupported_content_part`, naming the part, before anything reaches a worker; it
 is never silently dropped from the prompt. That covers `input_file` (the chat pipeline
-carries no file part) and an `input_image` without an `image_url` (SMG keeps no file
-store to resolve a `file_id` from).
+carries no file part), an `input_image` without an `image_url` (SMG keeps no file
+store to resolve a `file_id` from), and any `input_image` in a `developer` message (a
+developer turn folds into the system text, which carries text only).
 
 Replayed history is held to a different rule. A message in a stored response loaded
 through `previous_response_id`, or one a response wrote into a conversation, is replayed
 without the parts the serving pipeline never carried — an `input_file` always, an
-`input_image` without an `image_url`, and any `input_image` in a `developer` message
-(a developer turn folds into the system text, which carries no media).
+`input_image` without an `image_url`, and any `input_image` in a `developer` message.
 The stored turn was answered without those parts, so the continuation is served rather
 than refused over a history the client cannot edit. A conversation item the client added
 itself — through [Create Conversation Items](#create-conversation-items) or the `items`
@@ -223,11 +223,11 @@ request that replays the history, as in the previous example, likewise needs no 
 message after the tool result.
 
 On gRPC workers, tool results are paired to the calls they answer under two vendor
-contracts, OpenAI's and DeepSeek's. The model ID selects them: an ID naming one of
-OpenAI's hosted models (`gpt-4o`, `chatgpt-4o-latest`, `o3-mini`, `openai/gpt-4.1`;
-`gpt-oss` IDs name the open-weight models and select no contract), or an ID with a
-`/`-separated segment equal to `deepseek-flash`, `deepseek-v4-flash`,
-`deepseek-v4-pro`, or `deepseek-v4.1-flash` (dated variants included).
+contracts. An ID naming one of OpenAI's hosted models (`gpt-4o`, `chatgpt-4o-latest`,
+`o3-mini`, `openai/gpt-4.1`; `gpt-oss` IDs name the open-weight models and select no
+contract) selects OpenAI's, and an ID with a `/`-separated segment equal to
+`deepseek-flash`, `deepseek-v4-flash`, `deepseek-v4-pro`, or `deepseek-v4.1-flash`
+(its dated variants `-1017` and `-1214` included) selects DeepSeek's.
 
 Under those contracts each result that carries a non-empty `call_id` must answer a call
 of the assistant turn right before it — the `function_call` items directly preceding
@@ -238,10 +238,12 @@ or with no call before it at all — is rejected with `400` `convert_request_fai
 whose call did not survive the reload, as when a long chain is cut at the store's depth
 cap, is dropped from the replay rather than refused, so a refusal always names a result
 the client itself supplied — in the request's items or as an item it added to the
-conversation. Models under neither contract are not held to the pairing rule: their
-history reaches the engine as sent, unmatched results included. A result without a
-`call_id` is not held to it either: it is rewritten into a user message before the
-prompt is built (see the next example).
+conversation.
+
+Models under neither contract are not held to the pairing rule: their history reaches
+the engine as sent, unmatched results included. A result without a `call_id` is not
+held to it either: it is rewritten into a user message before the prompt is built (see
+the next example).
 
 **Tool results without a `call_id`:**
 
@@ -2113,7 +2115,7 @@ endpoints' request bodies; see [Conversation Management](#conversation-managemen
 | HTTP Status | `code` | Description |
 |-------------|--------|-------------|
 | 400 | The failure's code (see [Error Format](#error-format)) | Malformed request or validation failure: `invalid_json`, a schema or bound code (`unknown_parameter`, `invalid_type`, `integer_above_max_value`, ...), the violated rule's code (`invalid_conversation_id`, `mutually_exclusive_parameters`, ...), or `json_parse_error` when the body fails to parse for a reason outside those codes, such as a key repeated inside an `input` item or a conversation body |
-| 400 | `unsupported_content_part` | gRPC: an unsupported message content part (`input_file`, or `input_image` without `image_url`), or a `function_call_output` part other than `input_text` or `output_text`; gRPC and HTTP workers: an `agent_message` carrying an `encrypted_content` part; see [Input Formats](#input-formats) |
+| 400 | `unsupported_content_part` | gRPC: an unsupported message content part (`input_file`, `input_image` without `image_url`, or `input_image` in a `developer` message), or a `function_call_output` part other than `input_text` or `output_text`; gRPC and HTTP workers: an `agent_message` carrying an `encrypted_content` part; see [Input Formats](#input-formats) |
 | 400 | `convert_request_failed` | gRPC: an input item kind the chat pipeline does not carry, such as a `computer_call`; or, on a model under the OpenAI or DeepSeek vendor contract, a `function_call_output` whose non-empty `call_id` answers no call of the assistant turn right before it; see [Input Formats](#input-formats) |
 | 400 | `response_already_completed`, `response_already_failed`, `cancellation_not_supported` | Cancel refused; see [Cancel Response](#cancel-response) |
 | 400 | `invalid_query_parameter` | A query value the stored-response read routes do not accept, the message naming the parameter: `stream` on [Get Response](#get-response), `limit` or `order` on [List Response Input Items](#list-response-input-items) |

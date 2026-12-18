@@ -132,7 +132,7 @@ How the two combine depends on the router:
 
     When a provider router finds no worker for a requested model, it also refreshes the model lists of its own family's healthy external workers with the caller's `Authorization` token before it answers. Unlike the `GET /v1/models` fan-out, that refresh reads only the `provider` a worker's spec declares, never its URL, so a worker that declares no provider is refreshed by the OpenAI-compatible router even when its URL names another provider.
 
-    No other model-list refresh carries a caller's token. A miss outside the provider routers — such as a realtime request routed to the gateway's self-hosted workers — refreshes every healthy external worker's model list with each worker's own stored key; a worker registered without a key is asked with no credential.
+    No other model-list refresh carries a caller's token. When a request outside the provider routers finds no worker for its model — a realtime request routed to the gateway's self-hosted workers, for example — SMG refreshes every healthy external worker's model list with each worker's own stored key; a worker registered without a key is asked with no credential.
 
     Register only providers you trust with your callers' keys.
 

@@ -221,6 +221,7 @@ smg/
 │   ├── engine_zmq_adapter/     # engine-zmq-adapter: translates each engine's gRPC proto to the same-host ZMQ engine wire
 │   ├── engine_zmq_client/      # engine-zmq-client: ZMQ transport for same-host engine connections
 │   ├── external_router/        # smg-external-router: third-party provider routers
+│   ├── gateway_e2e/            # gateway-e2e: behaviour cells and policy-document cases — the real gateway in front of mock workers (the gateway-cells job)
 │   ├── gateway_perf/           # gateway-perf: the gateway's cost per request, base against head, on a CPU mock bed (the perf-* make targets)
 │   ├── grand_central/          # smg-grand-central: Grand Central, the routing policy engine (filter, score, and pick stages under one versioned spec) and its standalone controller binary
 │   ├── grpc_client/            # smg-grpc-client: engine gRPC clients, .proto files, and the Python proto package
@@ -587,7 +588,7 @@ The exception to a push's full run is a version-bump push, one that changes noth
 
 CI runs both in the `gateway-cells` job of the `PR Test (SMG)` workflow. On a pull request the job runs when a crate, the gateway, or the Rust build setup changes, or when the pull request carries the `ci:full` label; every scheduled run, release push, and manual dispatch runs it too. The job builds the gateway, the mock worker, the Grand Central controller, and the harness, then runs the documents cases followed by the behaviour cells.
 
-On a pull request a failed documents case or a failed cell fails the job, and `finish` counts its result, so the failure blocks the merge. Outside a pull request a failed case or cell leaves the job green, reported only by a warning annotation and the job summary; any other failure, such as a run that could not be made, fails the job on every event.
+On a pull request a failed documents case or a failed cell fails the job, and `finish` counts its result, so the failure blocks the merge. Outside a pull request a failed case or cell leaves the job green, reported by a warning annotation, the job summary, and the uploaded run folder; any other failure, such as a run that could not be made, fails the job on every event.
 
 In the `Run the cells` step's log, a failed case or cell prints one line for each expectation that did not hold. The job summary names the failed cases and cells. On a failure, the run folder — each program's log, the spec the gateway ran, and what the cell saw — is uploaded as the `gateway-e2e-run` artifact.
 

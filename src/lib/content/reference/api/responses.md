@@ -246,10 +246,10 @@ the replay bound of the newest 100 responses (see
 rather than refused, so a refusal names a result the client itself supplied rather than
 a cut the store made.
 
-Models outside those contracts are not held to the pairing rule: their history reaches
-the engine as sent, unmatched results included. A result without a `call_id` is not
-held to it either: it is rewritten into a user message before the prompt is built (see
-the next example).
+Models outside those contracts are not held to the pairing rule: an unmatched result is
+kept in the prompt rather than refused. A result without a `call_id` is not held to it
+either: it is rewritten into a user message before the prompt is built (see the next
+example).
 
 **Tool results without a `call_id`:**
 

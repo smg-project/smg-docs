@@ -234,8 +234,8 @@ included.
 Under those contracts each result that carries a non-empty `call_id` must answer a call
 of the assistant turn right before it — the `function_call` items directly preceding
 the result, whether replayed from `previous_response_id` or `conversation` or sent in
-the request's own items — and each call takes one result. A result that answers no such
-call is rejected with `400` `convert_request_failed`
+the request's own items — and a call takes at most one result. A result that answers no
+such call is rejected with `400` `convert_request_failed`
 (`No tool call found for function call output with call_id '...'`): one sent ahead of
 its call or with no call before it at all, one naming a `call_id` that turn never
 issued, or a second result for a call already answered. A stored result whose call did

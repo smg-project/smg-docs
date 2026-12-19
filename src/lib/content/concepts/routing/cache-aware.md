@@ -104,7 +104,7 @@ Multiple users with same instructions. Amortized prefill cost across sessions.
 |-------|----------|---------|----------|
 | **KV-event index** | Requests with token IDs, once the model's KV-event index has data | Full blocks of token IDs | Blocks each engine reports it has stored or evicted |
 | **Token tree** | Requests with token IDs when the model has no KV-event data | Token IDs, in whole pages of `--block-size` tokens; a gRPC prefill/decode deployment's prefill key tells gateway-processed images apart by their content (see below) | Where the gateway sent earlier requests |
-| **String tree** | Requests without token IDs | Request text; a Chat Completions or Messages request carries a marker in place of each media or file part (see below) | Where the gateway sent earlier requests |
+| **String tree** | Requests without token IDs | Request text; a Chat Completions or Messages request carries a marker in place of each media or file part, and a Responses request's text starts with its instructions (see below) | Where the gateway sent earlier requests |
 | **Hash index** | Requests with token IDs, when `--cache-index hash` replaces the other three | Token-ID heads cut at `--cache-boundaries` | Where the gateway sent each head within `--cache-ttl-secs` |
 
 A request carries token IDs when:
@@ -122,6 +122,8 @@ For a Messages request — `/v1/messages` and `/v1/messages/count_tokens` alike 
 Each marker is a digest of the part's reference as the request carries it — the URL, file ID or inline data, a document's title, context and content, or an unknown part's fields, reading at most 1,024 bytes — never of the media behind it. Requests that differ only in one such part therefore stop sharing the key at that part's place, while requests carrying identical parts keep sharing it. The same image under two different URLs is keyed as two different images, and kinds never mix: an image, a document and a container upload naming the same file ID are keyed as three different blocks.
 
 A request carries at most 32 markers; further parts that would be marked are left out of the key, so a conversation's key stays a prefix of its next turn's. The markers are ordinary characters of the key: they count toward `--max-tree-size` and the match ratio like the text around them.
+
+For a Responses request, the text starts with its `instructions`, when set and non-empty, followed by the input's text: the input string, or the text of a list input's messages and reasoning items in order. The worker renders the instructions as the system message ahead of the input, so two requests that share instructions share a routed prefix, as two chat requests sharing a system prompt do. Responses parts are never marked: an image or file part, a tool call and its output add neither text nor a marker, so requests that differ only there keep sharing the key.
 
 On the prefill leg of a gRPC [prefill/decode](pd-disaggregation.md) deployment, the token tree also tells images apart by their content. When three conditions hold — the prefill policy is `cache_aware` under the classic policies (not [Grand Central](load-balancing.md#grand-central)), the gateway processed the request's media itself (see [Where Media Is Processed](../architecture/multimodal.md#where-media-is-processed)), and that media is images only — the prefill key replaces the first four tokens of each image's placeholder span with a marker derived from the image's content hash, the span's length and the four tokens it replaces.
 

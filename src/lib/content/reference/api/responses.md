@@ -225,7 +225,7 @@ message after the tool result.
 On gRPC workers, tool results are paired to the calls they answer under two vendor
 contracts. OpenAI's covers IDs naming the vendor's own hosted models, matched by the ID
 markers listed under [Text Format (Structured Outputs)](#text-format-structured-outputs):
-`gpt-4o`, `chatgpt-4o-latest`, `o3-mini`, or `openai/gpt-4.1` all select it, while
+`gpt-4o`, `chatgpt-4o-latest`, `o3-mini`, and `openai/gpt-4.1` all select it, while
 `gpt-oss` IDs name the open-weight models and select no contract. DeepSeek's covers IDs
 with a `/`-separated segment equal to `deepseek-flash`, `deepseek-v4-flash`,
 `deepseek-v4-pro`, or `deepseek-v4.1-flash`, its dated variants `-1017` and `-1214`
@@ -233,7 +233,7 @@ included.
 
 Under those contracts each result that carries a non-empty `call_id` must answer a call
 of the assistant turn right before it — the `function_call` items directly preceding
-the result, whether replayed from `previous_response_id` or `conversation` or sent in
+the result, whether replayed from `previous_response_id` or `conversation`, or sent in
 the request's own items — and a call takes at most one result. A result that answers no
 such call is rejected with `400` `convert_request_failed`
 (`No tool call found for function call output with call_id '...'`): one sent ahead of

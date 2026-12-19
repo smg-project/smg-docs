@@ -225,11 +225,10 @@ message after the tool result.
 On gRPC workers, tool results are paired to the calls they answer under two vendor
 contracts. OpenAI's covers IDs naming the vendor's own hosted models, matched by the ID
 markers listed under [Text Format (Structured Outputs)](#text-format-structured-outputs):
-`gpt-4o`, `chatgpt-4o-latest`, `o3-mini`, and `openai/gpt-4.1` all select it, while
-`gpt-oss` IDs name the open-weight models and select no contract. DeepSeek's covers IDs
-with a `/`-separated segment equal to `deepseek-flash`, `deepseek-v4-flash`,
-`deepseek-v4-pro`, `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, or
-`deepseek-v4.1-flash-1214`.
+`gpt-4o`, `chatgpt-4o-latest`, `o3-mini`, and `openai/gpt-4.1` all select it. `gpt-oss`
+IDs name the open-weight models and select no contract. DeepSeek's covers IDs with a
+`/`-separated segment equal to `deepseek-flash`, `deepseek-v4-flash`, `deepseek-v4-pro`,
+`deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, or `deepseek-v4.1-flash-1214`.
 
 Under those contracts each result that carries a non-empty `call_id` must answer a call
 of the assistant turn right before it — the `function_call` items directly preceding

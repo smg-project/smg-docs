@@ -64,7 +64,7 @@ A Responses object echoes the request's `tools`, including the `mcp` entry a req
 
 On an OpenAI-compatible provider, SMG removes the internal server's `mcp` entry from the `tools` of the non-streaming response, of a stream's final `response.completed` event, and of the stored record. A function tool the client declared always stays in these filtered echoes. When no entry is left — for example, when the internal server's entry was the request's only tool — the response carries no `tools` and no `tool_choice` at all. When entries are left, a `tool_choice` that names a function tool the filtered `tools` do not carry (an internal server's tool, for example) becomes `"auto"`.
 
-The provider stream's earlier snapshot events (`response.created`, `response.in_progress`) do not hide the entry: the `tools` they carry lists every `mcp` entry of the request, the internal server's included, and no entries of any other type.
+The provider stream's earlier snapshot events (`response.created`, `response.in_progress`) do not hide the entry: the `tools` they carry list every `mcp` entry of the request and nothing else, so the internal server's entry is present there and a function tool the client declared is not.
 
 On gRPC or ZMQ workers, including gpt-oss (Harmony) models, the echo is never filtered. The non-streaming response, the stream's terminal event (`response.completed`, `response.incomplete`, or `response.failed`), and the stored record repeat the request's `tools` unchanged, the internal server's entry included. The earlier `response.created` and `response.in_progress` snapshots carry no `tools` field at all.
 

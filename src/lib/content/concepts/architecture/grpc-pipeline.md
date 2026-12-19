@@ -185,7 +185,7 @@ Some checkpoints ship a Python prompt encoder instead of a Jinja template. For t
 | Kimi-K3.1 | architecture `KimiK31ForConditionalGeneration` or `model_type: kimi_k31` | `thinking` or its `enable_thinking` alias (default on) | `low`, `medium`, `high`, `max` (default `max`; rendered only while thinking is on) | Kimi-K3's encoder with `medium` added to the effort values; all other Kimi-K3 behavior applies |
 | Kimi-K2.5 | architecture `KimiK25ForConditionalGeneration` or `model_type: kimi_k25` | From the Jinja template | None | Keeps the Jinja template, but renders tool declarations as TypeScript with a port of the checkpoint's `tool_declaration_ts.py` |
 
-DeepSeek-V4 and V4.1 render a `developer` message as a plain user turn, and Kimi-K3, K3.1 and Inkling2 render it as a system message. While thinking is on, the three DeepSeek renderers drop a developer message that comes before the last user turn, in the same pass that drops the conversation's earlier reasoning. A trailing developer message is itself the last user turn and stays, and a request that declares tools switches the drop off. These rules apply to Chat Completions requests; the [Responses API](../../reference/api/responses.md) folds a `developer` input item into the system prompt before any renderer runs.
+DeepSeek-V4 and V4.1 render a `developer` message as a plain user turn, and Kimi-K3, K3.1 and Inkling2 render it as a system message. While thinking is on, the three DeepSeek renderers drop a developer message that comes before the last user turn, in the same pass that drops the conversation's earlier reasoning. A trailing developer message is itself the last user turn and stays, and a request whose prompt lists tools switches the drop off. Under [SMG's DeepSeek V4 profile](../../reference/api/openai.md#provider-profiles), `tool_choice: none` leaves the prompt without tools, so the drop stays on (see [What the Table Reads](#what-the-table-reads)). These rules apply to Chat Completions requests; the [Responses API](../../reference/api/responses.md) folds a `developer` input item into the system prompt before any renderer runs.
 
 A request's `tools` never attach to a developer message. The DeepSeek-V3.2 and V4 renderers put them on the leading system message, inserting an empty one when the conversation opens with another role; DeepSeek-V4.1 puts them on the first system message wherever it sits, inserting an empty leading one only when the conversation has none.
 
@@ -508,7 +508,7 @@ The table reads such a call whole, and the gateway drops it: none of it reaches 
 
 Under the legacy parsers, no tool parser runs for a request with `tool_choice: none`, so on that path call markup stays in `content` as text.
 
-On `/v1/responses`, the prompt does not keep the definitions: that API withholds the request's own function tools under `none` (MCP tools stay offered). Under the DeepSeek V4 profile the prompt lists no tool under `none` here either, the MCP tools included.
+On `/v1/responses`, the prompt does not keep the definitions: that API withholds the request's own function tools under `none` (MCP tools stay offered). Under the DeepSeek V4 profile the prompt lists no tool under `none` here either — not even the MCP tools.
 
 ### Constraints Under Symphony
 

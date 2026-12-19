@@ -248,15 +248,15 @@ If you do not see the first line with `kind=Events` for a worker, the worker is 
 If events are disabled on the worker — an explicit `--kv-events-config` without a ZMQ publisher, the worker's `SMG_<ENGINE>_SERVICER_KV_EVENTS=0`, a [multi-node data-parallel vLLM worker](grpc-workers.md#vllm-multi-node-data-parallelism) launched without an explicit `--kv-events-config`, or a TokenSpeed hybrid model on an engine whose KV events carry no cache group — the servicer answers `UNIMPLEMENTED` and SMG stops asking that worker for events:
 
 ```text
-WARN Backend does not implement SubscribeKvEvents, disabling KV event subscription for this worker worker_url=grpc://worker-1:50051
+WARN Backend does not implement SubscribeKvEvents, disabling KV event subscription for this worker; ... worker_url=grpc://worker-1:50051 reason=...
 ```
 
 The worker keeps feeding load monitoring: its subscription falls back to a loads-only stream of the worker's load records and stays on it, reconnecting it after a disconnect without probing events again. While the fallback runs, the worker's [`smg_kv_events_unavailable`](../reference/metrics.md#smg_kv_events_unavailable) gauge reports `1` and cache-aware routing sees nothing of its cache; the model falls back to the approximate prefix tree only when no worker of it publishes events. After fixing the worker's configuration, events start only once the worker is removed and registered again, or the gateway restarts.
 
-A worker with events on can still refuse the subscription when the default Rust servicer's relay to the engine's publisher is down. A relay whose connection failed latches the failure until the servicer is restarted: the servicer ends event streams that were already open with `FAILED_PRECONDITION` (`SubscribeKvEvents: the relay for ... is down`) and answers every later events subscription the same way. SMG falls back to the same loads-only stream and warns once (a repeat refusal after a reopen logs at debug level instead):
+A worker with events on can still refuse the subscription when the default Rust servicer's relay to the engine's publisher is down. A relay whose connection failed latches the failure until the servicer is restarted: the servicer ends event streams that were already open with `FAILED_PRECONDITION` and answers every later events subscription the same way. SMG falls back to the same loads-only stream and warns once (a repeat refusal after a reopen logs at debug level instead):
 
 ```text
-WARN KV event relay failed, falling back to loads-only stream until reconnect worker_url=grpc://worker-1:50051
+WARN KV event relay failed, falling back to loads-only stream until reconnect; ... worker_url=grpc://worker-1:50051 reason=SubscribeKvEvents: the relay for tcp://127.0.0.1:5557 is down: ...
 ```
 
 Unlike `UNIMPLEMENTED`, this fallback recovers on its own: when the loads-only stream disconnects — a servicer restart drops it — SMG reopens an events subscription, and once events connect again, `smg_kv_events_unavailable` returns to `0` and the worker's index entries are rebuilt from the new stream.

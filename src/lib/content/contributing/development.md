@@ -589,7 +589,7 @@ CI runs both in the `gateway-cells` job of the `PR Test (SMG)` workflow. On a pu
 
 On a pull request a failed documents case or a failed cell fails the job, and `finish` counts its result, so the failure blocks the merge. Outside a pull request a failed case or cell leaves the job green, reported only by a warning annotation and the job summary; any other failure, such as a run that could not be made, fails the job on every event.
 
-In the `Run the cells` step's log, a failed case or cell prints one line for each expectation that did not hold. The job summary names the failed cases and cells. The run folder — each program's log, the spec the gateway ran, and what the cell saw — is uploaded as the `gateway-e2e-run` artifact.
+In the `Run the cells` step's log, a failed case or cell prints one line for each expectation that did not hold. The job summary names the failed cases and cells. On a failure, the run folder — each program's log, the spec the gateway ran, and what the cell saw — is uploaded as the `gateway-e2e-run` artifact.
 
 To reproduce a failure locally, build the four binaries the job builds and run the harness; `gateway-e2e` finds `smg`, `mock-worker`, and `smg-grand-central` beside itself:
 

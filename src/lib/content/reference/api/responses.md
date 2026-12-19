@@ -223,7 +223,7 @@ request that replays the history, as in the previous example, likewise needs no 
 message after the tool result.
 
 On gRPC workers, tool results are paired to the calls they answer under two vendor
-contracts. OpenAI's covers model IDs that name the vendor's own hosted models — the ID
+contracts. OpenAI's covers model IDs that name OpenAI's own hosted models — the ID
 markers listed under [Text Format (Structured Outputs)](#text-format-structured-outputs) —
 so `gpt-4o`, `chatgpt-4o-latest`, `o3-mini`, and `openai/gpt-4.1` all select it. `gpt-oss`
 IDs name the open-weight models and select no contract. DeepSeek's covers IDs with a

@@ -228,8 +228,8 @@ markers listed under [Text Format (Structured Outputs)](#text-format-structured-
 `gpt-4o`, `chatgpt-4o-latest`, `o3-mini`, and `openai/gpt-4.1` all select it, while
 `gpt-oss` IDs name the open-weight models and select no contract. DeepSeek's covers IDs
 with a `/`-separated segment equal to `deepseek-flash`, `deepseek-v4-flash`,
-`deepseek-v4-pro`, or `deepseek-v4.1-flash`, its dated variants `-1017` and `-1214`
-included.
+`deepseek-v4-pro`, or `deepseek-v4.1-flash`, whose dated variants `-1017` and `-1214`
+also match.
 
 Under those contracts each result that carries a non-empty `call_id` must answer a call
 of the assistant turn right before it — the `function_call` items directly preceding
@@ -239,11 +239,12 @@ such call is rejected with `400` `convert_request_failed`
 (`No tool call found for function call output with call_id '...'`): one sent ahead of
 its call or with no call before it at all, one naming a `call_id` that turn never
 issued, or a second result for a call already answered. A stored result whose call did
-not survive the reload, as when a long chain is cut at the store's depth cap, is
+not survive the reload, as when a long chain is cut at the replay bound of the newest
+100 responses (see [Using Previous Response ID](#using-previous-response-id)), is
 dropped from the replay rather than refused, so a refusal names a result the client
 itself supplied rather than a cut the store made.
 
-Models under neither contract are not held to the pairing rule: their history reaches
+Models outside those contracts are not held to the pairing rule: their history reaches
 the engine as sent, unmatched results included. A result without a `call_id` is not
 held to it either: it is rewritten into a user message before the prompt is built (see
 the next example).

@@ -38,7 +38,7 @@ How SMG serves `/v1/responses` depends on the worker behind the model:
 
 | Worker | Behavior |
 |--------|----------|
-| gRPC workers | SMG runs the request through its chat pipeline, executes MCP tools, and stores responses and conversations. gpt-oss models use SMG's Harmony pipeline |
+| gRPC workers | SMG runs every model, gpt-oss (Harmony) included, through its chat pipeline, executes MCP tools, and stores responses and conversations |
 | gRPC EPD (encode-prefill-decode) | Not served (`501`) |
 | HTTP workers, including PD | Forwarded to the worker's own `/v1/responses`; storage, chaining, and tools are the worker's |
 | External OpenAI-compatible providers | Forwarded upstream; SMG executes MCP tools and stores responses |
@@ -145,14 +145,14 @@ prompt — whether the model behind the worker accepts images is covered in
 [Multimodal](../../concepts/architecture/multimodal.md). Any other part is refused with
 `400` `unsupported_content_part`, naming the part, before anything reaches a worker; it
 is never silently dropped from the prompt. That covers `input_file` (the chat pipeline
-carries no file part) and an `input_image` without an `image_url` (SMG keeps no file
-store to resolve a `file_id` from). gpt-oss (Harmony) models carry text parts only: any
-`input_image` or `input_file` is refused with `400` `harmony_build_failed`.
+carries no file part), an `input_image` without an `image_url` (SMG keeps no file
+store to resolve a `file_id` from), and any `input_image` in a `developer` message (a
+developer turn folds into the system text, which carries text only).
 
 Replayed history is held to a different rule. A message in a stored response loaded
 through `previous_response_id`, or one a response wrote into a conversation, is replayed
 without the parts the serving pipeline never carried — an `input_file` always, an
-`input_image` without an `image_url`, and on gpt-oss (Harmony) models every `input_image`.
+`input_image` without an `image_url`, and any `input_image` in a `developer` message.
 The stored turn was answered without those parts, so the continuation is served rather
 than refused over a history the client cannot edit. A conversation item the client added
 itself — through [Create Conversation Items](#create-conversation-items) or the `items`
@@ -184,8 +184,7 @@ input.
 A `function_call_output.output` is a string or an array of content parts, and an empty
 result is allowed. gRPC workers concatenate the `input_text` and `output_text` parts in
 order; a result with any other part, such as an image or a file, is refused with `400`
-`unsupported_content_part` (`harmony_build_failed` on gpt-oss models). HTTP workers
-receive the array unchanged.
+`unsupported_content_part`. HTTP workers receive the array unchanged.
 
 Beyond `call_id` and `output`, a `function_call_output` may carry `name` and
 `namespace`, naming the tool that produced it, and a `function_call` may carry its
@@ -221,12 +220,35 @@ A continuation needs no message items: in the standard agentic loop the client a
 response's `function_call` by sending back only the matching `function_call_output`, with
 the earlier turns held by `previous_response_id` or `conversation`. A `store: false`
 request that replays the history, as in the previous example, likewise needs no new user
-message after the tool result. On gpt-oss (Harmony) models each result that carries a
-non-empty `call_id` must match a `function_call` earlier in the resolved input — the
-history loaded from `previous_response_id` or `conversation`, then the items the request
-itself sends — and an unmatched result is rejected with `400` `harmony_build_failed`
-(`No function call found for call_id: ...`). A result without one is not held to this
-rule: it is rewritten into a user message before the prompt is built (see the next
+message after the tool result.
+
+On gRPC workers, tool results are paired to the calls they answer under two vendor
+contracts. OpenAI's covers IDs naming the vendor's own hosted models, matched by the ID
+markers listed under [Text Format (Structured Outputs)](#text-format-structured-outputs):
+`gpt-4o`, `chatgpt-4o-latest`, `o3-mini`, and `openai/gpt-4.1` all select it, while
+`gpt-oss` IDs name the open-weight models and select no contract. DeepSeek's covers IDs
+with a `/`-separated segment equal to `deepseek-flash`, `deepseek-v4-flash`,
+`deepseek-v4-pro`, `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, or
+`deepseek-v4.1-flash-1214`.
+
+Under those contracts each result that carries a non-empty `call_id` must answer a call
+of the assistant turn right before it — the `function_call` items directly preceding
+the result, whether replayed from `previous_response_id` or `conversation`, or sent in
+the request's own items — and a call takes at most one result. A result that answers no
+such call is rejected with `400` `convert_request_failed`
+(`No tool call found for function call output with call_id '...'`): one sent ahead of
+its call or with no call before it at all, one naming a `call_id` that turn never
+issued, or a second result for a call already answered.
+
+A stored result whose call did not survive the reload, as when a long chain is cut at
+the replay bound of the newest 100 responses (see
+[Using Previous Response ID](#using-previous-response-id)), is dropped from the replay
+rather than refused: a refusal always names a result the client itself supplied, never
+a cut the store made.
+
+Models outside those contracts are not held to the pairing rule: an unmatched result is
+kept in the prompt rather than refused. A result without a `call_id` is not held to it
+either: it is rewritten into a user message before the prompt is built (see the next
 example).
 
 **Tool results without a `call_id`:**
@@ -285,9 +307,8 @@ workers. A discovered entry that does not parse as a tool is refused with `400`
 message names `input[i].tools[j]`.
 
 A `program` or `program_output` item is forwarded to HTTP workers unchanged; on gRPC
-workers one in the request's own input is refused with `400` (`convert_request_failed`,
-or `harmony_build_failed` on gpt-oss models), and one replayed from stored history is
-left out of the prompt rather than refused.
+workers one in the request's own input is refused with `400` `convert_request_failed`,
+and one replayed from stored history is left out of the prompt rather than refused.
 
 **Codex inline tools and agent messages:**
 
@@ -2100,9 +2121,8 @@ endpoints' request bodies; see [Conversation Management](#conversation-managemen
 | HTTP Status | `code` | Description |
 |-------------|--------|-------------|
 | 400 | The failure's code (see [Error Format](#error-format)) | Malformed request or validation failure: `invalid_json`, a schema or bound code (`unknown_parameter`, `invalid_type`, `integer_above_max_value`, ...), the violated rule's code (`invalid_conversation_id`, `mutually_exclusive_parameters`, ...), or `json_parse_error` when the body fails to parse for a reason outside those codes, such as a key repeated inside an `input` item or a conversation body |
-| 400 | `unsupported_content_part` | gRPC: an unsupported message content part (`input_file`, or `input_image` without `image_url`), or a `function_call_output` part other than `input_text` or `output_text`; gRPC and HTTP workers: an `agent_message` carrying an `encrypted_content` part; see [Input Formats](#input-formats) |
-| 400 | `convert_request_failed` | gRPC: an input item kind the chat pipeline does not carry, such as a `computer_call` |
-| 400 | `harmony_build_failed` | gpt-oss (Harmony) models: the prompt cannot be built — an `input_image` or `input_file` part, a `function_call_output` part other than `input_text` or `output_text`, or a `function_call_output` whose non-empty `call_id` matches no earlier call; see [Input Formats](#input-formats) |
+| 400 | `unsupported_content_part` | gRPC: an unsupported message content part (`input_file`, `input_image` without `image_url`, or `input_image` in a `developer` message), or a `function_call_output` part other than `input_text` or `output_text`; gRPC and HTTP workers: an `agent_message` carrying an `encrypted_content` part; see [Input Formats](#input-formats) |
+| 400 | `convert_request_failed` | gRPC: an input item kind the chat pipeline does not carry, such as a `computer_call`; or, on a model under the OpenAI or DeepSeek vendor contract, a `function_call_output` whose non-empty `call_id` answers no call of the assistant turn right before it; see [Input Formats](#input-formats) |
 | 400 | `response_already_completed`, `response_already_failed`, `cancellation_not_supported` | Cancel refused; see [Cancel Response](#cancel-response) |
 | 400 | `invalid_query_parameter` | A query value the stored-response read routes do not accept, the message naming the parameter: `stream` on [Get Response](#get-response), `limit` or `order` on [List Response Input Items](#list-response-input-items) |
 | 400 | `invalid_value` | A bad `include` query value on [Get Response](#get-response), [List Response Input Items](#list-response-input-items), or [Get Conversation Item](#get-conversation-item); `param` names the offending entry, such as `include[0]` |

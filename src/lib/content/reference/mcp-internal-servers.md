@@ -20,7 +20,7 @@ servers:
 
 ## What Changes
 
-The flag changes only what SMG puts in client-visible Responses output. It does not change transport setup, tool discovery, approval, or execution. The model still sees the server's tools, SMG still runs the calls and returns the results to the model, and the `smg_mcp_*` metrics still count them.
+The flag changes only what SMG puts in the client-visible response. It does not change transport setup, tool discovery, approval, or execution. The model still sees the server's tools, SMG still runs the calls and returns the results to the model, and the `smg_mcp_*` metrics still count them.
 
 For an internal server, SMG removes these items from the Responses `output`:
 
@@ -36,7 +36,7 @@ On an OpenAI-compatible provider, SMG also removes the server's `mcp` entry from
 
 ## Where It Applies
 
-The table covers the `output` items only. For the echoed `tools` array, see [The Echoed `tools` Array](#the-echoed-tools-array).
+This table covers the `output` items only. For the echoed `tools` array, see [The Echoed `tools` Array](#the-echoed-tools-array).
 
 | Output | Filtered |
 |--------|----------|
@@ -64,7 +64,7 @@ A Responses object echoes the request's `tools`, including the `mcp` entry a req
 
 On an OpenAI-compatible provider, SMG removes the internal server's `mcp` entry from the `tools` of the non-streaming response, of a stream's final `response.completed` event, and of the stored record. A function tool the client declared always stays in these filtered echoes. When no entry is left — for example, when the internal server's entry was the request's only tool — the response carries no `tools` and no `tool_choice` at all. When entries are left, a `tool_choice` that names a function tool the filtered `tools` do not carry (an internal server's tool, for example) becomes `"auto"`.
 
-The provider stream's earlier snapshot events (`response.created`, `response.in_progress`) do not hide the entry: their `tools` lists every `mcp` entry of the request, the internal server's included, and no entries of any other type.
+The provider stream's earlier snapshot events (`response.created`, `response.in_progress`) do not hide the entry: the `tools` they carry lists every `mcp` entry of the request, the internal server's included, and no entries of any other type.
 
 On gRPC or ZMQ workers, including gpt-oss (Harmony) models, the echo is never filtered. The non-streaming response, the stream's terminal event (`response.completed`, `response.incomplete`, or `response.failed`), and the stored record repeat the request's `tools` unchanged, the internal server's entry included. The earlier `response.created` and `response.in_progress` snapshots carry no `tools` field at all.
 

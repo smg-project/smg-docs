@@ -243,7 +243,7 @@ issued, or a second result for a call already answered.
 A stored result whose call did not survive the reload, as when a long chain is cut at
 the replay bound of the newest 100 responses (see
 [Using Previous Response ID](#using-previous-response-id)), is dropped from the replay
-rather than refused, so a refusal names a result the client itself supplied rather than
+rather than refused: a refusal always names a result the client itself supplied, never
 a cut the store made.
 
 Models outside those contracts are not held to the pairing rule: an unmatched result is

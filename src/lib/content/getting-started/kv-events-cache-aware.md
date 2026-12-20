@@ -324,7 +324,7 @@ The event index holds what the engines report: block-removed and all-blocks-clea
 
 | Metric | Type | Labels | Description |
 |---|---|---|---|
-| `smg_kv_event_subscription_failures_total` | counter | `worker`, `reason` | A subscription task failed: `panic`, `join_error` or `intern_failed`. After `panic` or `intern_failed`, that worker's events no longer reach the index; an `intern_failed` worker — the model's chain index had no room left for it — still gets a loads-only stream, so its load records keep arriving. |
+| `smg_kv_event_subscription_failures_total` | counter | `worker`, `reason` | A subscription task failed: `panic`, `join_error` or `intern_failed`. After `panic`, that worker's events no longer reach the index. An `intern_failed` worker — the model's chain index had no room left for it — gets a loads-only stream instead, so its load records keep arriving; when a worker of the model leaves, the freed place goes to one refused worker, which then opens an events subscription. |
 | `smg_engine_cache_hit_rate` | gauge | `worker`, `model`, `dp_rank` | Engine-reported prefix cache hit rate, to check that routing on events pays off. |
 
 The `smg_cache_aware_policy_branch_total` and `smg_cache_aware_match_ratio` metrics count tree-mode decisions only; use the debug log above to inspect event-driven decisions.

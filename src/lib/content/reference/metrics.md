@@ -1170,7 +1170,7 @@ Failures of the per-worker tasks that subscribe to gRPC workers' KV cache events
 
 Reasons: `panic`, `join_error`, `intern_failed`
 
-A worker that records `intern_failed` — the model's chain index had no room left for another worker — is given a loads-only stream in place of an events subscription, so its load records keep reaching the load monitor while its events stay out of the index.
+A worker that records `intern_failed` — the model's chain index had no room left for another worker — is given a loads-only stream in place of an events subscription, so its load records keep reaching the load monitor while its events stay out of the index. When a worker of the model leaves, the freed place goes to one refused worker, which then opens an events subscription; a retried open that the index refuses counts here again.
 
 #### `smg_kv_event_stream_errors_total`
 

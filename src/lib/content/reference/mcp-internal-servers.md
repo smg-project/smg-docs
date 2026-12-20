@@ -36,7 +36,7 @@ On an OpenAI-compatible provider, SMG also removes the server's `mcp` entry from
 
 ## Where It Applies
 
-This table covers the `output` items only. For the echoed `tools` array, see [The Echoed `tools` Array](#the-echoed-tools-array).
+This table covers the `output` items only; the `tools` echo is described in [The Echoed `tools` Array](#the-echoed-tools-array) below.
 
 | Output | Filtered |
 |--------|----------|

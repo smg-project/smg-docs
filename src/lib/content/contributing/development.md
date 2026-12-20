@@ -584,7 +584,7 @@ The exception to a push's full run is a version-bump push, one that changes noth
 
 ### Gateway Behaviour Cells
 
-`crates/gateway_e2e` checks what a policy spec makes the gateway do: which worker serves a request, what is refused, what waits. Each behaviour cell starts the real gateway binary in front of mock workers under a small policy spec, sends scripted traffic, and holds every answer against what the cell expects — on CPU, with no engine and no model files (the harness runs on Unix only). The crate's `documents/` cases check policy files, controller refusals, and the policies that routing flags produce; refusal and print-only cases need no worker or traffic.
+`crates/gateway_e2e` checks what a policy spec makes the gateway do: which worker serves a request, what is refused, what waits. Each behaviour cell starts the real gateway binary in front of mock workers under a small policy spec, sends scripted traffic, and holds every answer against what the cell expects — on CPU, with no engine and no model files. The crate's `documents/` cases check policy files, controller refusals, and the policies that routing flags produce; refusal and print-only cases need no worker or traffic.
 
 CI runs the documents cases and the behaviour cells in the `gateway-cells` job of the `PR Test (SMG)` workflow. On a pull request the job runs when a crate, the gateway, the Rust build setup, or its own CI script changes, or when the pull request carries the `ci:full` label; every scheduled run, release push, and manual dispatch runs it too. The job builds the gateway, the mock worker, the Grand Central controller, and the harness, then runs the documents cases followed by the behaviour cells.
 
@@ -592,7 +592,7 @@ On a pull request a failed documents case or a failed cell fails the job, and `f
 
 In the `Run the cells` step's log, a failed cell prints one line for each expectation that did not hold, and a failed documents case one line saying why it failed. The job summary names the failed cases and cells. On a failure, the run folder — each program's log, the spec the gateway ran, and what the cell saw — is uploaded as the `gateway-e2e-run` artifact.
 
-To reproduce a failure locally, build the four binaries the job builds and run the harness; `gateway-e2e` finds `smg`, `mock-worker`, and `smg-grand-central` beside itself:
+The harness runs on Unix only. To reproduce a failure locally, build the four binaries the job builds and run the harness; `gateway-e2e` finds `smg`, `mock-worker`, and `smg-grand-central` beside itself:
 
 ```bash
 cargo build --locked -p smg -p mock-worker -p gateway-e2e \

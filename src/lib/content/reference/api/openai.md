@@ -336,10 +336,6 @@ rule follows what is sent to the workers, not what the request contains: when a 
 model's template turns an image into a text note in the prompt, no media is sent, so that
 answer carries the rendered prompt, note included.
 
-In the regular and PD modes a separate Harmony pipeline serves gpt-oss (Harmony) chat
-requests, and those answers carry no `prompt_text` either. EPD has no Harmony pipeline,
-so a gpt-oss chat request under EPD follows the media rule like any other.
-
 On HTTP workers SMG does not fill the field: `return_prompt_text` is forwarded to the
 worker, and the response is relayed as the worker wrote it, so whether that answer
 carries `prompt_text` is up to the worker.

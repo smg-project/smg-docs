@@ -606,7 +606,7 @@ cargo build --locked -p smg-grand-central --features controller,discovery \
 ./target/debug/gateway-e2e list           # list the cells, each with what it shows
 ```
 
-Both `documents` and `run` take case or cell names to run a subset, print the location of the run folder when a run fails, and exit 0 when everything passed and 1 when a case or cell failed. Any other failure — a run that could not be made, a cleanup that failed, a stopping signal — exits with another code, even when a case or cell failed too. `--out DIR` names the run folder and keeps it whatever the outcome. `crates/gateway_e2e/README.md` describes the cell format and the harness's guarantees, and `crates/gateway_e2e/docs/documents.md` the document cases.
+Both `documents` and `run` take case or cell names to run a subset, print the location of the run folder when a run fails, and exit 0 when everything passed and 1 when a case or cell failed. Any other failure — a run that could not be made, a stopping signal, or for `run` a bed cleanup that failed — exits with another code, even when a case or cell failed too. `--out DIR` names the run folder and keeps it whatever the outcome. `crates/gateway_e2e/README.md` describes the cell format and the harness's guarantees, and `crates/gateway_e2e/docs/documents.md` the document cases.
 
 ### Benchmarks
 

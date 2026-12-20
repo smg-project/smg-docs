@@ -258,7 +258,7 @@ SMG picks a model's processor from the model name and its `config.json` `model_t
 
 ⁵ Each Gemma 4 checkpoint's config declares the modalities it takes: images with `image_token_id` (and its begin/end marker tokens), video with `video_token_id`, and audio with the audio tower (an `audio_config` plus `audio_token_id`).
 
-⁶ A `mistral3` checkpoint that lists the LightOnOCR architecture (`LightOnOCRForConditionalGeneration`) is excluded: its engine prepares images in a flat layout of its own, so SMG treats the checkpoint as a model without a processor, whose media can only go to a worker that processes media itself (see [Request Flow](#request-flow)).
+⁶ A `mistral3` checkpoint whose `config.json` `architectures` lists LightOnOCR (`LightOnOCRForConditionalGeneration`) is excluded: the serving engine prepares that architecture's images in a flat layout of its own, so SMG treats the checkpoint as a model without a processor, whose media can only go to a worker that processes media itself (see [Request Flow](#request-flow)).
 
 The worker-side expansion column is the opt-in for vLLM's own processor (`--mm-processor inprocess` or `redis`). A model whose media-processing workers all run SMG's own pipeline — `--mm-processor smg` on vLLM, or `SMG_SGLANG_MM_PROCESSOR=smg` on SGLang — forwards image and video references regardless of the column: that pipeline expands any family in this table the way the router would (see [Where Media Is Processed](#where-media-is-processed)).
 

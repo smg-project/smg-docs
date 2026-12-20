@@ -1182,7 +1182,7 @@ KV event streams that failed after they had connected, by worker and the gRPC st
 
 #### `smg_kv_events_unavailable`
 
-`1` while a worker's backend serves no KV events: its `SubscribeKvEvents` answered `UNIMPLEMENTED` (the engine's publisher is off) or `FAILED_PRECONDITION` (the servicer's relay to the engine's publisher is down). The worker's subscription falls back to a loads-only stream of its load records, so its load stays monitored, but cache-aware routing is blind to its cache.
+`1` while a worker's backend serves no KV events: its `SubscribeKvEvents` ended with `UNIMPLEMENTED` (the engine's publisher is off) or `FAILED_PRECONDITION` (the servicer's relay to the engine's publisher is down). The worker's subscription falls back to a loads-only stream of its load records, so its load stays monitored, but cache-aware routing is blind to its cache.
 
 `0` once events connect again or the worker leaves. After `UNIMPLEMENTED` the subscription stays loads-only, so the gauge holds until the worker leaves; after `FAILED_PRECONDITION` the gateway reopens an events subscription once the loads-only stream disconnects, and the gauge clears when events connect — restarting the servicer both clears its latched relay failure and drops that stream.
 

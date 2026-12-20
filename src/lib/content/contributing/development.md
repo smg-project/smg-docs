@@ -590,7 +590,7 @@ CI runs both in the `gateway-cells` job of the `PR Test (SMG)` workflow. On a pu
 
 On a pull request a failed documents case or a failed cell fails the job, and `finish` counts its result, so the failure blocks the merge. Outside a pull request a failed case or cell leaves the job green, reported by a warning annotation, the job summary, and the uploaded run folder; any other failure, such as a run that could not be made, fails the job on every event.
 
-In the `Run the cells` step's log, a failed case or cell prints one line for each expectation that did not hold. The job summary names the failed cases and cells. On a failure, the run folder — each program's log, the spec the gateway ran, and what the cell saw — is uploaded as the `gateway-e2e-run` artifact.
+In the `Run the cells` step's log, a failed cell prints one line for each expectation that did not hold, and a failed documents case one line saying why it failed. The job summary names the failed cases and cells. On a failure, the run folder — each program's log, the spec the gateway ran, and what the cell saw — is uploaded as the `gateway-e2e-run` artifact.
 
 To reproduce a failure locally, build the four binaries the job builds and run the harness; `gateway-e2e` finds `smg`, `mock-worker`, and `smg-grand-central` beside itself:
 
@@ -606,7 +606,7 @@ cargo build --locked -p smg-grand-central --features controller,discovery \
 ./target/debug/gateway-e2e list           # list the cells, each with what it shows
 ```
 
-Both `documents` and `run` take case or cell names to run a subset, exit 0 when everything passed and 1 when a case or cell failed, and print the location of the run folder when a run fails; `--out DIR` names the run folder and keeps it whatever the outcome. `crates/gateway_e2e/README.md` describes the cell format and the harness's guarantees, and `crates/gateway_e2e/docs/documents.md` the document cases.
+Both `documents` and `run` take case or cell names to run a subset, print the location of the run folder when a run fails, and exit 0 when everything passed, 1 when a case or cell failed, and another code when the run itself failed; `--out DIR` names the run folder and keeps it whatever the outcome. `crates/gateway_e2e/README.md` describes the cell format and the harness's guarantees, and `crates/gateway_e2e/docs/documents.md` the document cases.
 
 ### Benchmarks
 

@@ -33,7 +33,7 @@ SMG supports flexible logging configuration via CLI flags or environment variabl
 
 ### Environment Variable
 
-Without `RUST_LOG`, SMG builds its log filter from `--log-level`: SMG's own crates log at that level and every dependency (hyper, tonic, and so on) at `warn`, with one exception — the audio container probe's `symphonia_core::formats::probe` target is turned off outright. The probe logs an ERROR line for each audio clip it cannot read, and an audio clip the gateway cannot decode is already refused as an invalid request with a WARN line carrying the decode error, so the cause still reaches the log without a duplicate ERROR line per unreadable clip.
+Without `RUST_LOG`, SMG builds its log filter from `--log-level`: SMG's own crates log at that level and every dependency (hyper, tonic, and so on) at `warn`, with one exception — the audio container probe's `symphonia_core::formats::probe` target is turned off outright. The probe would otherwise log an ERROR line for each audio clip it cannot read, and an audio clip the gateway cannot decode is already refused as an invalid request with a WARN line carrying the decode error, so the cause still reaches the log without an extra ERROR line per unreadable clip.
 
 Setting `RUST_LOG` replaces that filter entirely, the probe exception included, and `--log-level` is then ignored; a `RUST_LOG` value that fails to parse is itself ignored, and `--log-level` applies. A target that matches no `RUST_LOG` directive is not logged at all, so start the value with a base level:
 

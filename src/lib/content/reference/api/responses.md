@@ -230,6 +230,12 @@ IDs name the open-weight models and select no contract. DeepSeek's covers IDs wi
 `/`-separated segment equal to `deepseek-flash`, `deepseek-v4-flash`, `deepseek-v4-pro`,
 `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, or `deepseek-v4.1-flash-1214`.
 
+A name configured with `--model-alias` is judged as the served model it resolves to:
+`gpt-4o` configured as the alias of a self-hosted model is not held to the pairing rule,
+while an opaque alias of a model whose own ID carries an OpenAI or DeepSeek marker is. A
+served model whose own ID selects no contract is also held to DeepSeek's when one of its
+aliases carries a DeepSeek segment.
+
 Under those contracts each result that carries a non-empty `call_id` must answer a call
 of the assistant turn right before it — the `function_call` items directly preceding
 the result, whether replayed from `previous_response_id` or `conversation`, or sent in

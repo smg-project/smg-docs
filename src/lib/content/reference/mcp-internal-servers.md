@@ -66,7 +66,7 @@ On an OpenAI-compatible provider, SMG removes the internal server's `mcp` entry 
 
 When no entry is left — for example, when the internal server's entry was the request's only tool — the filtered echoes carry no `tools` and no `tool_choice` at all. When entries are left, a `tool_choice` that names a function tool absent from the filtered `tools` (an internal server's tool, for example) becomes `"auto"`.
 
-The provider stream's other events do not hide the internal server's entry. The `tools` carried by the early snapshot events (`response.created`, `response.in_progress`) and by a terminal `response.failed` or `response.incomplete` event list every `mcp` entry of the request and nothing else, so the internal server's entry is present there and a function tool the client declared is not.
+The provider stream's other events do not hide the internal server's entry. The `tools` carried by the early snapshot events (`response.created`, `response.in_progress`) and by a terminal `response.failed` or `response.incomplete` event list every `mcp` entry of the request and nothing else: the internal server's entry is present, and a function tool the client declared is not.
 
 On gRPC or ZMQ workers, including gpt-oss (Harmony) models, the echo is never filtered. The non-streaming response, the stream's terminal event (`response.completed`, `response.incomplete`, or `response.failed`), and the stored record repeat the request's `tools` unchanged, the internal server's entry included. The early `response.created` and `response.in_progress` snapshots carry no `tools` field at all.
 

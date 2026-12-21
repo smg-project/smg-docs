@@ -2201,7 +2201,7 @@ Where they take effect:
 
 On gpt-oss (Harmony) models on gRPC, the first `stop` match ends the model turn:
 everything generated past the match, tool calls included, is dropped, and the matched
-sequence stays as the suffix of the output — it is not trimmed, unlike on other models.
+sequence is trimmed from the output.
 A `stop` can match inside the model's reasoning, ending the turn before any message, so
 the response may carry a `reasoning` item and no `message`. A turn ended by `stop`
 completes normally: `"status": "completed"` with no `incomplete_details`.

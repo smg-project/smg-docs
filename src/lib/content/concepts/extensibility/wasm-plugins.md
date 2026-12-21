@@ -207,12 +207,14 @@ smg --enable-wasm --worker-urls http://worker:8000
 | Setting | Value | Description |
 |---------|-------|-------------|
 | `max_memory_pages` | 1024 | Maximum memory (64KB per page = 64MB) |
-| `max_execution_time_ms` | 1000 | Execution timeout per invocation |
+| `max_execution_time_ms` | 1000 | Wall-clock timeout per invocation, instantiation included |
 | `max_stack_size` | 1 MB | Stack size per invocation |
 | `module_cache_size` | 10 | Compiled components cached per runtime thread |
 | `max_body_size` | 10 MB | Largest request or response body a plugin can receive |
 
 These values are fixed; no flag changes them. Plugins run on a pool of runtime threads, one per CPU core up to 4.
+
+The `max_execution_time_ms` budget is wall-clock time over the whole invocation: creating the invocation's fresh component instance — which runs the component's `start` function — and calling the hook share one budget. Time the plugin spends blocked in a WASI host call, such as a monotonic-clock sleep or poll, counts the same as compute, so a plugin cannot outlive the budget by sleeping. Compiling the component, which happens only on its first run on a thread, is not counted against the budget. An invocation still running when the budget is spent fails with `execution timeout after 1000ms` and is skipped as described in [Plugin Chain Execution](#plugin-chain-execution); the runtime thread it ran on keeps serving the invocations queued behind it.
 
 With an **OnRequest** plugin attached, SMG reads the whole request body before the plugins run. A body over either limit — the `max_body_size` cap or the gateway-wide [`--max-payload-size`](../../reference/configuration.md#request-handling-configuration) — is answered with the gateway's usual `413` and the code `request_body_too_large`; a body that cannot be read for any other reason is answered with `400` and the code `wasm_request_body_unreadable`.
 

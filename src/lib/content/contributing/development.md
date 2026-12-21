@@ -590,7 +590,7 @@ CI runs the documents cases and the behaviour cells in the `gateway-cells` job o
 
 On a pull request a failed documents case or a failed cell fails the job, and `finish` counts its result, so the failure blocks the merge. Outside a pull request a failed case or cell leaves the job green, reported by a warning annotation, the job summary, and the uploaded run folder; any other failure, such as a run that could not be made, fails the job on every event.
 
-In the `Run the cells` step's log, a failed cell prints one line for each expectation that did not hold and each finding of the rules every cell keeps, and a failed documents case one line saying why it failed. The job summary names the failed cases and cells. On a failure, the run folder is uploaded as the `gateway-e2e-run` artifact: each cell's folder there holds each program's log, the spec the gateway ran, and what the cell saw, and the documents cases' outputs sit under `documents/`.
+In the `Run the cells` step's log, a failed cell prints one line for each expectation that did not hold and each finding of the rules every cell keeps, and a failed documents case prints one line saying why it failed. The job summary names the failed cases and cells. On a failure, the run folder is uploaded as the `gateway-e2e-run` artifact: each cell's folder there holds each program's log, the spec the gateway ran, and what the cell saw, and the documents cases' outputs sit under `documents/`.
 
 The harness runs on Unix only. To reproduce a failure locally, build the four binaries the job builds and run the harness; `gateway-e2e` finds `smg`, `mock-worker`, and `smg-grand-central` beside itself:
 
@@ -606,7 +606,7 @@ cargo build --locked -p smg-grand-central --features controller,discovery \
 ./target/debug/gateway-e2e list           # list the cells, each with what it shows
 ```
 
-Both `documents` and `run` take case or cell names to run a subset, print the location of the run folder when a run fails, and exit 0 when everything passed and 1 when a case or cell failed. Any other failure — a run that could not be made, a stopping signal, or for `run` a bed cleanup that failed — exits with another code, even when a case or cell failed too. `--out DIR` names the run folder and keeps it whatever the outcome; `documents` needs it new or empty, while `run` writes over what its earlier run left there. `crates/gateway_e2e/README.md` describes the cell format and the harness's guarantees, and `crates/gateway_e2e/docs/documents.md` the document cases.
+Both `documents` and `run` take case or cell names to run a subset, print the location of the run folder when a run fails, and exit 0 when everything passed and 1 when a case or cell failed. Any other failure — a run that could not be made, a stopping signal, or for `run` a bed cleanup that failed — exits with another code, even when a case or cell failed too. `--out DIR` names the run folder and keeps it whatever the outcome; `documents` needs it new or empty, while `run` writes over what its earlier run left there. `crates/gateway_e2e/README.md` describes the cell format and the harness's guarantees, and `crates/gateway_e2e/docs/documents.md` the documents cases.
 
 ### Benchmarks
 

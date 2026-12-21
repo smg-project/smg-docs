@@ -1060,9 +1060,27 @@ Profile rules judge the request as a whole, so `error.param` is null:
 | DeepSeek V4 | `chat_template_kwargs.thinking` or `enable_thinking` that is neither a boolean nor `null` | `invalid_thinking_override` |
 | DeepSeek V4 | `chat_template_kwargs.thinking` and `enable_thinking` that disagree | `conflicting_thinking_overrides` |
 | DeepSeek V4 | A forced `tool_choice` (`required`, a named function, or `allowed_tools` with mode `required`) while thinking is on | `tool_choice_not_supported` |
+| OpenAI, DeepSeek V4 | A `tool` message with no assistant `tool_calls` message before it, or cut off from the calls by another role's message or by an assistant message without calls | `tool_message_without_tool_calls` |
+| OpenAI, DeepSeek V4 | A `tool` message whose `tool_call_id` the `tool_calls` right before it did not issue, or a second `tool` message for a call already answered | `tool_call_id_not_found` |
+| OpenAI, DeepSeek V4 | An assistant message whose `tool_calls` are not each answered by a `tool` message before the next non-`tool` message or the end of `messages`; the error lists the unanswered IDs | `tool_calls_without_tool_messages` |
 
 z.ai and DeepSeek V4 check both effort spellings, even the one that `thinking.effort`
 shadows.
+
+The OpenAI pairing rows mirror OpenAI's public API, which refuses an unpaired tool
+history. In these rows, OpenAI means models named as OpenAI's own, not everything the
+OpenAI baseline catches: a `/`-separated segment of the model ID starts with `gpt-`,
+`chatgpt-`, `codex-`, `computer-use-preview`, `text-embedding-`, or `omni-moderation`;
+is `o1`, `o3`, or `o4` alone or followed by a dash (the reasoning series); or is exactly
+`openai`. An ID with any segment starting with `gpt-oss` (the open-weight models) is
+never OpenAI's own, whatever its other segments. The DeepSeek V4 rows cover the models
+listed under [Profile Selection](#profile-selection).
+
+The answers to one turn's calls may come as consecutive `tool` messages in any order,
+one per call. For models under neither contract, SMG passes the history through and the
+engine decides what shape it accepts (MiniMax has its own pairing rows above). On
+gRPC workers, the Responses endpoint holds tool results to the same two contracts in
+its own input format (see [Input Formats](responses.md#input-formats)).
 
 The z.ai (gRPC) context-window rule needs the selected worker's advertised window, so it
 is enforced in the gRPC pipeline rather than in request validation: alone in this table,

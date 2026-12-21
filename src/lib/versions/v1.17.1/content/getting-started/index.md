@@ -331,7 +331,7 @@ Use these when workers are not started via `smg serve`. Each command starts one 
 
 === "TensorRT-LLM"
 
-    gRPC serving is built into TensorRT-LLM, so it needs no SMG servicer.
+    gRPC serving is built into TensorRT-LLM, so this launch needs no SMG servicer.
 
     ```bash
     # gRPC worker (grpc://<host>:50051)
@@ -343,6 +343,8 @@ Use these when workers are not started via `smg serve`. Each command starts one 
       --backend pytorch \
       --tp_size 1
     ```
+
+    The worker runs the engine's own Python servicer by default. Setting `SMG_TRTLLM_SERVICER_IMPL=rust` in its environment serves the same contract from a Rust servicer instead, which needs the `smg` wheel and an engine build that carries the wire shim; see [Rust TensorRT-LLM Servicer](grpc-workers.md#rust-tensorrt-llm-servicer).
 
 === "TokenSpeed"
 

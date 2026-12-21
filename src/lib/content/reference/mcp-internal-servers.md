@@ -30,7 +30,7 @@ For an internal server, SMG removes these items from the Responses `output`:
 
 A client-declared function tool that has the same name as an internal tool stays visible.
 
-On an OpenAI-compatible provider, SMG also removes the server's `mcp` entry from the `tools` a response echoes, except in a stream's early snapshot events. On gRPC or ZMQ workers, the echoed `tools` are never filtered. See [The Echoed `tools` Array](#the-echoed-tools-array).
+On an OpenAI-compatible provider, SMG also removes an internal server's `mcp` entry from the `tools` a response echoes, except in a stream's early snapshot events. On gRPC or ZMQ workers, the echoed `tools` are never filtered. See [The Echoed `tools` Array](#the-echoed-tools-array).
 
 ---
 

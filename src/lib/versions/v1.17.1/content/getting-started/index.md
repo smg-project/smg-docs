@@ -311,11 +311,10 @@ Use these when workers are not started via `smg serve`. Each command starts one 
 
     ```bash
     # gRPC worker (grpc://<host>:50051)
-    python -m sglang.launch_server \
+    python -m smg_grpc_servicer.sglang \
       --model-path meta-llama/Llama-3.1-8B-Instruct \
       --host 0.0.0.0 \
-      --port 50051 \
-      --grpc-mode
+      --port 50051
 
     # HTTP worker (http://<host>:8000)
     python -m sglang.launch_server \
@@ -324,9 +323,11 @@ Use these when workers are not started via `smg serve`. Each command starts one 
       --port 8000
     ```
 
+    The package's standalone entrypoint takes SGLang's own server flags and works across SGLang releases without `--grpc-mode`. On SGLang releases before 1.0, `python -m sglang.launch_server` with the same flags plus `--grpc-mode` launches the same worker; SGLang 1.0 and later restricts `--grpc-mode` to encoder-only workers, so use the standalone entrypoint there.
+
     The gRPC worker runs the Rust servicer (which needs the `smg` wheel) by default. Setting `SMG_SGLANG_SERVICER_IMPL=python` in its environment serves the same contract from the deprecated Python servicer instead; see [Rust SGLang Servicer](grpc-workers.md#rust-sglang-servicer).
 
-    On the Python servicer, SGLang also serves an HTTP sidecar (admin and profiling endpoints, plus `/metrics` with `--enable-metrics`). The Rust servicer does not start the sidecar — its admin and profiling endpoints stay off — but under `--enable-metrics` it still serves SGLang's scheduler metrics at the sidecar's address.
+    Launched through `sglang.launch_server --grpc-mode`, the Python servicer also serves SGLang's HTTP sidecar (admin and profiling endpoints, plus `/metrics` with `--enable-metrics`); the standalone entrypoint attaches no sidecar and refuses `--enable-metrics` under the Python servicer. The Rust servicer does not start the sidecar on either entrypoint — its admin and profiling endpoints stay off — but under `--enable-metrics` it still serves SGLang's scheduler metrics at the sidecar's address.
 
 === "TensorRT-LLM"
 
@@ -382,20 +383,18 @@ For prefill-decode disaggregation, start separate prefill and decode workers, ea
 
     ```bash
     # Prefill worker
-    python -m sglang.launch_server \
+    python -m smg_grpc_servicer.sglang \
       --model-path meta-llama/Llama-3.1-8B-Instruct \
       --host 0.0.0.0 \
       --port 50051 \
-      --grpc-mode \
       --disaggregation-mode prefill \
       --disaggregation-bootstrap-port 8998
 
     # Decode worker
-    python -m sglang.launch_server \
+    python -m smg_grpc_servicer.sglang \
       --model-path meta-llama/Llama-3.1-8B-Instruct \
       --host 0.0.0.0 \
       --port 50052 \
-      --grpc-mode \
       --disaggregation-mode decode
     ```
 

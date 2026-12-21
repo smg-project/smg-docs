@@ -63,22 +63,21 @@ A group the gateway cannot interpret leaves the plain score standing, as does a 
 
 ## Step 1 — Launch the SGLang worker
 
-A worker launched with `--grpc-mode` and no `--kv-events-config` already publishes: the servicer turns SGLang's ZMQ KV-event publisher on by itself, at a port found free on the host rather than SGLang's fixed default (with data parallelism, a block of free ports, one per rank), so workers that share a host do not collide. The start log says so: `KV event publishing enabled: no --kv-events-config was given, ...`. Setting `SMG_SGLANG_SERVICER_KV_EVENTS=0` in the worker's environment leaves the publisher off.
+A gRPC worker launched with no `--kv-events-config` already publishes: the servicer turns SGLang's ZMQ KV-event publisher on by itself, at a port found free on the host rather than SGLang's fixed default (with data parallelism, a block of free ports, one per rank), so workers that share a host do not collide. The start log says so: `KV event publishing enabled: no --kv-events-config was given, ...`. Setting `SMG_SGLANG_SERVICER_KV_EVENTS=0` in the worker's environment leaves the publisher off.
 
 A multi-node worker (`--nnodes` above 1) with data-parallel ranks is the exception: a port probed free on the leader means nothing on the other nodes, so its automatic publisher stays off and publishing needs an explicit `--kv-events-config`. That config must keep fixed wildcard `tcp://*:PORT` endpoints — each rank publishes at the configured port plus its rank, so the ephemeral port `0` (the form vLLM's multi-node workers use), a loopback host or an IPv6 literal fails the worker's startup. See [gRPC Workers](grpc-workers.md) for the multi-node launch flags.
 
 The default also includes a `replay_endpoint`, at a second port found free on the host (with data parallelism, a second non-overlapping block, one replay port per rank), so gap replay works without any configuration: a missed batch is filled from SGLang's replay buffer instead of costing the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)). Pass `--kv-events-config` to pin the endpoints instead. An explicit config is kept exactly as given — include `"publisher":"zmq"` (one that leaves it out publishes nothing) and a `replay_endpoint` (one that omits it gets no gap replay).
 
-Install the SGLang extra of the servicer, then launch the SGLang server:
+Install the SGLang extra of the servicer, then launch the worker through the package's standalone entrypoint, which serves SMG's gRPC `SglangScheduler` service instead of SGLang's HTTP server and takes SGLang's own server flags (it needs SGLang 0.5.21 or later). On SGLang releases before 1.0, `python -m sglang.launch_server` with the same flags plus `--grpc-mode` launches the same worker; SGLang 1.0 and later restricts `--grpc-mode` to encoder-only workers, so use the standalone entrypoint there.
 
 ```bash
 pip install "smg-grpc-servicer[sglang]"
 
-python -m sglang.launch_server \
+python -m smg_grpc_servicer.sglang \
   --model-path meta-llama/Llama-3.1-8B-Instruct \
   --host 0.0.0.0 \
   --port 50051 \
-  --grpc-mode \
   --page-size 16 \
   --kv-events-config '{"publisher":"zmq","endpoint":"tcp://*:5557","replay_endpoint":"tcp://*:5558","topic":"kv-events"}'
 ```
@@ -87,7 +86,6 @@ What each flag does:
 
 | Flag | Why |
 |---|---|
-| `--grpc-mode` | Serves SMG's gRPC `SglangScheduler` service from `smg-grpc-servicer` (needs SGLang 0.5.21 or later) instead of SGLang's HTTP server. Required for SMG to talk to this worker over gRPC. |
 | `--page-size 16` | The KV cache page size, in tokens. Use the same value for SMG's `--block-size` (see [Block size alignment](#block-size-alignment)). |
 | `--kv-events-config` | Optional: without it the servicer publishes at a free port, with gap replay at a second free port. An explicit JSON object, parsed by SGLang's `KVEventsConfig.from_cli`, replaces that default exactly as given: `"publisher":"zmq"` turns publishing on (leaving it out means the default `"null"`, which publishes nothing), and `replay_endpoint` lets the servicer fill gaps in the stream from SGLang's replay buffer. |
 

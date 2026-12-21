@@ -208,8 +208,8 @@ SMG_VLLM_SERVICER_IMPL=rust SMG_VLLM_MM_PROCESSOR=smg \
 SGLang gRPC workers can run the same pipeline: with `SMG_SGLANG_MM_PROCESSOR=smg` in its environment (on the [Rust SGLang servicer](../../getting-started/grpc-workers.md#rust-sglang-servicer), the default implementation), the worker fetches, decodes, preprocesses and expands forwarded image and video references itself and hands the scheduler the tensors SGLang's own processor would build. The router treats such a worker as one that processes media references (see [Where Media Is Processed](#where-media-is-processed)), so an SGLang worker can serve video and mixed image-and-video requests — modalities router-preprocessed SGLang media never include (see [Engine Support](#engine-support)).
 
 ```bash
-SMG_SGLANG_MM_PROCESSOR=smg python -m sglang.launch_server \
-  --model-path zai-org/GLM-5.3-Flash --grpc-mode --port 50051
+SMG_SGLANG_MM_PROCESSOR=smg python -m smg_grpc_servicer.sglang \
+  --model-path zai-org/GLM-5.3-Flash --port 50051
 ```
 
 - The processor serves GLM-5.3-Flash and MiniMax-M3 (M3.1 included); a model outside these families refuses the worker's start with an error naming the supported ones. The variable takes `smg` or stays unset; any other value fails startup.

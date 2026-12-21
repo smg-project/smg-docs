@@ -70,26 +70,24 @@ SMG sends the request to the prefill and decode workers at the same time. The tw
 
     ```bash
     # Prefill worker
-    python -m sglang.launch_server \
+    python -m smg_grpc_servicer.sglang \
       --model-path meta-llama/Llama-3.1-8B-Instruct \
       --host 0.0.0.0 \
       --port 50051 \
-      --grpc-mode \
       --disaggregation-mode prefill \
       --disaggregation-bootstrap-port 8998
 
     # Decode worker
-    python -m sglang.launch_server \
+    python -m smg_grpc_servicer.sglang \
       --model-path meta-llama/Llama-3.1-8B-Instruct \
       --host 0.0.0.0 \
       --port 50052 \
-      --grpc-mode \
       --disaggregation-mode decode
     ```
 
 Both workers must use the same KV transfer backend (`--disaggregation-transfer-backend`, for example `mooncake` or `nixl`).
 
-`--grpc-mode` serves each worker through `smg-grpc-servicer`, which needs SGLang 0.5.21 or later; see [gRPC Workers](grpc-workers.md).
+The standalone entrypoint serves each worker through `smg-grpc-servicer`, which needs SGLang 0.5.21 or later. On SGLang releases before 1.0, `python -m sglang.launch_server` with the same flags plus `--grpc-mode` launches the same worker; SGLang 1.0 and later restricts `--grpc-mode` to encoder-only workers. See [gRPC Workers](grpc-workers.md).
 
 ### Start SMG
 

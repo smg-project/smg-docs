@@ -185,7 +185,7 @@ Some checkpoints ship a Python prompt encoder instead of a Jinja template. For t
 | Kimi-K3.1 | architecture `KimiK31ForConditionalGeneration` or `model_type: kimi_k31` | `thinking` or its `enable_thinking` alias (default on) | `low`, `medium`, `high`, `max` (default `max`; rendered only while thinking is on) | Kimi-K3's encoder with `medium` added to the effort values; all other Kimi-K3 behavior applies |
 | Kimi-K2.5 | architecture `KimiK25ForConditionalGeneration` or `model_type: kimi_k25` | From the Jinja template | None | Keeps the Jinja template, but renders tool declarations as TypeScript with a port of the checkpoint's `tool_declaration_ts.py` |
 
-DeepSeek-V4 and V4.1 render a `developer` message as a plain user turn, and Kimi-K3, K3.1 and Inkling2 render it as a system message. While thinking is on, the three DeepSeek renderers drop a developer message that comes before the last user turn, in the same pass that drops the conversation's earlier reasoning. A trailing developer message is itself the last user turn and stays, and a request that declares tools switches the drop off. These rules apply to Chat Completions requests; the [Responses API](../../reference/api/responses.md) folds a `developer` input item into the system prompt before any renderer runs.
+DeepSeek-V4 and V4.1 render a `developer` message as a plain user turn, and Kimi-K3, K3.1 and Inkling2 render it as a system message. While thinking is on, the three DeepSeek renderers drop a developer message that comes before the last user turn, in the same pass that drops the conversation's earlier reasoning. A trailing developer message is itself the last user turn and stays, and a request whose prompt lists tools switches the drop off. Under [SMG's DeepSeek V4 profile](../../reference/api/openai.md#provider-profiles), `tool_choice: none` leaves the prompt without tools, so the drop stays on (see [What the Table Reads](#what-the-table-reads)). These rules apply to Chat Completions requests; the [Responses API](../../reference/api/responses.md) folds a `developer` input item into the system prompt before any renderer runs.
 
 A request's `tools` never attach to a developer message. The DeepSeek-V3.2 and V4 renderers put them on the leading system message, inserting an empty one when the conversation opens with another role; DeepSeek-V4.1 puts them on the first system message wherever it sits, inserting an empty leading one only when the conversation has none.
 
@@ -193,7 +193,7 @@ SMG renders every DeepSeek-V4 checkpoint with the same effort table the serving 
 
 DeepSeek-V4.1 revisions are identified from the checkpoint's own `encoding/encoding.py`. Under the refreshed encoder's table — also the fallback without the file (a tokenizer directory streamed from a worker carries no `encoding/`) — `low`, `medium`, `high` and `max` render budgets 50, 62, 75 and 100, and `xhigh` renders `high`'s budget. Under the first published encoder, `low`, `high`, `xhigh` and `max` render 25, 50, 75 and 100, and `medium` renders `high`'s budget.
 
-A request goes through SMG's DeepSeek request profile when a `/`-separated part of its model name is `deepseek-v4-flash`, `deepseek-v4-pro`, `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017` or `deepseek-flash` (in any case), as in `deepseek-ai/DeepSeek-V4-Flash`. The profile resolves the thinking toggle once — on unless the request turns it off — and writes the answer to `chat_template_kwargs.thinking` when that key is unset (see [Defaults and Rewrites](../../reference/api/openai.md#defaults-and-rewrites)).
+A request goes through SMG's DeepSeek V4 profile when a `/`-separated part of its model name is `deepseek-v4-flash`, `deepseek-v4-pro`, `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017` or `deepseek-flash` (in any case), as in `deepseek-ai/DeepSeek-V4-Flash`. The profile resolves the thinking toggle once — on unless the request turns it off — and writes the answer to `chat_template_kwargs.thinking` when that key is unset (see [Defaults and Rewrites](../../reference/api/openai.md#defaults-and-rewrites)).
 
 Kimi-K3 and K3.1 append a response-channel stub after the assistant header. The engine receives the stub, but the `prompt_tokens` that clients see leave it out, matching Moonshot's billing.
 
@@ -500,13 +500,15 @@ A request's options select a variant of the table rather than a different reader
 - With no tools declared (an empty `tools` list counts as a declaration), the table reads without its calls, so call syntax stays in `content` as text. MiniMax models are the exception: their Chat Completions responses are scanned for calls even without tools (see [Provider Profiles](../../reference/api/openai.md#provider-profiles)), so their table keeps its calls, and a call the model writes comes back as a call, not as text.
 - With `separate_reasoning: false`, the table reads without its thought, so reasoning stays in `content`. On the Messages API, thinking blocks are always separate, so only the calls vary.
 
-`tool_choice: none` over declared tools selects no variant: the table keeps its calls. Chat Completions and Messages requests render their tools under `none` exactly as under `auto`: the prompt keeps the definitions, and the choice itself is passed to the template. A session that toggles the choice between turns therefore keeps its prompt prefix — and the model may write a call anyway.
+`tool_choice: none` over declared tools selects no variant: the table keeps its calls. Outside [SMG's DeepSeek V4 profile](../../reference/api/openai.md#provider-profiles), Chat Completions and Messages requests render their tools under `none` exactly as under `auto`: the prompt keeps the definitions, and the choice itself is passed to the template. A session that toggles the choice between turns therefore keeps its prompt prefix — and the model may write a call anyway.
+
+For models under the DeepSeek V4 profile, SMG renders the prompt as DeepSeek's own API does: the prompt lists only the tools the choice lets the model call. Under `none` it lists no tool — the prompt is that of the same request without tools, and `/v1/messages/count_tokens` counts it that way — so a session that toggles the choice between turns changes its prompt prefix. A named function lists that tool alone, and an `allowed_tools` choice its subset; `auto` and `required` list every declared tool. Only the prompt follows the profile: the constraint and the parsers still read the request's own tools, so here too the model may write a call anyway.
 
 The table reads such a call whole, and the gateway drops it: none of it reaches the client as a call or as content; the text around it stays `content` as under `auto`; and a `tool_calls` finish becomes `stop`. Each dropped call increments the per-table counter `smg_symphony_calls_forbidden_total`. On MiniMax models the drop also covers a `tool_choice: none` chat request with no tools declared, since those responses are scanned for calls regardless.
 
 Under the legacy parsers, no tool parser runs for a request with `tool_choice: none`, so on that path call markup stays in `content` as text.
 
-On `/v1/responses`, the prompt does not keep the definitions: that API withholds the request's own function tools under `none` (MCP tools stay offered).
+On `/v1/responses`, the prompt does not keep the definitions: that API withholds the request's own function tools under `none` (MCP tools stay offered). Under the DeepSeek V4 profile the prompt lists no tool under `none` here either — not even the MCP tools.
 
 ### Constraints Under Symphony
 
@@ -544,7 +546,7 @@ When a request forces a tool call or asks for structured output, SMG attaches a 
 
 In the regular gRPC pipeline, the tool constraint is generated **after the prompt is rendered and tokenized** (`model_gateway/src/routers/grpc/regular/stages/chat/preparation.rs`):
 
-1. Narrow the tools the template renders: an `allowed_tools` choice renders its subset; every other `tool_choice` — `auto`, `none`, `required`, a named function — renders every declared tool
+1. Narrow the tools the template renders: an `allowed_tools` choice renders its subset; every other `tool_choice` — `auto`, `none`, `required`, a named function — renders every declared tool. Under the DeepSeek V4 profile the prompt instead lists only the tools the choice lets the model call: no tool under `none`, the named tool alone under a named function (see [What the Table Reads](#what-the-table-reads))
 2. Render the prompt (chat template or native renderer)
 3. Tokenize
 4. Process multimodal inputs (see [Multimodal Pipeline](multimodal.md))

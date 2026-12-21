@@ -975,7 +975,7 @@ Explicit async runtime worker-thread count. Leave unset to use tokio's
 container-aware default above; set it only to pin an explicit count (overriding
 the cgroup-quota-derived default and any `TOKIO_WORKER_THREADS` value). The
 count also sizes the [rayon pool](#rayon-threads) built at startup, capped at
-the CPUs.
+the CPUs, unless `RAYON_NUM_THREADS` sets that pool's count itself.
 
 | Option | `--runtime-worker-threads` |
 |--------|----------------------------|
@@ -990,12 +990,12 @@ preprocessing of a request's video clips, for example), so a pool that cannot
 be built fails startup instead of failing at its first use.
 
 Unless `RAYON_NUM_THREADS` sets a count, the pool takes one thread per runtime
-worker, capped at the CPUs available to the process, so a
-`--runtime-worker-threads` above the CPU count does not oversubscribe it. The
-threads are named `smg-rayon-0`, `smg-rayon-1`, and so on, and an `INFO` line
-(`Rayon pool sized`) logs the chosen count.
+worker, capped at the CPUs available to the process and at rayon's own
+maximum, so a `--runtime-worker-threads` above the CPU count does not
+oversubscribe it. The threads are named `smg-rayon-0`, `smg-rayon-1`, and so
+on, and an `INFO` line (`Rayon pool sized`) logs the chosen count.
 
-- `RAYON_NUM_THREADS` must be a positive integer: `0` or a non-number is
+- `RAYON_NUM_THREADS` takes a positive integer; `0` or a non-number is
   ignored and the default applies. A set count is taken as given — it is not
   capped at the CPUs — but a count above rayon's own maximum fails startup,
   and the error names that maximum.

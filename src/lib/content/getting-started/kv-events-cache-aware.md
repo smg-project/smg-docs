@@ -95,7 +95,7 @@ All fields and defaults match SGLang's `KVEventsConfig` (see `python/sglang/srt/
 
 | Field | Default | Notes |
 |---|---|---|
-| `publisher` | `"null"` | Set to `"zmq"` to publish. An explicit config is kept as given even when it turns publishing off: with any other value the servicer answers `SubscribeKvEvents` with `UNIMPLEMENTED`, and SMG stops subscribing to that worker. |
+| `publisher` | `"null"` | Set to `"zmq"` to publish. An explicit config is kept as given even when it turns publishing off: with any other value the servicer answers `SubscribeKvEvents` with `UNIMPLEMENTED`, and SMG falls back to a loads-only stream of that worker's load records (see [Verifying event delivery](#verifying-event-delivery)). |
 | `endpoint` | `"tcp://*:5557"` | ZMQ `PUB` address. The publisher binds wildcard endpoints such as `tcp://*:PORT` (and `ipc://` or `inproc://` ones) and connects to any other address, which leaves nothing listening, so keep the wildcard form. The servicer connects to it locally, rewriting `*` and `0.0.0.0` to `127.0.0.1`. |
 | `topic` | `""` | ZMQ topic. The servicer reads the same config and subscribes to this topic, so any value works. |
 | `replay_endpoint` | `null` | ZMQ `ROUTER` address that serves recent batches for replay. When set, the servicer fills gaps in each rank's events from it before forwarding later batches; without it, a missed batch costs the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)). |
@@ -127,7 +127,7 @@ Event-driven routing needs the worker in SMG gRPC mode (`--grpc`; `pip install "
 
 | Field | Why |
 |---|---|
-| `enable_kv_cache_events: true` | vLLM's master switch. An explicit config is kept as given, so one without it publishes nothing, and SMG stops subscribing to the worker. |
+| `enable_kv_cache_events: true` | vLLM's master switch. An explicit config is kept as given, so one without it publishes nothing, and SMG falls back to a loads-only stream of the worker's load records (see [Verifying event delivery](#verifying-event-delivery)). |
 | `publisher: "zmq"` | Selects the ZMQ publisher the servicer reads. Recent vLLM versions default to it once events are enabled. |
 | `endpoint` / `topic` | As for SGLang; keep the wildcard `tcp://*:PORT` form. With data parallelism the port is `endpoint` port + `dp_rank`, and the servicer subscribes to every rank. |
 | `replay_endpoint` | As for SGLang: the servicer fills gaps in each rank's events from it before forwarding later batches; without it, a missed batch costs the worker's index entries (see [Recovery after gaps](#recovery-after-gaps)). Each rank serves replay on `replay_endpoint` port + `dp_rank`. |
@@ -245,11 +245,23 @@ INFO KV event stream connected worker_url=grpc://worker-1:50051 start_seq=0
 
 If you do not see the first line with `kind=Events` for a worker, the worker is not a gRPC worker, or the policy that places it is not `cache_aware`. The placing policy is the model's (`--policy`, or the first worker's `policy` label) for a regular worker, and the role's `--prefill-policy`, `--decode-policy` or `--encode-policy` — not the model's — for a prefill, decode or encode worker. The same line with `kind=Loads` announces a stream of the worker's load records alone, not a KV-event subscription.
 
-If events are disabled on the worker — an explicit `--kv-events-config` without a ZMQ publisher, the worker's `SMG_<ENGINE>_SERVICER_KV_EVENTS=0`, a [multi-node data-parallel vLLM worker](grpc-workers.md#vllm-multi-node-data-parallelism) launched without an explicit `--kv-events-config`, or a TokenSpeed hybrid model on an engine whose KV events carry no cache group — the servicer rejects the stream and SMG stops trying:
+If events are disabled on the worker — an explicit `--kv-events-config` without a ZMQ publisher, the worker's `SMG_<ENGINE>_SERVICER_KV_EVENTS=0`, a [multi-node data-parallel vLLM worker](grpc-workers.md#vllm-multi-node-data-parallelism) launched without an explicit `--kv-events-config`, or a TokenSpeed hybrid model on an engine whose KV events carry no cache group — the servicer answers `UNIMPLEMENTED` and SMG stops asking that worker for events:
 
 ```text
-WARN Backend does not implement SubscribeKvEvents, disabling KV event subscription for this worker worker_url=grpc://worker-1:50051
+WARN Backend does not implement SubscribeKvEvents, disabling KV event subscription for this worker; ... worker_url=grpc://worker-1:50051 reason=...
 ```
+
+The worker keeps feeding load monitoring: its subscription falls back to a loads-only stream and stays on it — after a disconnect, SMG reconnects the loads stream without probing events again. While the fallback runs, the worker's [`smg_kv_events_unavailable`](../reference/metrics.md#smg_kv_events_unavailable) gauge reports `1` and cache-aware routing sees nothing of its cache; the model falls back to the approximate prefix tree only when none of its workers publishes events. After fixing the worker's configuration, events start only once the worker is removed and registered again, or the gateway restarts.
+
+A worker with events on can still refuse the subscription when the default Rust servicer's relay to the engine's publisher is down. A relay whose connection failed latches the failure until the servicer is restarted: the servicer ends already-open event streams with `FAILED_PRECONDITION` and answers every later events subscription the same way. SMG falls back to the same loads-only stream and warns once (a repeat refusal after a reopen logs at debug level instead):
+
+```text
+WARN KV event relay failed, falling back to loads-only stream until reconnect; ... worker_url=grpc://worker-1:50051 reason=SubscribeKvEvents: the relay for tcp://127.0.0.1:5557 is down: ...
+```
+
+Unlike the `UNIMPLEMENTED` fallback, this one recovers without re-registering the worker: when the loads-only stream disconnects — a servicer restart drops it — SMG reopens an events subscription, and once events connect again, `smg_kv_events_unavailable` returns to `0` and the worker's index entries are rebuilt from the new stream.
+
+Any other refusal (`INTERNAL`, `UNAVAILABLE`, ...) is treated as transient: SMG keeps retrying the events subscription with the reconnect backoff, without falling back.
 
 **2. Backend block size learned.** Once the first stored block arrives, SMG records the backend's block size (a larger block arriving later raises it; a smaller one does not lower it):
 
@@ -265,7 +277,7 @@ While the model's event index is empty, token requests route on the approximate 
 
 ## Recovery after gaps
 
-Every batch on the stream carries a sequence number. `KvEventMonitor` applies batches in order and skips duplicates. When it sees a gap in the sequence, it reconnects immediately and asks the servicer to resume after the last batch it applied; after a stream error or a clean close, it reconnects with exponential backoff from 100 ms up to 5 s. A subscription call that is not answered within 2 s — a port that accepts but does not serve yet, such as an engine still starting — is abandoned and retried.
+Every batch on the stream carries a sequence number. `KvEventMonitor` applies batches in order and skips duplicates. When it sees a gap in the sequence, it reconnects immediately and asks the servicer to resume after the last batch it applied; after a stream error or a clean close, it reconnects with exponential backoff from 100 ms up to 5 s. A subscription call that is not answered within 2 s — a port that accepts but does not serve yet, such as an engine still starting — is abandoned and retried. A stream that ends with `UNIMPLEMENTED` or with the relay-failure `FAILED_PRECONDITION` is not retried with this backoff: the subscription falls back to a loads-only stream instead (see [Verifying event delivery](#verifying-event-delivery)).
 
 With the Python servicer — SGLang, vLLM and TokenSpeed alike — a gap in a rank's events is filled from that rank's `replay_endpoint` before later batches are forwarded, so SMG receives an unbroken stream and the index stays intact. The servicer waits up to five seconds for each replay message before declaring a gap unfillable. A gap it cannot fill — no `replay_endpoint` (an explicit config that omits one), the missed batches already left the replay buffer, the replay failed, or the engine's publisher restarted — ends the stream with `DATA_LOSS`: SMG drops that worker's index entries and starts a new subscription.
 
@@ -312,7 +324,7 @@ The event index holds what the engines report: block-removed and all-blocks-clea
 
 | Metric | Type | Labels | Description |
 |---|---|---|---|
-| `smg_kv_event_subscription_failures_total` | counter | `worker`, `reason` | A subscription task failed: `panic`, `join_error` or `intern_failed`. After `panic` or `intern_failed`, that worker's events no longer reach the index. |
+| `smg_kv_event_subscription_failures_total` | counter | `worker`, `reason` | A subscription task failed: `panic`, `join_error` or `intern_failed`. After `panic`, that worker's events no longer reach the index. An `intern_failed` worker — the model's chain index had no room left for it — gets a loads-only stream instead, and retries the events subscription when a departing worker of the model frees a place (see [the metrics reference](../reference/metrics.md#smg_kv_event_subscription_failures_total)). |
 | `smg_engine_cache_hit_rate` | gauge | `worker`, `model`, `dp_rank` | Engine-reported prefix cache hit rate, to check that routing on events pays off. |
 
 The `smg_cache_aware_policy_branch_total` and `smg_cache_aware_match_ratio` metrics count tree-mode decisions only; use the debug log above to inspect event-driven decisions.

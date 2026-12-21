@@ -1170,6 +1170,8 @@ Failures of the per-worker tasks that subscribe to gRPC workers' KV cache events
 
 Reasons: `panic`, `join_error`, `intern_failed`
 
+A worker that records `intern_failed` — the model's chain index had no room left for another worker — is given a loads-only stream in place of an events subscription, so its load records keep reaching the load monitor while its events stay out of the index. When a worker of the model leaves, the freed place goes to one refused worker, which retries the events subscription: events start if the index now has room for it, and a retry the index refuses counts here again.
+
 #### `smg_kv_event_stream_errors_total`
 
 KV event streams that failed after they had connected, by worker and the gRPC status of the error in lower case (`out_of_range`, `unavailable`, `data_loss`, `unimplemented`, ...). A stream that dies on its first message at every reconnect shows here, where the connection counter alone reads as a healthy subscription.
@@ -1180,7 +1182,9 @@ KV event streams that failed after they had connected, by worker and the gRPC st
 
 #### `smg_kv_events_unavailable`
 
-`1` while a worker's backend serves no KV events (its `SubscribeKvEvents` answered `UNIMPLEMENTED`: the engine's publisher is off), `0` once the worker leaves. Cache-aware routing is blind to such a worker's cache.
+`1` while a worker's backend serves no KV events: its `SubscribeKvEvents` ended with `UNIMPLEMENTED` (the engine's publisher is off) or `FAILED_PRECONDITION` (the servicer's relay to the engine's publisher is down). The worker's subscription falls back to a loads-only stream of its load records, so its load stays monitored, but cache-aware routing is blind to its cache.
+
+`0` once events connect again or the worker leaves. After `UNIMPLEMENTED` the subscription stays loads-only, so the gauge holds until the worker leaves; after `FAILED_PRECONDITION` the gateway reopens an events subscription once the loads-only stream disconnects, and the gauge clears when events connect — restarting the servicer both clears its latched relay failure and drops that stream.
 
 | Type | Labels |
 |------|--------|

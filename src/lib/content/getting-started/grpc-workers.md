@@ -336,7 +336,7 @@ When both are set, the flag wins: `--servicer-impl python` overrides an exported
 
 `smg serve`'s `--servicer-impl` stays scoped to vLLM: it rejects an explicit value for every other backend. An `SMG_SGLANG_SERVICER_IMPL` exported before `smg serve --backend sglang --connection-mode grpc` reaches its workers too, since worker environments inherit the shell's, and no `smg serve` flag overrides an inherited value the way `--servicer-impl` does for vLLM.
 
-In Rust mode, the entrypoint hands the process to the Rust servicer (`smg.servicer.SglangGrpcServer`, which needs the `smg` wheel installed alongside `smg-grpc-servicer[sglang]`) before any Python gRPC machinery exists: the Rust server speaks the gRPC contract on the worker's host and port, the scheduler runs headless in a spawned child over a same-host msgpack ZMQ connection, and Python keeps only the process lifecycle. As with vLLM, that ZMQ hop is inside the worker — the gateway still connects over `grpc://`, so this is not the [ZMQ direct backend](zmq-workers.md), and the gateway cannot tell the two implementations apart.
+In Rust mode, the entrypoint hands the process to the Rust servicer (`smg.servicer.SglangGrpcServer`, which needs the `smg` wheel installed alongside `smg-grpc-servicer[sglang]`) before any Python gRPC machinery exists: the Rust server speaks the gRPC contract on the worker's host and port, the scheduler runs headless in a spawned child over a same-host msgpack ZMQ connection (over TCP instead when the [attention-DP ranks span hosts](#sglang-multi-node-engines)), and Python keeps only the process lifecycle. As with vLLM, that ZMQ hop is inside the worker — the gateway still connects over `grpc://`, so this is not the [ZMQ direct backend](zmq-workers.md), and the gateway cannot tell the two implementations apart.
 
 What the scheduler's msgpack wire does not carry, the Rust path reports rather than emulates:
 
@@ -353,7 +353,48 @@ The engine must be launched to capture hidden states for every token: add `--ret
 
 Under `--enable-metrics`, the scheduler ranks record SGLang's scheduler series — running and queued requests, KV cache usage, generation throughput, queue time, cache hit rate — and the worker serves them where the sidecar would: `GET /metrics` on `--host`, at `--smg-http-sidecar-port` when set and `--port + 1` otherwise. The series carry SGLang's own metric names, so a scrape set up for the sidecar keeps the scheduler's series. The sidecar's frontend series (requests, aborts, time to first token, inter-token latency) are not recorded on this path; their counterparts are the Rust servicer's own `smg_servicer_*` families, served on `--metrics-port` when one is given (see the [Servicer Metrics Reference](../reference/servicer-metrics.md)). When the scheduler-metrics listener cannot start — its port taken, for example — the worker logs a warning and serves on without it.
 
-`SubscribeKvEvents` relays SGLang's ZMQ KV-event publisher, which the servicer turns on by itself — on this path as on the Python one — when the launcher is given no `--kv-events-config`, at a port found free on the host rather than SGLang's fixed default. An explicit configuration is kept exactly as given, whether it names an endpoint or turns publishing off; without one, `SMG_SGLANG_SERVICER_KV_EVENTS=0` leaves the publisher off. With the publisher off, `SubscribeKvEvents` answers `UNIMPLEMENTED`.
+`SubscribeKvEvents` relays SGLang's ZMQ KV-event publisher, which the servicer turns on by itself — on this path as on the Python one — when the launcher is given no `--kv-events-config`, at a port found free on the host rather than SGLang's fixed default. An explicit configuration is kept exactly as given, whether it names an endpoint or turns publishing off; without one, `SMG_SGLANG_SERVICER_KV_EVENTS=0` leaves the publisher off. With the publisher off, `SubscribeKvEvents` answers `UNIMPLEMENTED`. On a [multi-node attention-DP launch](#sglang-multi-node-engines) the automatic publisher stays off, and publishing needs an explicit `--kv-events-config` at a wildcard fixed-port endpoint. See [KV Events Cache-Aware Routing](kv-events-cache-aware.md).
+
+### SGLang Multi-Node Engines
+
+An SGLang gRPC worker can run one engine across nodes behind one gRPC endpoint, on the Rust servicer. The launch takes SGLang's own multi-node flags — `--nnodes`, `--node-rank` and `--dist-init-addr <host>:<port>`, where the host is the leader node's address, reachable from every node (an IPv4 literal, a hostname, or a bracketed IPv6 literal; loopback and wildcard addresses are refused) — on the same `--grpc-mode` command on every node, only `--node-rank` differing. Node 0 is the leader: its servicer serves the whole engine on `--host` and `--port`, and waits for every scheduler rank — the other nodes' included — to dial in before the worker serves (the startup bounds `SMG_SGLANG_SERVICER_STARTUP_TIMEOUT_SECS` and `SMG_SGLANG_SERVICER_STARTUP_CEILING_SECS` cover that wait). The gateway connects to the leader over `grpc://` as usual.
+
+On the leader node, with two nodes of eight GPUs each:
+
+```bash
+python -m sglang.launch_server \
+  --model-path deepseek-ai/DeepSeek-V3 \
+  --host 0.0.0.0 \
+  --port 50051 \
+  --grpc-mode \
+  --tp-size 16 \
+  --enable-dp-attention \
+  --dp-size 16 \
+  --nnodes 2 \
+  --node-rank 0 \
+  --dist-init-addr 10.0.0.5:20000
+```
+
+The other node runs the same command with `--node-rank 1`.
+
+A follower node (`--node-rank` 1 and up) binds no gRPC server: its `--port` goes unused and it runs only its local scheduler ranks — though under `--enable-metrics` it serves SGLang's scheduler metrics at the sidecar's address, as the leader does. On a prefill leg of [PD disaggregation](pd-disaggregation.md), the KV bootstrap server starts on the leader node only.
+
+A health probe pointed at a follower's unused gRPC port only ever fails; its liveness probe is `python3 -I -m smg_grpc_servicer.sglang.worker_probe`, which passes while the node's ranks hold their connection to the leader's `--dist-init-addr` store and fails once that connection is gone — a leader restart, for example — so the orphaned follower is restarted instead of waiting on a dead store. Without arguments the probe reads the leader off the follower's own command line; `--leader` names it by a DNS name instead, re-resolved on every run, so a recreated leader at a new address fails the probe even while stale connections linger.
+
+On the first SIGTERM or SIGINT a follower keeps its ranks alive for up to `SMG_SGLANG_SERVICER_DRAIN_SECS` seconds (default `30`), so the leader can finish draining in-flight requests through them; a local rank exiting during that window, or a second signal, ends the drain at once. A rank that exits unasked fails the follower with exit code 1, as on the leader.
+
+Where the scheduler wire runs depends on the layout:
+
+- **Attention DP across nodes** — more than one scheduler rank (`--enable-dp-attention` with `--dp-size`, or `--attn-dp-size`, above 1) under an `--nnodes` above 1. The wire leaves the same-host IPC sockets: the leader binds the engine handshake at the `--dist-init-addr` host, on that address's port plus 29 (minus 29 when plus 29 passes 65535) — `tcp://10.0.0.5:20029` in the example above — every node's ranks dial it, and the data-plane sockets bind ephemeral TCP ports on the same address, which each rank learns from the handshake. `SMG_SGLANG_SERVICER_HANDSHAKE_PORT` replaces the derived port: set it to the same value on every node. A handshake port that lands on one of SGLang's own distributed ports fails startup with an error naming the variable.
+- **TP/PP alone across nodes** — one scheduler rank. The leader keeps the same-host wire, and a follower's processes hold their share of the tensor- or pipeline-parallel group without ever dialing the servicer.
+
+Not supported, each refused at startup with an error naming the flag: `--use-ray`; elastic EP (`--ep-join-mode scale` or `--elastic-ep-backend`); DWDP (`--dwdp-size` above 1); and plain data-parallel replicas across nodes (`--dp-size` above 1 without attention DP) — enable attention DP, or keep the replicas on one host. A `--tp-size` × `--pp-size` product that is not evenly divisible by `--nnodes` fails too, as do a missing or malformed `--dist-init-addr` (it must be `<host>:<port>` without a scheme, credentials or path) and, with attention DP, a `--dist-init-addr` port above 65522 (SGLang's own attention-DP broadcast port, 13 above it, must fit in the port range).
+
+On a multi-node attention-DP launch the automatic KV-event publisher stays off: a port probed free on the leader means nothing on the other nodes. Without an explicit `--kv-events-config` nothing publishes — the start log says `KV event publishing left off: multi-node data-parallel scheduler ranks run on separate hosts ...` — and `SubscribeKvEvents` answers `UNIMPLEMENTED`. To publish, pass a config whose endpoint is a wildcard at a fixed port, such as `"tcp://*:5557"`: each rank binds its own port — the endpoint's port plus its rank — on its own node, resolves its node's reachable address (toward the leader; `SGLANG_HOST_IP` overrides the detection) and reports the concrete address at the engine handshake, and the servicer subscribes to each rank's reported publisher, keeping each rank's own topic. A multi-node TP/PP launch keeps the single-host behavior instead: the automatic publisher turns on at a free port on the leader, clear of SGLang's distributed ports.
+
+Any other attention-DP endpoint is refused at startup with a message saying why: `ipc://` and `inproc://` are node-local; port 0 is never resolved (unlike the [vLLM multi-node endpoint](#vllm-multi-node-data-parallelism), SGLang offsets a fixed port by rank rather than binding ephemeral ports); a loopback host resolves to the wrong host for remote subscribers; an IPv6 endpoint does not get ZMQ's IPv6 mode from SGLang's publisher; and a concrete host makes SGLang's publisher connect instead of bind — leaving nothing to subscribe to — so it is refused unless the installed SGLang honors `"bind": true` (its `KVEventsConfig` gained the field in v0.5.23). On releases that honor the field, an explicit `"bind": false` is refused whatever the endpoint's host. The per-rank port range — the endpoint's port through port + ranks − 1 — must stay within 65535 and clear of SGLang's distributed ports, the handshake port and the worker's other listeners. A `replay_endpoint` may come too, under the same fixed-port rules, its per-node ports clear of the publisher's. A config that turns publishing off, or names a publisher other than `zmq`, is accepted as given.
+
+Until every rank's handshake completes, `SubscribeKvEvents` answers `UNAVAILABLE` — the publishers' addresses are not yet known — and the gateway's KV-event monitor retries rather than giving up. A rank that resolves no reachable address of its endpoint's family reports the wildcard unresolved (a warning on that rank says to set `SGLANG_HOST_IP`), and the relay is then left uninstalled, as it is when only some ranks report a publisher or two ranks report the same endpoint: a warning says why, and `SubscribeKvEvents` answers `UNIMPLEMENTED`. See [KV Events Cache-Aware Routing](kv-events-cache-aware.md) for what the relay feeds.
 
 ### Rust TokenSpeed Servicer
 

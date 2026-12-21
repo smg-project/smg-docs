@@ -43,7 +43,7 @@ SMG keeps a local cache of the matching pods, registers a worker for each Ready 
 
 `--service-discovery` is the legacy spelling of `--discovery-provider kubernetes` — give one or the other, not both. Kubernetes is one of four providers: `--discovery-provider file` reads workers from a JSON manifest on disk, `slurm` discovers a worker on every node of each running Slurm job you name, and `consul` registers the instances of a Consul service whose health checks all pass. [File-Based Discovery](../concepts/architecture/service-discovery.md#file-based-discovery) and [Slurm Discovery](../concepts/architecture/service-discovery.md#slurm-discovery) cover those two in depth; the [configuration reference](../reference/configuration.md#file-consul-and-slurm-providers) documents the flags of all three, including Consul's.
 
-Connection mode (HTTP vs gRPC) is probed automatically during worker registration, so no protocol flag is required — the first protocol that responds successfully is used, with HTTP taking priority when both succeed.
+Connection mode (HTTP vs gRPC) is probed automatically during worker registration, so no protocol flag is required: both protocols are probed in parallel and the one that answers is kept, with HTTP preferred when both answer. With the gateway's `--api-key` set, gRPC is probed first, without the key, and preferred — a worker that answers it registers as gRPC with the key withheld — and HTTP, probed with the key, is kept only when nothing answers gRPC (see [Registration Flow](../concepts/architecture/service-discovery.md#registration-flow)).
 
 Service discovery also turns on IGW mode (`--enable-igw`) automatically — except in SGLang EPD mode (`--epd-disaggregation --backend sglang`), which refuses IGW at startup and runs discovery without it (see [Prepared Input (SGLang)](../concepts/routing/pd-disaggregation.md#prepared-input-sglang)).
 
@@ -124,7 +124,7 @@ metadata:
 - vLLM's HTTP server does not report its KV connector, so HTTP vLLM workers need `smg.ai/kv-connector` for a KV handoff. gRPC workers report it themselves.
 - On a pod that runs several workers (`smg.ai/worker-ports`), `smg.ai/kv-engine-id` needs a comma-separated list with one distinct id per port, in order. `sglang.ai/bootstrap-port` takes either one port for all of them or one port per worker port.
 - `--kv-connector-annotation` and `--kv-engine-id-annotation` rename the two `smg.ai/kv-*` annotations.
-- A `smg.ai/pairing-protocol` pod label (renamed by `--pairing-protocol-label`) sets its workers' [pairing protocol](../concepts/routing/pd-disaggregation.md#explicit-pairing-protocol): a prefill and a decode that both carry one pair only when the values are equal, and nothing except the runtime is then compared. An absent or empty label states none. When only one leg carries a protocol, the default `lenient` pairing mode falls back to the facts the engines report, and only `--pd-pairing-mode strict` refuses the pair — so to isolate a rollout, label its prefill and decode pods together.
+- A `smg.ai/pairing-protocol` pod label (renamed by `--pairing-protocol-label`) sets its workers' [pairing protocol](../concepts/routing/pd-disaggregation.md#explicit-pairing-protocol), outranking the protocol an engine reports about itself (`SMG_PAIRING_PROTOCOL`): a prefill and a decode that both carry one pair only when the values are equal, and nothing except the runtime is then compared. When only one leg carries a protocol, the default `lenient` pairing mode falls back to the facts the engines report, and only `--pd-pairing-mode strict` refuses the pair — so to isolate a rollout, label its prefill and decode pods together.
 - Editing these annotations or the pairing-protocol label on a live pod updates its registered workers in place on a later reconcile pass; no pod replacement is needed.
 - Service discovery turns on IGW mode automatically — except in SGLang EPD (`--epd-disaggregation --backend sglang`), which refuses IGW and runs discovery without it. The PD or EPD mode and the per-role policies are kept either way.
 - For EPD, use `--epd-disaggregation` and add an `--encode-selector`; encode pods take the bootstrap-port annotation too.
@@ -264,7 +264,7 @@ The worker example above delays SIGTERM with a `preStop` hook. Its illustrative 
 
 Verify this with long streamed requests during a one-pod rollout: observe the worker leave routing, confirm its existing streams complete, then confirm the engine exits within the pod grace period. Discovery delays and unbounded streams need an explicit operational limit; a fixed sleep is not a guarantee against forced deletion or node failure. See [Worker Draining](../concepts/reliability/graceful-shutdown.md#worker-draining).
 
-With service discovery on, worker auto-recovery (`--remove-unhealthy-workers`) is also on by default: a worker that keeps failing health checks is removed, and discovery registers it again while its pod is still Ready. See [Health Checks](../concepts/reliability/health-checks.md#worker-auto-recovery).
+With service discovery on, worker auto-recovery (`--remove-unhealthy-workers`) is also on by default for the workers discovery registered: one that reaches `Failed` is removed, and discovery registers it again while its pod is still Ready. See [Health Checks](../concepts/reliability/health-checks.md#worker-auto-recovery).
 
 ---
 

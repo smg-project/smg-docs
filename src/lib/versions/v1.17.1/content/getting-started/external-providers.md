@@ -142,12 +142,14 @@ When a provider refuses a request — on chat completions, Responses, Messages, 
 
 - Phrases naming an organization (`organization org-…`) or a project (`project proj_…`) in a JSON body's `error.message` are removed, whatever their case.
 - The message of an error whose `code` is `invalid_image_url` is replaced with `Invalid Image URL`.
-- Everything else — the error's `type` and `code`, the rest of the message, and any non-JSON body — is relayed as the provider sent it, within the read bound below.
+- Everything else — the error's `type` and `code`, the rest of the message, and any non-JSON body — is relayed as the provider sent it, within the read bound below and, on Messages, the envelope below.
+
+A Messages refusal leaves the gateway in Anthropic's error envelope, like every error on `/v1/messages` (see [Errors](../reference/api/messages.md#errors)): a scrubbed body already in that shape keeps its `error.type`, `message`, and `details`, while any other body — a non-JSON one included — becomes the envelope's `error.message`, with `error.type` derived from the status. The refusal of a streamed Messages request that itself arrives as an event stream is buffered and enveloped like the rest: the provider's event-stream text becomes the message, as it arrived, unscrubbed.
 
 SMG reads an error body up to 1 MiB and relays none of a larger one. Past that bound, the answer keeps the provider's status but carries the gateway's own body in place of the provider's:
 
 - Chat completions, Responses, Gemini Interactions, and realtime calls answer with the gateway's JSON error envelope — its `code` (and the `X-SMG-Error-Code` header) set to `upstream_error`, its message to `Upstream error response too large`.
-- Messages answers with the text `Backend returned error: <status> (response too large)`. A refusal of a streamed Messages request that itself arrives as an event stream is relayed as a stream rather than buffered, so no bound applies to it.
+- A Messages envelope's message is `Backend returned error: <status> (response too large)` — or, for an event-stream refusal past the bound, the bare status reason.
 
 The same scrubbing applies where a provider's error text reaches the caller indirectly: in the error frames of a realtime WebSocket session (see [Upstream Errors](../reference/api/openai.md#upstream-errors)) and in the failure message when a provider refuses a model call in SMG's MCP tool loop. The tool loop's message carries `Upstream error response too large` in place of a refusal body past the bound.
 
@@ -164,7 +166,7 @@ What a caller sees of the provider's response headers depends on how SMG relays 
 - **Chat completions and buffered JSON answers keep at most the provider's `content-type`.** A chat completions answer — streamed or not — and a non-streaming Messages answer relay the provider's body under the provider's `content-type` and no other provider header; non-streaming Responses and Gemini Interactions answers are rebuilt by the gateway.
 - **The SMG-run MCP tool-loop streams forward nothing of the provider's.** When SMG runs the tools itself — a `/v1/messages` stream with [`X-SMG-MCP: enabled` and an `mcp_toolset`](../reference/api/messages.md#mcp-tools), or a `/v1/responses` stream whose MCP tools SMG executes — the stream is assembled by the gateway across model turns, and its headers are the gateway's alone.
 - **`x-request-id` is always the gateway's.** Every answer carries the request ID SMG used, whether received or generated (see [Request ID Propagation](logging.md#request-id-propagation)), replacing any provider value under that name. On `/v1/messages`, the `request-id` header — the one the Anthropic SDKs read — keeps the provider's value when a relayed stream carries it, and is otherwise SMG's ID as well.
-- **A provider refusal carries at most the provider's `content-type`** beside its status and scrubbed body (see [Provider Error Responses](#provider-error-responses)); a `retry-after` or rate-limit header on a provider's `429` does not reach the caller. The exception is a refusal of a streamed Messages request that itself arrives as an event stream: it is relayed like a successful stream, headers included.
+- **A provider refusal carries at most the provider's `content-type`** beside its status and scrubbed body (see [Provider Error Responses](#provider-error-responses)); a `retry-after` or rate-limit header on a provider's `429` does not reach the caller. A Messages refusal carries the gateway's `content-type` with its envelope instead — arriving as a plain body, it brings no provider header at all. The exception is a refusal of a streamed Messages request that itself arrives as an event stream: its body is still replaced by the envelope, but the headers the relayed stream forwards — rate-limit headers and `retry-after` included — stay on the answer.
 
 ---
 

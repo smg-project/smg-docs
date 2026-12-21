@@ -324,11 +324,11 @@ A request's options select a variant of the table rather than a different reader
 - With no tools declared, the table reads without its calls, so call syntax stays in `content` as text. An output is scanned for calls when the request declares tools — an empty `tools` list counts as a declaration, and a tool declared on a message does too — with two exceptions that scan without tools: MiniMax models, whose Chat Completions responses are scanned regardless (see [Provider Profiles](../../reference/api/openai.md#provider-profiles)), and the models the `gpt_oss` table reads.
 - With `separate_reasoning: false`, the table reads without its thought, so reasoning stays in `content`. On the Messages API, thinking blocks are always separate, so only the calls vary.
 
-`tool_choice: none` over declared tools selects no variant: the table keeps its calls. Chat Completions and Messages requests render their tools under `none` exactly as under `auto`: the prompt keeps the definitions, and the choice itself is passed to the template. A session that toggles the choice between turns therefore keeps its prompt prefix — and the model may write a call anyway.
+`tool_choice: none` over declared tools selects no variant: the table keeps its calls. Chat Completions and Messages requests render their tools under `none` exactly as under `auto`: the prompt keeps the definitions, and the choice itself is passed to the template. A session that toggles the choice between turns therefore keeps its prompt prefix — and the model may write a call anyway. Models under SMG's DeepSeek request profile (see [Provider Profiles](../../reference/api/openai.md#provider-profiles)) are the exception: their prompt lists only the tools the choice lets the model call, as DeepSeek's own API renders it — no tools under `none`, the named tool alone under a named function — so a session that toggles the choice on these models does not keep its prefix. Only the prompt follows the profile: the constraint and the reader keep the request's own tools, so a call the model writes anyway is still read — and dropped, as below.
 
 The table reads such a call whole, and the gateway drops every call the request's `tool_choice` forbids: under `none`, every call; under `required`, a call to a function the request never declared; under a named function or `allowed_tools`, a call outside the chosen set. None of a dropped call reaches the client as a call or as content; the text around it stays `content`; and a `tool_calls` finish becomes `stop`. Each dropped call increments the per-table counter `smg_symphony_calls_forbidden_total`. On MiniMax models the `none` drop also covers a chat request with no tools declared, since those responses are scanned for calls regardless. Under `auto`, a call to a function the request never declared is not dropped: it goes out as the model named it.
 
-On `/v1/responses`, the prompt does not keep the definitions: that API withholds the request's own function tools under `none` (MCP tools stay offered).
+On `/v1/responses`, the prompt does not keep the definitions: that API withholds the request's own function tools under `none` (MCP tools stay offered; a DeepSeek-profile model's prompt lists no tool under `none` here too, the MCP tools included).
 
 ### Constraints Under Symphony
 
@@ -374,7 +374,7 @@ When a request forces a tool call or asks for structured output, SMG attaches a 
 
 In the regular gRPC pipeline, the tool constraint is built **after the prompt is rendered and tokenized**:
 
-1. Narrow the tools the template renders: an `allowed_tools` choice renders its subset; every other `tool_choice` — `auto`, `none`, `required`, a named function — renders every declared tool
+1. Narrow the tools the template renders: an `allowed_tools` choice renders its subset; every other `tool_choice` — `auto`, `none`, `required`, a named function — renders every declared tool. Under SMG's DeepSeek request profile, `none` renders no tools and a named function renders the named tool alone (see [What the Table Reads](#what-the-table-reads))
 2. Render the prompt (chat template or native renderer)
 3. Tokenize
 4. Process multimodal inputs (see [Multimodal Pipeline](multimodal.md))

@@ -37,7 +37,7 @@ Running both on the same worker creates contention — prefill batches wait for 
 | vLLM | :material-check: | :material-check: | [vLLM PD over gRPC](#vllm-pd-over-grpc), [vLLM PD over HTTP](#vllm-pd-over-http), [vLLM EPD](#vllm-epd-grpc) |
 | TokenSpeed | :material-close: | :material-check: | [TokenSpeed PD and EPD](#tokenspeed-pd-and-epd-grpc) |
 
-With HTTP workers, SMG forwards the request body to both legs and adds the handoff fields. With gRPC workers, SMG tokenizes the prompt and parses the output itself (see [gRPC Workers](grpc-workers.md)).
+With HTTP workers, SMG forwards the request body to both legs and adds the handoff fields. With gRPC workers, SMG tokenizes the prompt and parses the output itself (see [gRPC Workers](grpc-workers.md)). TokenSpeed legs may also be direct ZMQ workers (`ipc://` or `tcp://` URLs), which go through the same pipeline as gRPC workers; a vLLM or SGLang ZMQ worker cannot register as a PD leg (see [ZMQ Workers](zmq-workers.md)).
 
 ---
 
@@ -314,7 +314,7 @@ The HTTP PD router also speaks vLLM's MoRI-IO connector, which moves the KV cach
 
 ## TokenSpeed PD and EPD (gRPC)
 
-TokenSpeed serves PD over gRPC and moves the KV cache with Mooncake. For multimodal models it also supports EPD (encode-prefill-decode): encode workers run the vision tower and ship the embeddings to prefill over Mooncake. `$MODEL` below is the model to serve; for EPD, a vision-language model.
+TokenSpeed serves PD over gRPC — or over direct ZMQ worker URLs (`ipc://` or `tcp://`; see [ZMQ Workers](zmq-workers.md)) — and moves the KV cache with Mooncake. For multimodal models it also supports EPD (encode-prefill-decode): encode workers run the vision tower and ship the embeddings to prefill over Mooncake. `$MODEL` below is the model to serve; for EPD, a vision-language model.
 
 ```bash
 # Prefill worker
@@ -471,7 +471,7 @@ PD mode serves Chat Completions, Completions, the Anthropic Messages API, and th
 | **SMG flags** | `--prefill <url>` (NIXL) or `--prefill <url> <bootstrap_port>` (Mooncake) | `--prefill <url> <bootstrap_port>` |
 | **HTTP workers** | Register with `kv_connector` for a KV handoff | No extra registration |
 
-TokenSpeed PD works like SGLang PD (both legs at once, bootstrap port on the prefill URL), over gRPC with Mooncake only.
+TokenSpeed PD works like SGLang PD (both legs at once, bootstrap port on the prefill URL), over gRPC or direct ZMQ, with Mooncake only.
 
 ---
 

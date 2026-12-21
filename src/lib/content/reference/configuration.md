@@ -985,9 +985,9 @@ the CPUs, unless `RAYON_NUM_THREADS` sets that pool's count itself.
 ### Rayon Threads
 
 At startup the gateway also builds rayon's global thread pool, which runs its
-CPU-parallel work (the WASM storage hook's compile and the parallel
-preprocessing of a request's video clips, for example), so a pool that cannot
-be built fails startup instead of failing at its first use.
+CPU-parallel work: the WASM storage hook's compile and the parallel
+preprocessing of a request's video clips, for example. A pool that cannot be
+built therefore fails startup instead of failing at its first use.
 
 Unless `RAYON_NUM_THREADS` sets a count, the pool takes one thread per runtime
 worker, capped at the CPUs available to the process and at rayon's own
@@ -995,10 +995,10 @@ maximum, so a `--runtime-worker-threads` above the CPU count does not
 oversubscribe it. The threads are named `smg-rayon-0`, `smg-rayon-1`, and so
 on, and an `INFO` line (`Rayon pool sized`) logs the chosen count.
 
-- `RAYON_NUM_THREADS` takes a positive integer; `0` or a non-number is
-  ignored and the default applies. A set count is taken as given — it is not
-  capped at the CPUs — but a count above rayon's own maximum fails startup,
-  and the error names that maximum.
+- `RAYON_NUM_THREADS` takes a positive integer; any other value (`0` or a
+  non-number, for example) is ignored and the default applies. A set count is
+  taken as given — it is not capped at the CPUs — but a count above rayon's
+  own maximum fails startup, and the error names that maximum.
 - A thread the host refuses (under a container's thread limit, for example)
   fails startup; the error names the ways out: a lower
   `--runtime-worker-threads` or `RAYON_NUM_THREADS`, or a raised host thread

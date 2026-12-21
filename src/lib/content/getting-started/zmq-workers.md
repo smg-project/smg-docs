@@ -48,7 +48,7 @@ The engine never sees text, so SMG also does the work that the engine's API serv
 | Task | What SMG does |
 |------|---------------|
 | Tokenization, chat templates, reasoning and tool-call parsing | Same as in [gRPC mode](grpc-workers.md) |
-| String stops | Sends a stop string that encodes to a single token as a stop token ID (on vLLM, counted toward the [stop-token-ID cap](#vllm-stop-token-ids)), and matches longer stop strings on the decoded text and trims them. On Harmony (gpt-oss) models that decoded text is the raw output, channel markers included |
+| String stops | Sends a stop string that encodes to a single token as a stop token ID (on vLLM, counted toward the [stop-token-ID cap](#vllm-stop-token-ids)), and matches longer stop strings on the decoded text and trims them. On Harmony (gpt-oss) models, that decoded text is the raw output, channel markers included |
 | EOS (vLLM) | Attaches the model's EOS token IDs to every request: from `config.json` and `generation_config.json` when `--model-path` is a local directory, otherwise from the tokenizer. The attached IDs after the first count toward the [stop-token-ID cap](#vllm-stop-token-ids). TokenSpeed and SGLang stop at EOS on their own |
 | Default `max_tokens` (vLLM) | Uses the context length the engine reported at handshake minus the prompt length |
 | `n > 1` | Sends `n` single-sample requests and merges the results; an explicit `seed` becomes `seed + i` for sample `i`, so samples differ but stay reproducible (vLLM and TokenSpeed; the SGLang wire carries no `seed`) |

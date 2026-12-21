@@ -136,7 +136,7 @@ Each entry under `classes` accepts the following fields. All are per-class.
 | `reserved_per_slot` | float (0.0–1.0+) | Share of live capacity reserved for this class. The effective reservation is the greater of the floor or the share-based reservation: `effective = max(reserved_floor, ceil(reserved_per_slot × capacity))`, recomputed as capacity changes so the reservation tracks the fleet. `0.0` (the default) means purely absolute (just the floor). Must be finite and ≥ 0. If the floors + shares exceed the fleet's initial capacity the gateway falls back to legacy admission; a runtime capacity dip instead clamps reservations proportionally (see [Validation](#validation)). |
 | `queue_size` | integer | Per-class queue depth limit. A request that arrives when the queue is full is rejected with **429**. |
 | `queue_timeout_secs` | integer (seconds) | How long a queued request waits before it is rejected with **503** and `Retry-After: 2`. Must be `> 0`. |
-| `starvation_threshold_secs` | integer (seconds) | Head-of-queue age past which the dispatcher promotes a waiter out of normal priority order (and lets it use a reserved-but-unused slot) to avoid starvation. Must be `> 0`. |
+| `starvation_threshold_secs` | integer (seconds) | Head-of-queue age past which the dispatcher promotes a waiter out of normal priority order (and lets it use a reserved-but-unused slot) to avoid starvation. Checked for `bulk`, `default`, and `interactive` only, lowest class first. `system` is served first in the normal drain and is never promoted; its threshold is still accepted and validated. Must be `> 0`. |
 | `can_preempt` | boolean | Whether admissions in this class may preempt a lower-class in-flight request that has not yet emitted its first byte. |
 
 ### Built-in defaults
@@ -209,7 +209,7 @@ The scheduler exposes these Prometheus metrics (see the [Metrics Reference](metr
 | `smg_scheduler_preemption_total` | Counter | `victim_class`, `by_class` | Successful preemptions. Authoritative preemption count. |
 | `smg_scheduler_clamp_total` | Counter | `tenant`, `requested_class`, `effective_class` | Requests clamped below the class they asked for. The `tenant` label is bounded by [`--priority-scheduler-tenant-metric-top-n`](#cli-flags); tenants past the cap count under `tenant="other"`. |
 | `smg_scheduler_unknown_priority_value_total` | Counter | `tenant` | Requests with a non-empty unrecognized `x-smg-priority` value; an empty or whitespace-only value is not counted (see the [header contract](#request-header-x-smg-priority)). The `tenant` label is bounded by [`--priority-scheduler-tenant-metric-top-n`](#cli-flags) and shares one label set with `smg_scheduler_clamp_total`. |
-| `smg_scheduler_starvation_promotion_total` | Counter | `class` | Waiters admitted via the starvation override. |
+| `smg_scheduler_starvation_promotion_total` | Counter | `class` | Waiters admitted via the starvation override. The `class` label is only ever `bulk`, `default`, or `interactive`; `system` is never promoted. |
 | `smg_scheduler_inflight` | Gauge | `class` | Current in-flight requests per class. |
 | `smg_scheduler_queue_depth` | Gauge | `class` | Current queued waiters per class. |
 | `smg_scheduler_queue_size_limit` | Gauge | `class` | Configured queue limit per class. |

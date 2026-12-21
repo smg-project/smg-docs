@@ -105,7 +105,7 @@ The flip side of preemption is a guarantee for the request being served: **once 
 
 ## Starvation promotion
 
-Strict priority ordering risks starving the lowest classes: if higher classes stay busy, a `bulk` request could wait at the head of its queue indefinitely. To prevent that, each class has a **starvation threshold**. When the request at the head of a queue has waited longer than its class's threshold, the dispatcher promotes it out of normal priority order and admits it next — even letting it consume a slot that a higher class had reserved but is not using.
+Strict priority ordering risks starving the lowest classes: if higher classes stay busy, a `bulk` request could wait at the head of its queue indefinitely. To prevent that, `bulk`, `default`, and `interactive` each have a **starvation threshold**. When the request at the head of one of those queues has waited longer than its class's threshold, the dispatcher promotes it out of normal priority order and admits it next — even letting it consume a slot that a higher class had reserved but is not using. `system` is never promoted: it is served first in the normal drain and no other class's reservation is held back from it, so priority order cannot starve it.
 
 The dispatcher checks for starved waiters **lowest priority first** (the classes most at risk), before it does its normal high-to-low drain. The tradeoff is deliberate: avoiding indefinite starvation is worth occasionally lending out a reserved-but-idle slot.
 

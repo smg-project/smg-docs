@@ -590,7 +590,7 @@ CI runs the documents cases and the behaviour cells in the `gateway-cells` job o
 
 On a pull request a failed documents case or a failed cell fails the job, and `finish` counts its result, so the failure blocks the merge. Outside a pull request a failed case or cell leaves the job green, reported by a warning annotation, the job summary, and the uploaded run folder; any other failure, such as a run that could not be made, fails the job on every event.
 
-In the `Run the cells` step's log, a failed cell prints one line for each expectation that did not hold, and a failed documents case one line saying why it failed. The job summary names the failed cases and cells. On a failure, the run folder is uploaded as the `gateway-e2e-run` artifact: each cell's folder there holds each program's log, the spec the gateway ran, and what the cell saw, and the documents cases' outputs sit under `documents/`.
+In the `Run the cells` step's log, a failed cell prints one line for each expectation that did not hold and each finding of the rules every cell keeps, and a failed documents case one line saying why it failed. The job summary names the failed cases and cells. On a failure, the run folder is uploaded as the `gateway-e2e-run` artifact: each cell's folder there holds each program's log, the spec the gateway ran, and what the cell saw, and the documents cases' outputs sit under `documents/`.
 
 The harness runs on Unix only. To reproduce a failure locally, build the four binaries the job builds and run the harness; `gateway-e2e` finds `smg`, `mock-worker`, and `smg-grand-central` beside itself:
 

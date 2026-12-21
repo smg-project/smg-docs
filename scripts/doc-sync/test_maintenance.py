@@ -140,7 +140,8 @@ class PolicyTests(unittest.TestCase):
                 patch.object(m, 'feedback') as feedback, patch.object(m, 'output') as output:
             m.select(7, False)
         feedback.assert_not_called()
-        self.assertEqual(output.call_args.kwargs, {'matrix': {'include': []}, 'count': '0'})
+        self.assertEqual(output.call_args.kwargs, {'matrix': {'include': []}, 'count': '0',
+                                                   'release_matrix': {'include': []}, 'release_count': '0'})
 
     def test_cache_pins_head_base_and_feedback(self):
         pr = pull()

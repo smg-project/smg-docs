@@ -302,11 +302,16 @@ def select(number, force):
         pr["code_sha"] = code
     prs = list({pr["number"]: pr for pr in prs}.values())
 
+    import release_maintenance  # Imports this module.
+
     def candidate(pr):
         if pr['state'] != 'open':
             print(f"Skipping closed PR #{pr['number']}")
             return None
         try:
+            if release_maintenance.is_release_pr(pr):
+                picked = release_maintenance.candidate(pr, force)
+                return picked and {**picked, 'release': True}
             source, _, _ = eligible(pr)
             if not releases.contains(source, code):
                 print(f"Deferring PR #{pr['number']}: source change is not in SMG main")
@@ -325,10 +330,13 @@ def select(number, force):
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         selected = [item for item in pool.map(candidate, prs) if item is not None]
-    # Work oldest first, up to 100 existing PRs per sweep.
+    # Work oldest first, up to 100 existing PRs per sweep. Release snapshot PRs
+    # have their own worker (release_maintenance.py).
     selected.sort(key=lambda item: item["number"])
-    selected = [{"number": item["number"]} for item in selected[:100]]
-    output(matrix={"include": selected}, count=str(len(selected)))
+    release = [{"number": item["number"]} for item in selected if item.get('release')]
+    selected = [{"number": item["number"]} for item in selected if not item.get('release')][:100]
+    output(matrix={"include": selected}, count=str(len(selected)),
+           release_matrix={"include": release}, release_count=str(len(release)))
 
 
 def context(pr):

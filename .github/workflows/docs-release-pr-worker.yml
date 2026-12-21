@@ -1,0 +1,323 @@
+name: Maintain One Release Documentation PR
+
+# Repairs the unchecked final-review checklist items of a release snapshot PR
+# (scripts/doc-sync/release_maintenance.py). Each item gets its own writer and
+# an independent read-only reviewer against the published release source.
+
+on:
+  workflow_call:
+    inputs:
+      number:
+        type: number
+        required: true
+      apply:
+        type: boolean
+        default: false
+      force:
+        type: boolean
+        default: false
+      feedback:
+        type: string
+        default: ''
+
+concurrency:
+  group: docs-pr-maintenance-${{ inputs.number }}
+  cancel-in-progress: false
+
+env:
+  PR_NUMBER: ${{ inputs.number }}
+  APPLY: ${{ inputs.apply }}
+  FORCE: ${{ inputs.force }}
+  EXTRA_FEEDBACK: ${{ inputs.feedback }}
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  prepare:
+    runs-on: smg-org-runner-cpu
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    outputs:
+      work: ${{ steps.prepare.outputs.work }}
+      matrix: ${{ steps.prepare.outputs.matrix }}
+      source: ${{ steps.prepare.outputs.source }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preserve setup action across the documentation checkout
+        run: |
+          mkdir -p .maintenance-action
+          cp .github/actions/docs-maintenance-setup/action.yml .maintenance-action/action.yml
+          printf '/.maintenance-action/\n' >> .git/info/exclude
+      - uses: ./.maintenance-action
+        with:
+          source-ref: ''
+      - name: Pin the PR, its release, checklist and retry budget
+        id: prepare
+        run: python3 "$RUNNER_TEMP/nightly-docs-tools/release_maintenance.py" prepare
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-maintenance-context-${{ inputs.number }}
+          path: ${{ runner.temp }}/docs-maintenance/context.json
+          retention-days: 14
+          if-no-files-found: error
+
+  repair:
+    needs: prepare
+    if: needs.prepare.outputs.work == 'true'
+    runs-on: smg-org-runner-cpu
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BATCH: ${{ matrix.batch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preserve setup action across the documentation checkout
+        run: |
+          mkdir -p .maintenance-action
+          cp .github/actions/docs-maintenance-setup/action.yml .maintenance-action/action.yml
+          printf '/.maintenance-action/\n' >> .git/info/exclude
+      - uses: ./.maintenance-action
+        with:
+          export-api-key: 'true'
+          source-ref: ${{ needs.prepare.outputs.source }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-maintenance-context-${{ inputs.number }}
+          path: ${{ runner.temp }}/docs-maintenance
+      - name: Check out the release PR and write this item's evidence
+        run: python3 "$RUNNER_TEMP/nightly-docs-tools/release_maintenance.py" restore
+      - name: Repair this checklist item against the release source
+        id: repair
+        # Upstream #1795 compares tool-result counts with an API-round budget.
+        # The next step accepts only that mismatch with a successful bounded trace.
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ env.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: >-
+            Follow ${{ runner.temp }}/nightly-docs-tools/release-maintenance-write.md.
+            Evidence is in ${{ runner.temp }}/docs-maintenance/batch-${{ matrix.batch }}
+            and source in ${{ github.workspace }}/.nightly-source.
+            Your hard budget is 200 turns; reserve the last 60 turns for verified edits.
+          claude_args: >-
+            --model claude-fable-5 --effort xhigh --max-turns 200
+            --add-dir ${{ github.workspace }}/.nightly-source
+            --tools "Read,Glob,Grep,Edit,Write"
+            --allowedTools "Read,Glob,Grep,Edit,Write"
+      - name: Accept only a successful trace within the round budget
+        env:
+          ACTION_OUTCOME: ${{ steps.repair.outcome }}
+          EXECUTION_FILE: ${{ runner.temp }}/claude-execution-output.json
+          MAX_TURNS: 200
+        run: python3 "$RUNNER_TEMP/nightly-docs-tools/nightly_docs.py" trace
+      - name: Export only this item's Markdown edits
+        run: python3 "$RUNNER_TEMP/nightly-docs-tools/release_maintenance.py" export
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-maintenance-bundle-${{ inputs.number }}-${{ matrix.batch }}
+          path: |
+            ${{ runner.temp }}/docs-maintenance/bundle-${{ matrix.batch }}.json
+            ${{ runner.temp }}/docs-maintenance/batch-${{ matrix.batch }}
+          retention-days: 14
+          if-no-files-found: error
+
+  review:
+    needs: [prepare, repair]
+    if: always() && !cancelled() && needs.prepare.outputs.work == 'true'
+    runs-on: smg-org-runner-cpu
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BATCH: ${{ matrix.batch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preserve setup action across the documentation checkout
+        run: |
+          mkdir -p .maintenance-action
+          cp .github/actions/docs-maintenance-setup/action.yml .maintenance-action/action.yml
+          printf '/.maintenance-action/\n' >> .git/info/exclude
+      - uses: ./.maintenance-action
+        with:
+          export-api-key: 'true'
+          source-ref: ${{ needs.prepare.outputs.source }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-maintenance-context-${{ inputs.number }}
+          path: ${{ runner.temp }}/docs-maintenance
+      # A writer that did not finish leaves no bundle; publication records the
+      # item as not reviewed.
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-maintenance-bundle-${{ inputs.number }}-${{ matrix.batch }}
+          path: ${{ runner.temp }}/docs-maintenance
+      - name: Apply this item's repair to the release PR
+        run: python3 "$RUNNER_TEMP/nightly-docs-tools/release_maintenance.py" import
+      - name: Independently review the repaired pages
+        id: review
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ env.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: >-
+            Follow ${{ runner.temp }}/nightly-docs-tools/release-maintenance-review.md.
+            Evidence is in ${{ runner.temp }}/docs-maintenance/batch-${{ matrix.batch }}
+            and source in ${{ github.workspace }}/.nightly-source.
+            Your hard budget is 240 turns; reserve the last 60 turns for the complete verdict.
+          claude_args: >-
+            --model claude-fable-5 --effort xhigh --max-turns 240
+            --add-dir ${{ github.workspace }}/.nightly-source
+            --tools "Read,Glob,Grep" --allowedTools "Read,Glob,Grep"
+            --json-schema '{"type":"object","additionalProperties":false,"properties":{"accurate":{"type":"boolean"},"complete":{"type":"boolean"},"reader_focused":{"type":"boolean"},"related_docs_consistent":{"type":"boolean"},"reviewed_pages":{"type":"array","items":{"type":"string"}},"reason":{"type":"string"},"related_fixes":{"type":"array","items":{"type":"string"}}},"required":["accurate","complete","reader_focused","related_docs_consistent","reviewed_pages","reason","related_fixes"]}'
+      - name: Accept only a successful trace within the round budget
+        id: review-trace
+        continue-on-error: true
+        env:
+          ACTION_OUTCOME: ${{ steps.review.outcome }}
+          EXECUTION_FILE: ${{ runner.temp }}/claude-execution-output.json
+          MAX_TURNS: 240
+        run: python3 "$RUNNER_TEMP/nightly-docs-tools/nightly_docs.py" trace
+      - name: Record the validated verdict
+        env:
+          REVIEW_JSON: ${{ steps.review-trace.outcome == 'success' && (steps.review.outputs.structured_output || steps.review-trace.outputs.structured_output) || '' }}
+        run: python3 "$RUNNER_TEMP/nightly-docs-tools/release_maintenance.py" review-export
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-maintenance-review-${{ inputs.number }}-${{ matrix.batch }}
+          path: ${{ runner.temp }}/docs-maintenance/review-${{ matrix.batch }}.json
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, review]
+    if: always() && !cancelled() && needs.prepare.outputs.work == 'true'
+    runs-on: smg-org-runner-cpu
+    timeout-minutes: 30
+    outputs:
+      round-completed: ${{ steps.finish.outcome == 'success' }}
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preserve setup action across the documentation checkout
+        run: |
+          mkdir -p .maintenance-action
+          cp .github/actions/docs-maintenance-setup/action.yml .maintenance-action/action.yml
+          printf '/.maintenance-action/\n' >> .git/info/exclude
+      - uses: ./.maintenance-action
+        with:
+          source-ref: ''
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-maintenance-context-${{ inputs.number }}
+          path: ${{ runner.temp }}/docs-maintenance
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-maintenance-*-${{ inputs.number }}-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/docs-maintenance
+      - name: Apply accepted repairs to the release PR
+        run: python3 "$RUNNER_TEMP/nightly-docs-tools/release_maintenance.py" stage
+      # Initialize Node before installing the package manager on minimal runners.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          check-latest: true
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Check the site with the accepted repairs
+        id: build
+        continue-on-error: true
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec wrangler types
+          pnpm test:docs
+          pnpm check
+          pnpm build
+      - name: Publish accepted repairs and update the checklist
+        id: finish
+        env:
+          BUILD_OK: ${{ steps.build.outcome == 'success' }}
+        run: |
+          gh auth setup-git
+          python3 "$RUNNER_TEMP/nightly-docs-tools/release_maintenance.py" finish
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-maintenance-evidence-${{ inputs.number }}
+          path: ${{ runner.temp }}/docs-maintenance
+          retention-days: 14
+          if-no-files-found: warn
+
+  record-failure:
+    needs: [prepare, publish]
+    if: >-
+      always() && inputs.apply && needs.prepare.outputs.work == 'true'
+      && needs.publish.outputs.round-completed != 'true'
+    runs-on: smg-org-runner-cpu
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-maintenance-context-${{ inputs.number }}
+          path: ${{ runner.temp }}/docs-maintenance
+      - name: Preserve setup action across the documentation checkout
+        run: |
+          mkdir -p .maintenance-action
+          cp .github/actions/docs-maintenance-setup/action.yml .maintenance-action/action.yml
+          printf '/.maintenance-action/\n' >> .git/info/exclude
+      - uses: ./.maintenance-action
+        with:
+          source-ref: ''
+      - run: python3 scripts/doc-sync/release_maintenance.py failure

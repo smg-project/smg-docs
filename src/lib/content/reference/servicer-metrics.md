@@ -239,7 +239,7 @@ Seconds a request's worker-side media spent in a stage: `wait` (for a processing
 
 ### `smg_servicer_media_requests_total`
 
-Requests with worker-side media, by outcome: `ok`, `refused` (before processing: references this worker does not take, a missing processor, no slot), or the processor's verdict, `client` (the caller's media), `transient` (a transient failure), `invalid` (an invalid request), `unavailable` (an unavailable processor), `internal` (a failed processor).
+Requests with worker-side media, by outcome: `ok`, `refused`, `client` (the caller's media), `transient` (a transient failure), `invalid` (an invalid request), `unavailable` (an unavailable processor), `internal` (a failed processor). A request is `refused` either before processing (references this worker does not take, a missing processor, a full queue for a processing slot) or by the processor when this worker's media budget (CPU or input bytes) is spent for now; the processor's other errors keep their own outcomes.
 
 | Type | Labels |
 |------|--------|

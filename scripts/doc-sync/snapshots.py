@@ -1035,6 +1035,38 @@ PR_BODY_LIMIT = 60000
 FINDING_LIMIT = 4000
 
 
+# One checklist item per finding. Release PR maintenance parses and rewrites
+# these items, so keep checklist_item and CHECKLIST_ITEM in step.
+CHECKLIST_ITEM = re.compile(
+    r'^- \[(?P<done>[ xX])\] \*\*Batch (?P<batch>\d+)\*\*: (?P<pages>.+?) \(failed: (?P<failed>[^)\n]*)\)\n'
+    r'(?:  Related pages to fix:\n(?P<related>(?:  - `[^`\n]+`\n)+))?'
+    r'  <details><summary>Finding</summary>\n\n  (?P<reason>.*?)\n\n  </details>\n', re.M | re.S)
+
+
+def checklist_item(finding, done=False):
+    reason = finding['reason'].replace('@', '&#64;')
+    if len(reason) > FINDING_LIMIT:
+        reason = reason[:FINDING_LIMIT] + ' ... (truncated; see the run artifacts)'
+    related = ''.join(f'\n  - `{path}`' for path in finding['related_fixes'])
+    return (f'- [{"x" if done else " "}] **Batch {finding["batch"]}**: '
+            + ', '.join(f'`{page}`' for page in finding['pages'])
+            + f' (failed: {", ".join(finding["failed"])})\n'
+            + (f'  Related pages to fix:{related}\n' if related else '')
+            + f'  <details><summary>Finding</summary>\n\n  {reason}\n\n  </details>\n')
+
+
+def checklist(body):
+    """Parse the release PR checklist that checklist_item writes."""
+    items = []
+    for match in CHECKLIST_ITEM.finditer(body or ''):
+        items.append({'batch': int(match['batch']), 'done': match['done'] != ' ',
+                      'pages': re.findall(r'`([^`\n]+)`', match['pages']),
+                      'failed': [gate.strip() for gate in match['failed'].split(',') if gate.strip()],
+                      'related_fixes': re.findall(r'`([^`\n]+)`', match['related'] or ''),
+                      'reason': match['reason'].replace('&#64;', '@'), 'span': match.span()})
+    return items
+
+
 def release_pr_body(ctx, findings):
     """The release PR's body: what passed, and a checklist of every final-review finding."""
     tag = ctx['release']['tag']
@@ -1050,21 +1082,12 @@ def release_pr_body(ctx, findings):
         items = []
     else:
         head += (f'**The final review rejected {len(findings)} of {total} batches.** This PR is a draft '
-                 'so the release documentation is not held back by them. For each item, check the '
-                 'finding against the release source, fix the page or confirm it is a false positive, '
-                 'and tick it. Mark the PR ready for review when every item is ticked. The full '
-                 f'review records are in the [audit run]({run}) artifacts.\n\n')
-        items = []
-        for finding in findings:
-            reason = finding['reason'].replace('@', '&#64;')
-            if len(reason) > FINDING_LIMIT:
-                reason = reason[:FINDING_LIMIT] + ' ... (truncated; see the run artifacts)'
-            related = ''.join(f'\n  - `{path}`' for path in finding['related_fixes'])
-            items.append(
-                f'- [ ] **Batch {finding["batch"]}**: ' + ', '.join(f'`{page}`' for page in finding['pages'])
-                + f' (failed: {", ".join(finding["failed"])})\n'
-                + (f'  Related pages to fix:{related}\n' if related else '')
-                + f'  <details><summary>Finding</summary>\n\n  {reason}\n\n  </details>\n')
+                 'so the release documentation is not held back by them. Documentation PR maintenance '
+                 'repairs and re-reviews each unchecked item every two hours, checks it off when a fresh '
+                 'review accepts it, and marks this PR ready for review when every item is checked. To '
+                 'dismiss a false positive, check its item yourself. The full review records are in the '
+                 f'[audit run]({run}) artifacts.\n\n')
+        items = [checklist_item(finding) for finding in findings]
     tail = '\nSource: ' + ctx['release']['url']
     body = head + ''.join(items) + tail
     while len(body) > PR_BODY_LIMIT and items:

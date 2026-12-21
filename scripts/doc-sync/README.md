@@ -354,6 +354,46 @@ scheduled sweeps apply repairs. The workflow uses `GITHUB_TOKEN` with read
 permissions for model work
 and scoped contents/pull-requests/checks write permissions for publication.
 
+### Maintaining release PRs
+
+The same sweep picks up open release snapshot PRs (`docs-release-sync` marker,
+bot author, `docs/release-<tag>-<sha>` branch) that have unchecked final-review
+items, and runs `docs-release-pr-worker.yml` for each, one PR at a time.
+`release_maintenance.py` does the work:
+
+- **Prepare** authenticates the PR, reads the pinned release from the
+  snapshot's `sync.json`, verifies it with the GitHub release, and refuses a PR
+  that changes anything outside its version folder, its images and the
+  registry. It takes up to 16 unchecked items.
+- **Repair**, one job per item: a writer gets the item's pages, the pages its
+  reviewer named in `related_fixes`, the finding, linked pages, regression
+  checks, trusted PR feedback, and the source at the release SHA. It may edit
+  only those existing pages.
+- **Review**, one job per item: a fresh read-only reviewer audits the item's
+  pages, plus any related page the writer changed, as whole pages against the
+  release source, with the same four gates as the release audit. Deterministic
+  reader rules can only reject.
+- **Publish** applies the accepted repairs. If two accepted items changed the
+  same page, the later one is deferred to the next round. It runs `test:docs`,
+  `check` and `build`; if they fail, nothing is accepted. Accepted pages go into
+  one DCO-signed bot commit with a normal push. The checklist is then updated:
+  accepted items are checked, and a rejected item's finding is replaced with
+  the new review, which the next round works from. When every item is checked
+  and no review thread, change request or failed check remains, the PR is
+  marked ready for review.
+
+An item can pass without a commit when the writer finds the finding wrong and
+the fresh reviewer agrees. A changed PR head, checklist or feedback discards the
+round. Docs main advancing does not: the snapshot is pinned to its release.
+Rounds that accept nothing count toward the same three-round limit as nightly
+PRs; a round that accepts at least one item resets it. `force`, `feedback` and
+`apply=false` work as for nightly PRs, for example:
+
+```sh
+gh workflow run docs-pr-maintenance.yml --repo smg-project/smg-docs \
+  --ref main -f pr_number=872 -f apply=false
+```
+
 ### Bounded reader-facing editing
 
 Nightly and maintenance writers run a preflight check before exporting Markdown.
@@ -434,7 +474,9 @@ anyway, as long as the site checks (`test:docs`, `check`, `build`) pass:
   rejected batch: its pages, failed gates, the pages the reviewer named in
   `related_fixes`, and the finding (each cut at 4,000 characters, the body at
   60,000). A batch whose final-review job did not finish is listed as unreviewed.
-  Fix or dismiss each item on the PR branch, then mark it ready for review.
+  Documentation PR maintenance works through the checklist (see
+  [Maintaining release PRs](#maintaining-release-prs)); a maintainer can also
+  fix an item on the PR branch, or check it to dismiss a false positive.
 
 Stale or malformed review evidence (a hash that does not match the assembled
 snapshot) still fails the run. Resume and `release_publish_run` runs keep the

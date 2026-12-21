@@ -43,6 +43,8 @@ jobs:
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
       count: ${{ steps.select.outputs.count }}
+      release_matrix: ${{ steps.select.outputs.release_matrix }}
+      release_count: ${{ steps.select.outputs.release_count }}
       apply: ${{ steps.mode.outputs.apply }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -80,6 +82,26 @@ jobs:
       pull-requests: write
       checks: write
     uses: ./.github/workflows/docs-pr-worker.yml
+    with:
+      number: ${{ matrix.number }}
+      apply: ${{ needs.select.outputs.apply == 'true' }}
+      force: ${{ inputs.force || false }}
+      feedback: ${{ inputs.feedback || '' }}
+    secrets: inherit
+
+  maintain-release:
+    # Release snapshot PRs: repair each unchecked final-review checklist item.
+    needs: select
+    if: needs.select.outputs.release_count != '0' && needs.select.outputs.release_count != ''
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.select.outputs.release_matrix) }}
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: write
+    uses: ./.github/workflows/docs-release-pr-worker.yml
     with:
       number: ${{ matrix.number }}
       apply: ${{ needs.select.outputs.apply == 'true' }}

@@ -221,6 +221,7 @@ smg/
 │   ├── engine_zmq_adapter/     # engine-zmq-adapter: translates each engine's gRPC proto to the same-host ZMQ engine wire
 │   ├── engine_zmq_client/      # engine-zmq-client: ZMQ transport for same-host engine connections
 │   ├── external_router/        # smg-external-router: third-party provider routers
+│   ├── gateway_e2e/            # gateway-e2e: behaviour cells and policy-document cases — the real gateway in front of mock workers (the gateway-cells job)
 │   ├── gateway_perf/           # gateway-perf: the gateway's cost per request, base against head, on a CPU mock bed (the perf-* make targets)
 │   ├── grand_central/          # smg-grand-central: Grand Central, the routing policy engine (filter, score, and pick stages under one versioned spec) and its standalone controller binary
 │   ├── grpc_client/            # smg-grpc-client: engine gRPC clients, .proto files, and the Python proto package
@@ -581,6 +582,32 @@ On a pull request, CI runs each GPU and third-party-provider lane only when the 
 
 The exception to a push's full run is a version-bump push, one that changes nothing but version strings: it runs the CPU lanes alone and inherits the GPU lanes from the tip it replaced, provided that tip has a passed push, schedule, or dispatch run of the matrix. A pull request's run does not qualify, because it can pass with the GPU lanes skipped; without a qualifying run, the push runs every lane.
 
+### Gateway Behaviour Cells
+
+`crates/gateway_e2e` checks what a policy spec makes the gateway do: which worker serves a request, what is refused, what waits. Each behaviour cell starts the real gateway binary in front of mock workers under a small policy spec, sends scripted traffic, and holds every answer against what the cell expects — on CPU, with no engine and no model files. The crate's `documents/` cases check policy files, controller refusals, and the policies that routing flags produce; refusal and print-only cases need no worker or traffic.
+
+CI runs the documents cases and the behaviour cells in the `gateway-cells` job of the `PR Test (SMG)` workflow. On a pull request the job runs when a crate, the gateway, the Rust build setup, or its own CI script changes, or when the pull request carries the `ci:full` label; every scheduled run, release push, and manual dispatch runs it too. The job builds the gateway, the mock worker, the Grand Central controller, and the harness, then runs the documents cases followed by the behaviour cells.
+
+On a pull request a failed documents case or a failed cell fails the job, and `finish` counts its result, so the failure blocks the merge. Outside a pull request a failed case or cell leaves the job green, reported by a warning annotation, the job summary, and the uploaded run folder; any other failure, such as a run that could not be made, fails the job on every event.
+
+In the `Run the cells` step's log, a failed cell prints one line for each expectation that did not hold and one for each finding of the rules every cell keeps, and a failed documents case prints one line saying why it failed. The job summary names the failed cases and cells. On a failure, the run folder is uploaded as the `gateway-e2e-run` artifact: each cell's folder there holds each program's log, the spec the gateway ran, and what the cell saw, and the documents cases' outputs sit under `documents/`.
+
+The harness runs on Unix only. To reproduce a failure locally, build the four binaries the job builds and run the harness; `gateway-e2e` finds `smg`, `mock-worker`, and `smg-grand-central` beside itself:
+
+```bash
+cargo build --locked -p smg -p mock-worker -p gateway-e2e \
+  --bin smg --bin mock-worker --bin gateway-e2e
+cargo build --locked -p smg-grand-central --features controller,discovery \
+  --bin smg-grand-central
+
+./target/debug/gateway-e2e documents      # the policy-document and routing-flag cases
+./target/debug/gateway-e2e run            # every behaviour cell
+./target/debug/gateway-e2e run plans/single-least-load   # the cells named
+./target/debug/gateway-e2e list           # list the cells, each with what it shows
+```
+
+Both `documents` and `run` take case or cell names to run a subset, print the location of the run folder when a run fails, and exit 0 when everything passed and 1 when a case or cell failed. Any other failure — a run that could not be made, a stopping signal, or for `run` a bed cleanup that failed — exits with another code, even when a case or cell failed too. `--out DIR` names the run folder and keeps it whatever the outcome; `documents` needs it new or empty, while `run` writes over what its earlier run left there. `crates/gateway_e2e/README.md` describes the cell format and the harness's guarantees, and `crates/gateway_e2e/docs/documents.md` the documents cases.
+
 ### Benchmarks
 
 Criterion benchmarks live in `model_gateway/benches/` and in a few crates, such as `crates/kv_index` and `crates/multimodal`. Run one by name:
@@ -751,6 +778,7 @@ On `main` between releases, every crate and package changed since the last relea
 | `rust-aarch64` | Clippy and `cargo test` for the crates with AArch64-only code (`llm-multimodal`, `kv-index`) on a GitHub-hosted arm64 runner, on the same pull requests `rust-lint` runs for; libjpeg-turbo is installed so the TurboJPEG decode tests run instead of skipping, and `SMG_REQUIRE_TURBOJPEG=1` turns any remaining skip into a failure | On an arm64 machine with libjpeg-turbo installed: `cargo clippy -p llm-multimodal -p kv-index --all-targets -- -D warnings`, then `SMG_REQUIRE_TURBOJPEG=1 cargo test -p llm-multimodal -p kv-index` |
 | `build-wheel`, `python-unit-tests` | The Python wheel; binding, servicer, and e2e-harness unit tests | [Python Bindings](#python-bindings) |
 | `e2e-*` | GPU lanes against real engines, a CPU lane against the scripted mock worker (`e2e-cpu-mock`), and CPU lanes against third-party providers | [End-to-End Tests](#end-to-end-tests) |
+| `gateway-cells` | The policy-document and routing-flag cases, then the behaviour cells of `crates/gateway_e2e`: the real gateway binary in front of mock workers, on CPU with no engine or model files | [Gateway Behaviour Cells](#gateway-behaviour-cells) |
 | `finish` | Fails if any job above failed; required for merge | — |
 | `API review approval` | Approval of the current head commit by a designated API reviewer, when the PR touches an API surface by path (protocol types, routes, handlers, gateway configuration and CLI, gRPC schemas and servicers, WIT interfaces, client SDKs, bindings) or carries the `api-change` label; other PRs pass automatically; required for merge — see [Merge Requirements](index.md#merge-requirements) | — |
 | `Bellwether Fixtures` | The `bellwether_*` fixture tests and the response-template crate's unit and `layout` tests, when the protocol, worker, tokenizer, Symphony, or response-template crates, the gRPC router, or the dependency manifests change | [Bellwether Fixture Tests](#bellwether-fixture-tests) |
@@ -763,7 +791,7 @@ On `main` between releases, every crate and package changed since the last relea
 
 To reproduce the chart cases locally, copy the binary out of the image (it ships at `/usr/local/bin/smg-grand-central`), install `pytest` and `pyyaml`, and run the test file with `SMG_GRAND_CENTRAL_BIN` pointing at the binary. The binary cases skip without the variable and the render cases skip without `helm`; the CI job treats any skip as a failure.
 
-On pull requests, a `detect-changes` job skips work whose inputs did not change: the `rust-lint` legs run only when Rust code, manifests, or lint configuration change, each `rust-tests` shard only when a path that can affect what it tests does, and each GPU and provider e2e lane only when its paths do (`e2e-cpu-mock` skips only documentation-only pull requests). Forks can run CI on their own runners by setting repository variables such as `SMG_RUNNER_CPU` and `SMG_RUNNER_GPU_1`; the "Running CI on your own runners" section of `CONTRIBUTING.md` in the smg repository describes the setup.
+On pull requests, a `detect-changes` job skips work whose inputs did not change: the `rust-lint` legs run only when Rust code, manifests, or lint configuration change, each `rust-tests` shard only when a path that can affect what it tests does, each GPU and provider e2e lane only when its paths do (`e2e-cpu-mock` skips only documentation-only pull requests), and `gateway-cells` only when a crate, the gateway, the Rust build setup, or its own CI script changes. Forks can run CI on their own runners by setting repository variables such as `SMG_RUNNER_CPU` and `SMG_RUNNER_GPU_1`; the "Running CI on your own runners" section of `CONTRIBUTING.md` in the smg repository describes the setup.
 
 ---
 

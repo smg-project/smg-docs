@@ -84,7 +84,7 @@ A background task started with the metrics server observes the runtime that serv
 | `smg_tokio_event_loop_stalls_total` | Counter | None | Canary wake-ups more than 5 ms late |
 | `smg_tokio_global_queue_depth` | Gauge | None | Tasks waiting in the runtime's global queue |
 | `smg_tokio_alive_tasks` | Gauge | None | Tasks spawned and not yet completed |
-| `smg_tokio_workers` | Gauge | None | Runtime worker threads (see `--runtime-worker-threads`, a Rust-binary flag the pip `smg launch` does not accept) |
+| `smg_tokio_workers` | Gauge | None | Runtime worker threads (see `--runtime-worker-threads`) |
 | `smg_tokio_worker_busy_ratio` | Gauge | `worker` | Fraction of the last sampling interval each worker thread was busy (0.0-1.0) |
 | `smg_tokio_worker_parks_total` | Counter | `worker` | Times each worker thread parked (went idle) |
 

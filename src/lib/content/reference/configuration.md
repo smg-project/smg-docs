@@ -1042,9 +1042,7 @@ absorb the whole load on its own, or whose traffic is bursty.
 **The setting.** `--runtime-worker-threads <n>` pins the count; left unset (the
 default), the runtime sizes itself to `available_parallelism()` as described
 above. The validator refuses `0` and counts above `4096`; a count above 4 x the
-CPUs available to the process starts with a warning. The
-[rayon pool](#rayon-threads) follows the pinned count unless `RAYON_NUM_THREADS`
-sets its own. The measurement used `2`.
+CPUs available to the process starts with a warning. The measurement used `2`.
 After the change, watch `smg_tokio_worker_busy_ratio` and
 `smg_tokio_global_queue_depth` (see
 [Tokio Runtime Metrics](metrics.md#tokio-runtime-metrics)): busy ratios near

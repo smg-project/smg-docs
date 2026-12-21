@@ -985,7 +985,7 @@ the CPUs, unless `RAYON_NUM_THREADS` sets that pool's count itself.
 ### Rayon Threads
 
 At startup the gateway also builds rayon's global thread pool, which runs its
-CPU-parallel work: the WASM storage hook's compile and the parallel
+CPU-parallel work: the WASM storage hook's compilation and the parallel
 preprocessing of a request's video clips, for example. A pool that cannot be
 built therefore fails startup instead of failing at its first use.
 

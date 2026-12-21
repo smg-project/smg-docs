@@ -259,7 +259,7 @@ A worker with events on can still refuse the subscription when the default Rust 
 WARN KV event relay failed, falling back to loads-only stream until reconnect; ... worker_url=grpc://worker-1:50051 reason=SubscribeKvEvents: the relay for tcp://127.0.0.1:5557 is down: ...
 ```
 
-Unlike the `UNIMPLEMENTED` fallback, this one recovers on its own: when the loads-only stream disconnects — a servicer restart drops it — SMG reopens an events subscription, and once events connect again, `smg_kv_events_unavailable` returns to `0` and the worker's index entries are rebuilt from the new stream.
+Unlike the `UNIMPLEMENTED` fallback, this one recovers without re-registering the worker: when the loads-only stream disconnects — a servicer restart drops it — SMG reopens an events subscription, and once events connect again, `smg_kv_events_unavailable` returns to `0` and the worker's index entries are rebuilt from the new stream.
 
 Any other refusal (`INTERNAL`, `UNAVAILABLE`, ...) is treated as transient: SMG keeps retrying the events subscription with the reconnect backoff, without falling back.
 

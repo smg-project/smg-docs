@@ -1070,14 +1070,15 @@ shadows.
 The OpenAI pairing rows apply to models named as OpenAI's own, whose public API refuses
 an unpaired tool history: a `/`-separated segment of the model ID is `openai`, starts
 with `gpt-`, `chatgpt-`, `codex-`, `computer-use-preview`, `text-embedding-`, or
-`omni-moderation`, or names the `o1`/`o3`/`o4` reasoning series, unless any segment
-starts with `gpt-oss` (the open-weight models). The DeepSeek V4 rows cover the models
-listed under [Profile Selection](#profile-selection). One turn's answers may come as
-several consecutive `tool` messages in any order, one per call. For models under
-neither contract, SMG passes the history through and the engine decides what shape it
-accepts (MiniMax applies its own pairing rules above). On gRPC workers, the Responses
-endpoint holds tool results to the same two contracts in its own input format (see
-[Input Formats](responses.md#input-formats)).
+`omni-moderation`, or is `o1`, `o3`, or `o4` alone or followed by a dash (the reasoning
+series), unless any segment starts with `gpt-oss` (the open-weight models). The
+DeepSeek V4 rows cover the models listed under [Profile Selection](#profile-selection).
+
+One turn's answers may come as several consecutive `tool` messages in any order, one
+per call. For models under neither contract, SMG passes the history through and the
+engine decides what shape it accepts (MiniMax applies its own pairing rules above). On
+gRPC workers, the Responses endpoint holds tool results to the same two contracts in
+its own input format (see [Input Formats](responses.md#input-formats)).
 
 The z.ai (gRPC) context-window rule needs the selected worker's advertised window, so it
 is enforced in the gRPC pipeline rather than in request validation: alone in this table,

@@ -175,8 +175,7 @@ array of parts).
 
 A content part whose `type` SMG does not model, or a known type with a malformed payload,
 is forwarded unchanged to HTTP workers. gRPC workers reject it with `400`
-`unsupported_content_part`, and the gpt-oss (Harmony) path with `400`
-`harmony_build_failed`. Which workers accept which media is covered in
+`unsupported_content_part`. Which workers accept which media is covered in
 [Multimodal](../../concepts/architecture/multimodal.md).
 
 #### Thinking and Reasoning Effort
@@ -336,10 +335,6 @@ encode workers — the answer carries no `prompt_text`; the key is absent, not `
 rule follows what is sent to the workers, not what the request contains: when a text-only
 model's template turns an image into a text note in the prompt, no media is sent, so that
 answer carries the rendered prompt, note included.
-
-In the regular and PD modes a separate Harmony pipeline serves gpt-oss (Harmony) chat
-requests, and those answers carry no `prompt_text` either. EPD has no Harmony pipeline,
-so a gpt-oss chat request under EPD follows the media rule like any other.
 
 On HTTP workers SMG does not fill the field: `return_prompt_text` is forwarded to the
 worker, and the response is relayed as the worker wrote it, so whether that answer

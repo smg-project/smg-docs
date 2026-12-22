@@ -88,12 +88,12 @@ In IGW mode, SMG routes requests to external workers by model, so a worker witho
 
 ### On a model miss
 
-When a request names a model no worker lists, SMG refreshes the healthy external workers' model lists (the warning under [API Key Handling](#api-key-handling) says which workers are asked with whose key) and looks again before refusing. Whether the miss is conclusive depends only on the workers eligible for the request: the healthy external workers that match its worker type and connection mode, are [realtime-capable](multiple-workers.md#realtime-capable-workers) when the request needs it, and belong to a provider the serving router takes. The refusal states the result:
+When a request names a model no worker lists, SMG refreshes the healthy external workers' model lists (the warning under [API Key Handling](#api-key-handling) says which workers are asked with whose key) and looks again before refusing. The refresh waits at most 5 seconds for the listings. Whether the miss is conclusive depends only on the workers eligible for the request: the healthy external workers that match its worker type and connection mode, are [realtime-capable](multiple-workers.md#realtime-capable-workers) when the request needs it, and belong to a provider the serving router takes. The refusal states the result:
 
 - **`404` `model_not_found`** — the miss is confirmed: every eligible worker returned its model list, and the eligible set kept its members and readiness through the refresh.
 - **`503` `model_inventory_unavailable`** — the miss is unconfirmed, and the request is safe to retry: an eligible worker's `/v1/models` call failed, timed out, or listed an entry SMG could not parse, or an eligible worker was replaced, became healthy, or was demoted while the refresh ran. The body reads `Model discovery was incomplete. Retry the request.`
 
-A failed or silent listing from a worker the request could not use — an external worker without the [`realtime` label](multiple-workers.md#realtime-capable-workers) on a realtime request, for example — does not change the `404`, and neither does an unrelated worker joining or a worker staying unhealthy throughout. The refresh waits at most 5 seconds for the listings. When workers do list the model but none can currently take the request, the answer is the separate `503` `service_unavailable`: `All workers for model '…' are temporarily unavailable`.
+A failed or silent listing from a worker the request could not use — an external worker without the [`realtime` label](multiple-workers.md#realtime-capable-workers) on a realtime request, for example — does not change the `404`, and neither does an unrelated worker joining or a worker staying unhealthy throughout. When workers do list the model but none can currently take the request, the answer is the separate `503` `service_unavailable`: `All workers for model '…' are temporarily unavailable`.
 
 ### `GET /v1/models`
 

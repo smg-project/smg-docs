@@ -309,6 +309,18 @@ smg --history-backend oracle \
 
 ---
 
+## Schema Config
+
+`--schema-config` names a YAML file that adapts the PostgreSQL, Oracle, and Redis backends to an existing database layout; the memory and `none` backends ignore its settings. Per history table (`conversations`, `responses`, `conversation_items`, `conversation_item_links`) it can rename the table and its columns, declare extra columns, and skip columns:
+
+- A renamed table or column (`table`, `columns`) changes the generated SQL on PostgreSQL and Oracle; on Redis, column overrides rename each record's hash fields, and the file's `owner` becomes a key prefix instead of a schema owner.
+- An extra column (`extra_columns`, with a `sql_type` and an optional `default_value`) is created together with the table on PostgreSQL and Oracle and written on every insert; the value comes from a [storage hook's](../extensibility/wasm-plugins.md#storage-hooks) `before()` when it supplies one, else from `default_value`, else `NULL`. On Redis it becomes an extra hash field, written only when a hook or `default_value` supplies a value.
+- A skipped column (`skip_columns`, logical column names) is neither written nor read.
+
+The selected backend validates the file at startup and refuses to start on a malformed identifier or `sql_type`, an extra column that shadows a core column or collides case-insensitively with another extra column of its table, or a skip of a primary-key column or of any `conversation_item_links` column; the error names the identifier as written in the file. See [Schema Config File](../../reference/configuration.md#schema-config-file) for the file's full shape, each table's logical columns, and every validation rule.
+
+---
+
 ## Schema Migrations
 
 At startup, the PostgreSQL and Oracle backends create their tables if they don't exist and compare the database's recorded schema version (the `_schema_versions` table) with the migrations SMG ships. SMG applies pending migrations only when auto-migration is on; otherwise it refuses to start and prints the SQL to apply by hand.

@@ -345,7 +345,9 @@ In a package that holds a `tests/unit/` folder, a unit-test module is a file und
 mod tests;
 ```
 
-The gateway package is mid-move (marked by `model_gateway/tests/unit/MOVING.md`): source files whose tests have not moved yet still hold an inline `#[cfg(test)] mod tests` block at the bottom. New and moved unit tests go under `tests/unit/`. In a package without a `tests/unit/` folder, unit tests live in an inline `#[cfg(test)] mod tests` block at the bottom of the file they test.
+The gateway package is mid-move (marked by `model_gateway/tests/unit/MOVING.md`): source files whose tests have not moved yet still hold an inline `#[cfg(test)] mod tests` block at the bottom. New and moved unit tests go under `tests/unit/`.
+
+In a package without a `tests/unit/` folder, unit tests live in an inline `#[cfg(test)] mod tests` block at the bottom of the file they test.
 
 Integration tests group related cases in nested modules. From `model_gateway/integration/tests/routing/load_balancing_test.rs` (abridged):
 

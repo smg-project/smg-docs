@@ -299,17 +299,18 @@ Start each public module with a `//!` comment that says what it does and, when i
 
 ### Function Documentation
 
-Document public items with `///`, adding sections such as `# Arguments` or `# Errors` when they help. From the `LoadBalancingPolicy` trait in `model_gateway/src/policies/mod.rs` (abridged):
+Document public items with `///`, adding sections such as `# Arguments` or `# Errors` when they help. From the `VisionPreProcessor` trait in `crates/multimodal/src/vision/processor.rs` (abridged):
 
 ```rust
-/// Select a single worker from the available workers
+/// Calculate the number of vision tokens for a given image size.
 ///
-/// This is used for regular routing mode where requests go to a single worker.
+/// This is used to determine how many placeholder tokens to insert
+/// in the text input before the image has been fully processed.
 ///
 /// # Arguments
-/// * `workers` - Available workers to select from
-/// * `info` - Additional information for routing decisions
-fn select_worker(&self, workers: &[Arc<dyn Worker>], info: &SelectWorkerInfo) -> Option<usize>;
+/// * `width` - Image width after preprocessing
+/// * `height` - Image height after preprocessing
+fn calculate_num_tokens(&self, width: u32, height: u32) -> Result<usize, TransformError>;
 ```
 
 ### Inline Comments

@@ -107,7 +107,7 @@ POST /v1/chat/completions
 | `logprobs` | boolean | No | Return log probabilities of the output tokens |
 | `top_logprobs` | integer | No | Most likely tokens to return per position (0-20); requires `logprobs: true` |
 | `logit_bias` | object | No | Map of token ID to bias |
-| `tools` | array | No | Function tools the model may call |
+| `tools` | array | No | Function tools the model may call. Each function's `name` must be non-empty: an empty name is refused with `400` `empty_string`, `param` naming its place (for example `tools[1].function.name`), ahead of the `tool_choice` rules — an unnamed tool is refused whatever `tool_choice` says |
 | `tool_choice` | string/object | No | `none`, `auto`, `required`, `{"type": "function", "function": {"name": "..."}}`, or `{"type": "allowed_tools", "mode": "auto", "tools": [...]}` (`mode` is `auto` or `required`). Every value except `none` and `auto` requires tools, and a named function must exist in them |
 | `parallel_tool_calls` | boolean | No | Allow parallel function calls |
 | `response_format` | object | No | `text`, `json_object`, `json_schema`, or `structural_tag`. See [Structured Output](#structured-output) |
@@ -1128,7 +1128,7 @@ or a rule over the whole request:
 |---------|--------|
 | The body is not valid JSON, or its objects and arrays nest more than 127 levels | `invalid_json` |
 | The body does not match the request schema | `missing_required_parameter`, `unknown_parameter`, `invalid_type` (a value of the wrong shape, including a non-object body), `invalid_value` (a value outside an enumeration), or `integer_below_min_value` (a negative integer where the field cannot be negative) |
-| A field crosses a documented bound | The kind of value and the bound crossed: `integer_above_max_value`, `decimal_below_min_value`, `string_above_max_length`, `empty_array`, ... |
+| A field crosses a documented bound | The kind of value and the bound crossed: `integer_above_max_value`, `decimal_below_min_value`, `string_above_max_length`, `empty_array`, `empty_string`, ... |
 | A cross-field or [provider-profile](#provider-profiles) rule fails | The rule's own code: `stream_options_requires_stream`, `tool_choice_requires_tools`, `mutually_exclusive_parameters`, ... |
 | The `Content-Type: application/json` header is missing, the body is not the valid gzip stream its `Content-Encoding` names (see [Compressed Request Bodies](#compressed-request-bodies)), or the body fails to parse for any other reason | `json_parse_error` |
 
@@ -1145,7 +1145,7 @@ itself produced the error.
 |--------|--------|---------------|
 | 400 | `invalid_json` | The body is not valid JSON, or its objects and arrays nest more than 127 levels, counting the request object itself. A deeper body is refused before any field is validated, with a syntax-error message reporting that the recursion limit was exceeded |
 | 400 | `missing_required_parameter`, `unknown_parameter`, `invalid_type`, `invalid_value`, `integer_below_min_value` | The body does not match the request schema; `param` names the field when one is known |
-| 400 | `integer_above_max_value`, `decimal_below_min_value`, `string_above_max_length`, `empty_array`, ... | A field is outside its documented bounds; the code names the kind of value and the bound crossed, `param` the field |
+| 400 | `integer_above_max_value`, `decimal_below_min_value`, `string_above_max_length`, `empty_array`, `empty_string` (for example a tool declared with an empty `name`), ... | A field is outside its documented bounds; the code names the kind of value and the bound crossed, `param` the field |
 | 400 | The rule's code | A cross-field rule (`stream_options_requires_stream` for `stream_options` without `stream`, `top_logprobs_requires_logprobs`, `tool_choice_function_not_found` for a `tool_choice` naming a missing tool, `json_schema_schema_not_object` for a non-object `json_schema`, ...) or a [provider-profile](#provider-profiles) rule failed |
 | 400 | `json_parse_error` | The `Content-Type: application/json` header is missing, the body is not the valid gzip stream its `Content-Encoding: gzip` header names (see [Compressed Request Bodies](#compressed-request-bodies)), or the body failed to parse for a reason outside the set above |
 | 400 | `invalid_query_parameter` | `GET /v1/models`: `include_external` given more than once, or with a value other than `true` or `false` (see [External Inventory](#external-inventory)) |

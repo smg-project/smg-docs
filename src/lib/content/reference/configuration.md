@@ -832,7 +832,7 @@ conversations:
 | Key | Default | Description |
 |-----|---------|-------------|
 | `owner` | unset | Schema owner: Oracle and PostgreSQL qualify every table name as `owner."table"`; Redis prefixes every key with `owner:`. |
-| `version` | unset | Schema version the database is already at. See [Schema Migrations](#schema-migrations). |
+| `version` | unset | Schema version the database is already at: migrations up to it count as already applied. See [Schema Migrations](#schema-migrations). |
 | `auto_migrate` | from `DB_AUTO_MIGRATE` | Apply pending migrations at startup; a value set here wins over the environment variable. See [Schema Migrations](#schema-migrations). |
 | `conversations`, `responses`, `conversation_items`, `conversation_item_links` | unset | One optional section per history table, each with the per-table keys below; an absent section keeps that table's default layout. |
 
@@ -854,7 +854,7 @@ Each table has a fixed set of logical columns, which are also its default physic
 | `conversation_items` | **id**, response_id, item_type, role, content, status, created_at, tenant |
 | `conversation_item_links` | **conversation_id**, **item_id**, added_at |
 
-On Redis there is no SQL: `columns` overrides rename the fields of each conversation, item, and response hash, `skip_columns` leave a field out, and each extra column becomes an extra hash field, written only when a hook or `default_value` supplies a value. The `table` names and `sql_type`s are validated but change nothing on Redis, whose key names are fixed apart from the `owner:` prefix; the `conversation_item_links` section has no effect there, as Redis keeps the links in a plain per-conversation index.
+On Redis there is no SQL: `columns` overrides rename the fields of each conversation, item, and response hash, `skip_columns` leave a field out, and each extra column becomes an extra hash field, written only when a hook or `default_value` supplies a value. The `table` names and `sql_type`s are validated but change nothing on Redis, whose key names are fixed apart from the `owner:` prefix; the `conversation_item_links` section is likewise validated but changes nothing, as Redis keeps the links in a plain per-conversation index.
 
 The selected backend validates the whole file at startup and refuses to start, naming the offending identifier as written in the file, when:
 
@@ -864,7 +864,7 @@ The selected backend validates the whole file at startup and refuses to start, n
 - two `extra_columns` names in one table collide case-insensitively — refused on every backend, with an error naming the table, because Oracle normalizes identifiers to uppercase;
 - a `skip_columns` entry names an unknown column (the error lists the known ones), a primary-key column, or any column of `conversation_item_links`.
 
-On Oracle, names that pass validation are then uppercased so they match identifiers Oracle folds to uppercase; `skip_columns` entries are logical names and are not uppercased.
+On Oracle, the physical names that pass validation — table names, `columns` values, and `extra_columns` names — are then uppercased so they match identifiers Oracle folds to uppercase; logical names (`columns` keys and `skip_columns` entries) stay as written.
 
 ### Schema Migrations
 

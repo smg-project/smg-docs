@@ -854,7 +854,7 @@ Each table has a fixed set of logical columns, which are also its default physic
 | `conversation_items` | **id**, response_id, item_type, role, content, status, created_at, tenant |
 | `conversation_item_links` | **conversation_id**, **item_id**, added_at |
 
-On Redis there is no SQL: `columns` overrides rename the fields of each conversation, item, and response hash, `skip_columns` leave a field out, and each extra column becomes an extra hash field, written only when a hook or `default_value` supplies a value. The `table` names and `sql_type`s are validated but change nothing on Redis, whose key names are fixed apart from the `owner:` prefix; the `conversation_item_links` section is likewise validated but changes nothing, as Redis keeps the links in a plain per-conversation index.
+On Redis there is no SQL: `columns` overrides rename the fields of each conversation, item, and response hash, a `skip_columns` entry leaves a field out, and each extra column becomes an extra hash field, written only when a hook or `default_value` supplies a value. The `table` names and `sql_type`s are validated but change nothing on Redis, whose key names are fixed apart from the `owner:` prefix; the `conversation_item_links` section is likewise validated but changes nothing, as Redis keeps the links in a plain per-conversation index.
 
 The selected backend validates the whole file at startup and refuses to start, naming the offending identifier as written in the file, when:
 

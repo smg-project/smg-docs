@@ -422,7 +422,7 @@ Multimodal errors use the standard error body (`{"error": {"type": ..., "code": 
 | 400 | `media_ref_scheme_not_accepted` | Worker path: the selected worker does not fetch that URL scheme |
 | 413 | `multimodal_payload_too_large` | The request's media exceed the whole in-flight budget |
 | 429 | `multimodal_inflight_budget` | The in-flight budget stayed full for 2 seconds, or the queue waiting for it was full |
-| 500 | `multimodal_processing_failed` | The gateway's own failure: an audio decoder it cannot run (for example `SMG_AUDIO_DECODE_BACKEND=ffmpeg` with no ffmpeg on the gateway), a scratch file or decoder process that failed on the gateway's side, or a decode or preprocessing task that died. A gateway that cannot decode video refuses video parts with a 400 up front instead (see [Decoding](#decoding)) |
+| 500 | `multimodal_processing_failed` | The gateway's own failure: an audio decoder it cannot run (for example `SMG_AUDIO_DECODE_BACKEND=ffmpeg` with no ffmpeg on the gateway), a scratch file or decoder process that failed on the gateway's side, or a decode or preprocessing task that died |
 | 502 | `media_fetch_failed` | The media's host failed for now: the fetch timed out, the origin answered 5xx, or the transfer broke |
 | 503 | `no_media_ref_capable_worker` | `--mm-processing worker`, and no worker of the model advertises a media processor |
 

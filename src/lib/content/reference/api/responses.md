@@ -414,10 +414,11 @@ Every tool the model calls by name — a function, a custom tool, a namespace, a
 a namespace's members — must declare a non-empty `name`. A tool whose name is the empty
 string is refused with `400` `empty_string` and `param` `tools`, the message naming the
 tool's place: `Invalid 'tools[1].name': empty string. Expected a string with minimum
-length 1, but got an empty string instead.` A namespace member's place is inside its
-namespace (`tools[1].tools[0].name`), and the index counts every declared tool, built-in
-types included. Tools declared inline in an `additional_tools` input item are checked the
-same way, with `param` `input` and the place named `input[i].tools[j].name`.
+length 1, but got an empty string instead.` The index counts every declared tool,
+built-in types included; a namespace member's place is inside its namespace
+(`tools[1].tools[0].name`). Tools declared inline in an `additional_tools` input item
+are checked the same way, with `param` `input` and the place named
+`input[i].tools[j].name`.
 
 **Function tools:**
 

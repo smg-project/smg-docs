@@ -41,7 +41,7 @@ For a worker URL `ipc://<path>`:
 1. SMG binds two data-plane sockets, `ipc://<path>-in.sock` (requests) and `ipc://<path>-out.sock` (outputs), plus a handshake listener at `tcp://127.0.0.1:<port>`, where the port is derived from `<path>` (see [Handshake Address](#handshake-address)).
 2. The headless engine dials the handshake address. SMG answers with the data-plane addresses (a HELLO, INIT, READY exchange); the engine connects to them and reports its context length and data-parallel size.
 3. SMG marks the worker ready as soon as the handshake completes.
-4. Requests go to the engine as token IDs. Outputs come back as token IDs, with the engine's scheduler load piggybacked on the output batches.
+4. Requests go to the engine as token IDs. Outputs come back as token IDs, with the engine's scheduler load piggybacked on the output batches (see [Scheduler Load Reporting](#scheduler-load-reporting)).
 
 The engine never sees text, so SMG also does the work that the engine's API server or gRPC servicer would otherwise do:
 
@@ -53,6 +53,14 @@ The engine never sees text, so SMG also does the work that the engine's API serv
 | Default `max_tokens` (vLLM) | Uses the context length the engine reported at handshake minus the prompt length |
 | `n > 1` | Sends `n` single-sample requests and merges the results; an explicit `seed` becomes `seed + i` for sample `i`, so samples differ but stay reproducible (vLLM and TokenSpeed; the SGLang wire carries no `seed`) |
 | Data-parallel ranks | Picks the least-loaded engine inside a grouped worker, or the sticky key's engine under `--grouped-dp-sticky hash`; under `--dp-aware`, a group given an engine count registers as one worker per rank, each pinning its requests to its rank (see [Data-Parallel Engines](#data-parallel-engines)) |
+
+### Scheduler Load Reporting
+
+Output batches carry the producing rank's scheduler load, and SMG caches the latest report per rank; the in-group [rank selection](#rank-selection) and the gateway's [routing policies](load-balancing.md) read that cache. Every report states the rank's running requests, waiting requests, and KV-cache usage. A TokenSpeed report can carry more, on output columns the engine's handshake declares: the context tokens of the requests the rank holds, the waiting queue's prompt tokens not yet served from the prefix cache, and an estimate of the running requests' remaining prefill work in tokens with the tokens-per-second rate it drains at.
+
+How often reports arrive differs by engine. vLLM and SGLang engines report load only while they produce output: an idle rank sends nothing, and the gateway's load monitor reads its cached report when it polls the worker. A TokenSpeed engine resends its load every second even when it is idle and nothing has changed, so its reports stay fresh between requests.
+
+That heartbeat lets the gateway stream TokenSpeed load instead of waiting for its polls: it subscribes to the connection's load records and hands each new per-rank report to its load monitor as it arrives, so the monitor stays current at the engine's reporting cadence rather than the polling one. Under `--dp-aware`, each [rank worker](#rank-workers) streams its own rank's records. A vLLM or SGLang connection has no idle heartbeat and gets no load-record stream; its load reaches routing through the polls.
 
 ---
 
@@ -360,7 +368,7 @@ Start the engine group with its data-parallel size. A TokenSpeed attention-DP gr
 
 ### Rank Selection
 
-Output batches carry the producing rank's scheduler load: running requests, waiting requests, and KV-cache usage (vLLM's scheduler stats, or TokenSpeed's load snapshot). For each request that isn't pinned to a rank (pinning is off by default; see below), SMG scores every rank in the group and sends the request to the lowest score:
+Output batches carry the producing rank's scheduler load: running requests, waiting requests, and KV-cache usage (vLLM's scheduler stats, or TokenSpeed's load snapshot; [Scheduler Load Reporting](#scheduler-load-reporting) lists everything a report can carry). For each request that isn't pinned to a rank (pinning is off by default; see below), SMG scores every rank in the group and sends the request to the lowest score:
 
 ```text
 score = max(requests SMG has in flight on the rank, running + waiting)
@@ -368,7 +376,7 @@ score = max(requests SMG has in flight on the rank, running + waiting)
 ```
 
 - The in-flight floor keeps a stale report from making a busy rank look idle, so a burst of requests between reports spreads across ranks.
-- Engines report load only while they produce output. When a rank's last in-flight request finishes, SMG resets that rank's running and waiting counts to zero and keeps its last reported KV usage.
+- A vLLM engine reports load only while it produces output; a TokenSpeed engine keeps reporting every second even while idle. When a rank's last in-flight request finishes, SMG resets that rank's running and waiting counts to zero and keeps its last reported KV usage.
 - Ties rotate across ranks. A TokenSpeed build that sends no load snapshot is scored on SMG's in-flight counts alone.
 - vLLM MoE models run their data-parallel ranks in lockstep and pause the whole group when idle. SMG sends the wake-up that vLLM's data-parallel coordinator process would otherwise send, so no coordinator runs. Ranks of dense models run independently.
 
@@ -415,7 +423,7 @@ Two shapes don't run as rank workers:
 - Health checks stay on for ZMQ workers even with `--disable-health-check` or a per-worker `disable_health_check`, because the probe is what reconnects a restarted engine. SMG logs `Ignoring disabled health checks for ZMQ worker ...`.
 - With `--remove-unhealthy-workers`, a ZMQ worker whose engine stays down is removed and nothing re-adds it. The flag is off by default unless service discovery is enabled; leave it off for ZMQ workers so they rejoin when their engine restarts.
 - An engine that stops reading its input (a paused or frozen engine core) fails requests, not the connection. A request the engine does not accept within 10 seconds fails with a retryable `503`, and a retry can select a different worker (see [Retries](../concepts/reliability/retries.md)); the requests the engine already holds keep streaming. The unaccepted frame is still delivered when the engine reads again, followed by an abort, so the engine drops the failed request instead of generating output nobody is waiting for. While the input is blocked, 256 requests or 32 MiB of request payload may wait behind it; a request that would take the waiting requests past either bound gets the `503` immediately instead of after the 10-second wait.
-- The 10-second and 300-second windows are fixed, and so is the prefill allowance's rate: the prompt tokens of requests the engine has accepted but not yet produced output for extend the 300-second bound at 2,000 tokens per second — 500 extra seconds per million pending prompt tokens, and none when no prefill is pending. The TokenSpeed and SGLang wires carry token batches only, as does vLLM's with `--disable-log-stats`: such a wire says nothing for a prompt until its first token, so a batch of long prompts is silent for as long as its prefill takes. The allowance keeps that silence from counting, so a single request whose prefill outlasts 300 seconds is not failed as a dead engine. A vLLM engine with stats logging on reports every scheduler step, so it is never silent through a prefill. The rate is a bound on how slowly a healthy engine may prefill, not an estimate of how fast it does, so the verdict on a genuinely dead engine comes later in proportion to the prompt it was handed.
+- The 10-second and 300-second windows are fixed, and so is the prefill allowance's rate: the prompt tokens of requests the engine has accepted but not yet produced output for extend the 300-second bound at 2,000 tokens per second — 500 extra seconds per million pending prompt tokens, and none when no prefill is pending. The SGLang wire carries token batches only, as does vLLM's with `--disable-log-stats` and that of a TokenSpeed build that sends no load snapshots: such a wire says nothing for a prompt until its first token, so a batch of long prompts is silent for as long as its prefill takes. The allowance keeps that silence from counting, so a single request whose prefill outlasts 300 seconds is not failed as a dead engine. A vLLM engine with stats logging on reports every scheduler step, and a TokenSpeed engine that sends load snapshots resends its load every second (see [Scheduler Load Reporting](#scheduler-load-reporting)); those reports count as output, so such an engine is silent only when it stops reporting. The rate is a bound on how slowly a healthy engine may prefill, not an estimate of how fast it does, so the verdict on a genuinely dead engine comes later in proportion to the prompt it was handed.
 - Only silence past the allowance counts, and it accumulates across requests: the in-flight time since the engine's last output, beyond its pending prefill work, adds up over consecutive busy periods, and only an output of any kind — or 300 seconds with nothing in flight — resets the count. A request cancelled before its first output leaves its prefill allowance in place until it has passed: the engine may still be mid-prefill on the cancelled prompt.
 - Updating a ZMQ worker's properties, such as labels or priority, keeps its live connection.
 

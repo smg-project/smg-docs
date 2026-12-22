@@ -376,7 +376,7 @@ git push --force-with-lease
 
 The gateway's unit tests compile into the `smg` library and are moving from inline `#[cfg(test)] mod tests` blocks under `src/` to files under `model_gateway/tests/unit/`, one folder at a time; `model_gateway/tests/unit/MOVING.md` marks the move, and the `unit-test-layout` pre-commit hook (`scripts/check_unit_test_layout.py`) checks the layout. A moved test module is a file under `tests/unit/` that its source file declares with a test-gated `#[path]` pointer; a source file whose tests have not moved yet still holds its inline block. New and moved unit tests go under `tests/unit/`, not under `src/`.
 
-Integration tests are the `smg-gateway-tests` package in `model_gateway/integration/`: each top-level `.rs` file in `model_gateway/integration/tests/` is a separate test binary, and `api_tests.rs`, `reliability_tests.rs`, `routing_tests.rs`, and `security_tests.rs` each pull in the matching subdirectory. The helpers the test binaries share — mock workers, app builders, launch helpers — are the `smg-test-harness` crate in `model_gateway/test_harness/`, which test binaries import as `common`.
+Integration tests are the `smg-gateway-tests` package in `model_gateway/integration/`: each top-level `.rs` file in `model_gateway/integration/tests/` is a separate test binary, and a binary named for a subdirectory — `routing_tests.rs` for `tests/routing/`, `api_tests.rs` for `tests/api/`, and so on — pulls that subdirectory's test files in. The helpers the test binaries share — mock workers, app builders, launch helpers — are the `smg-test-harness` crate in `model_gateway/test_harness/`, which test binaries import as `common`.
 
 ```bash
 # Everything (what `make test` and CI run)

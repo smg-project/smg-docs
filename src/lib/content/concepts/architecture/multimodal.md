@@ -288,7 +288,9 @@ vLLM and TokenSpeed take several modalities in one request, such as images and v
 
 ### Decoding
 
-SMG decodes video on the gateway. The default build runs `ffprobe` and `ffmpeg`, which must be on the gateway's `PATH`; without them a video request fails with `ffmpeg executable not found`. Builds with the `opencv-video` feature decode with OpenCV first and fall back to ffmpeg. The SMG container image is built with `opencv-video` and ships ffmpeg; the PyPI wheels are built without `opencv-video`.
+SMG decodes video on the gateway. The default build decodes with the `ffmpeg` executable, which must be on the gateway's `PATH`. `ffprobe` is optional: SMG probes clip metadata with it when present, and a gateway with ffmpeg alone decodes every clip. Builds with the `opencv-video` feature decode with OpenCV first and fall back to ffmpeg. The SMG container image is built with `opencv-video` and ships ffmpeg; the PyPI wheels are built without `opencv-video`.
+
+A gateway that cannot decode video at all — no working ffmpeg on `PATH` in a build without `opencv-video`, or `SMG_VIDEO_DECODE_BACKEND` naming a backend it cannot run — still starts and serves everything else, logging one startup warning that names the gap. A request carrying a video part the router would preprocess is refused with 400 `invalid_multimodal_request` before any of the request's media is fetched or decoded, and the error message names the same gap (for example `ffmpeg executable not found; install ffmpeg to decode video_url inputs`). Images and audio are unaffected, as are video references forwarded to a worker that processes media itself (see [Where Media Is Processed](#where-media-is-processed)). The decoder check runs once per process, so installing ffmpeg while the gateway runs takes effect at the next start.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
@@ -407,7 +409,7 @@ Multimodal errors use the standard error body (`{"error": {"type": ..., "code": 
 | Status | Code | Cause |
 |--------|------|-------|
 | 400 | `unsupported_content_part` | A content part type the gRPC path does not know; a media part in an assistant message; a media part in a system, developer, or root message the chat template renders as text alone; or, on SGLang EPD's prepared-input path, a media part anywhere but a user or tool message (see [Request Flow](#request-flow)) |
-| 400 | `invalid_multimodal_request` | The model does not take the modality, the request has too many items, or the model has no multimodal processor under `--mm-processing router` (the other modes may send its media to a worker that processes media itself — see [Request Flow](#request-flow)); an over-limit refusal names the limit and what set it (for example `the request carries 11 image items, above this model's limit of 10 (--mm-per-request-image-limit)`) |
+| 400 | `invalid_multimodal_request` | The model does not take the modality, the request has too many items, the request carries a video part the gateway would decode but cannot (see [Decoding](#decoding)), or the model has no multimodal processor under `--mm-processing router` (the other modes may send its media to a worker that processes media itself — see [Request Flow](#request-flow)); an over-limit refusal names the limit and what set it (for example `the request carries 11 image items, above this model's limit of 10 (--mm-per-request-image-limit)`) |
 | 400 | `multimodal_prompt_contract_mismatch` | The rendered prompt does not hold exactly one anchor per media item: a chat template that drops media, or a literal anchor token in user text |
 | 400 | `media_fetch_failed` | The request's own media failed: a URL that cannot be parsed or resolved, a host that refuses the connection, an origin 4xx, a malformed `data:` URL, a payload that is not the media it claims to be, a clip too short for the model's video sampling (see [Frame Sampling](#frame-sampling)), or an invalid `fps` or `max_long_side_pixel` |
 | 400 | `media_too_large` | The media is over a size cap: its encoded bytes, its decoded bytes, a MiniMax-M3 image's planned size over the pixel budget, or the image decoder's own limits (see [Sizes and Timeouts](#sizes-and-timeouts)) |
@@ -420,7 +422,7 @@ Multimodal errors use the standard error body (`{"error": {"type": ..., "code": 
 | 400 | `media_ref_scheme_not_accepted` | Worker path: the selected worker does not fetch that URL scheme |
 | 413 | `multimodal_payload_too_large` | The request's media exceed the whole in-flight budget |
 | 429 | `multimodal_inflight_budget` | The in-flight budget stayed full for 2 seconds, or the queue waiting for it was full |
-| 500 | `multimodal_processing_failed` | The gateway's own failure: a decoder it cannot run (for example no ffmpeg on the gateway), a scratch file or decoder process that failed on the gateway's side, or a decode or preprocessing task that died |
+| 500 | `multimodal_processing_failed` | The gateway's own failure: an audio decoder it cannot run (for example `SMG_AUDIO_DECODE_BACKEND=ffmpeg` with no ffmpeg on the gateway), a scratch file or decoder process that failed on the gateway's side, or a decode or preprocessing task that died |
 | 502 | `media_fetch_failed` | The media's host failed for now: the fetch timed out, the origin answered 5xx, or the transfer broke |
 | 503 | `no_media_ref_capable_worker` | `--mm-processing worker`, and no worker of the model advertises a media processor |
 

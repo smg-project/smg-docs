@@ -83,6 +83,7 @@ A single `pre-commit install` installs all three hook types named in the reposit
 | `clippy` | commit (Rust files) | `cargo clippy --workspace --all-targets --all-features -- -D warnings`, which needs OpenCV |
 | `ruff`, `ruff-format` | commit (Python files) | Python lint with `--fix`, and formatting |
 | `codespell` and file-hygiene hooks | commit | Spelling, trailing whitespace, final newlines, YAML and TOML syntax, merge-conflict markers, private keys, and large files; `no-commit-to-branch` blocks commits on `main` |
+| `unit-test-layout` | commit (Rust and TOML files) | `scripts/check_unit_test_layout.py`: every `.rs` file under a package's `tests/` folder is built by some target, and in a package that holds a `tests/unit/` folder, unit tests stand there rather than under `src/` (tests not yet moved are allowed while the package's `tests/unit/MOVING.md` exists — see [Rust Unit and Integration Tests](#rust-unit-and-integration-tests)) |
 | `dco-check` | commit message | A `Signed-off-by` line that exactly matches your `git config` `user.name` and `user.email` |
 | `no-ai-co-author` | commit message | No `Co-authored-by` or `Signed-off-by` lines naming Claude or `noreply@anthropic.com` |
 | `branch-name-check` | push | `<type>/<description>` or `<username>/<description>`, lowercase, with one or more `/`-separated segments after the first; a `dependabot/` branch keeps the tool's own case |
@@ -159,8 +160,8 @@ Features of the `smg` package (`model_gateway/Cargo.toml`):
 | `mm-rdma` | no | The real NIXL transport for multimodal pixel RDMA; without it the gateway compiles a no-op stub |
 | `jemalloc-profiling` | no | Builds jemalloc with heap-profiling support |
 | `vendored-openssl` | no | Builds OpenSSL from source instead of linking the system library; `make python-build` uses it for wheels |
-| `tokenizers-v1` | no | Encode acceleration only: supported BPE tokenizers encode through the `tokenizers` 1.0 release candidate's pipeline; decoding and streaming are identical in every build. A tokenizer the pipeline declines falls back to the tokenizer crate's direct byte-level encoder, then to `tokenizers` 0.23 — the only encode paths in a build without this feature. The `Bellwether Fixtures` CI workflow runs its `bellwether_*` tests with this feature (see [Bellwether Fixture Tests](#bellwether-fixture-tests)) |
-| `test-util` | no | A client-injection seam for the crate's own Kubernetes discovery tests. The crate's test targets turn it on automatically; production builds never do |
+| `tokenizers-v1` | no | Encode acceleration only: supported BPE tokenizers encode through the `tokenizers` 1.0 release candidate's pipeline; decoding and streaming are identical in every build. A tokenizer the pipeline declines falls back to the tokenizer crate's direct byte-level encoder, then to `tokenizers` 0.23 — the only encode paths in a build without this feature. CI covers the feature in the tokenizer shard of the `rust-tests` job, which runs the tokenizer crate's tests with it |
+| `test-util` | no | Test and benchmark seams for the gateway's out-of-package tests: exposes the library's test-gated helpers and turns on the worker, service-discovery, and Grand Central crates' test support. `smg-gateway-tests`, `smg-test-harness`, and the benchmarks that require it enable it; production builds never do |
 
 The provider routers live in `crates/external_router` and are compiled per provider (smg-project/smg#2449). IGW mode registers every router the build contains. To build a gateway for self-hosted engines only:
 
@@ -212,7 +213,8 @@ smg/
 │   │   ├── rl_adapter.rs       # Glue to the RL control plane (crates/rl)
 │   │   └── version.rs          # Version information
 │   ├── test_harness/           # smg-test-harness: mock workers, app builders, and launch helpers for the integration tests
-│   ├── tests/                  # Integration tests
+│   ├── tests/unit/             # Unit tests moved out of src/; a source file declares its moved tests with a #[cfg(test)] #[path] pointer
+│   ├── integration/            # smg-gateway-tests: the gateway's integration tests
 │   └── benches/                # Criterion benchmarks
 ├── crates/                     # Library crates (directory: package name)
 │   ├── auth/                   # smg-auth: control-plane authentication and authorization
@@ -314,16 +316,18 @@ After clippy, the same CI job, `rust-lint (all-features)`, builds the workspace'
 RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --all-features
 ```
 
-CI also lints two reduced builds, so code that only one provider router uses cannot hide behind the default feature set:
+CI also lints two reduced builds, so code that only one provider router uses cannot hide behind the default feature set. Each leg lints the `smg-gateway-tests` integration-test package too; its features mirror the gateway's, so the `smg-gateway-tests/*` spellings select the same reduced set for the test code:
 
 ```bash
 # Self-hosted-only build (no provider routers)
-cargo clippy -p smg -p smg-external-router --no-default-features \
-  --features smg/grpc-client,smg/jemalloc-stats --all-targets -- -D warnings
+cargo clippy -p smg -p smg-gateway-tests -p smg-external-router --no-default-features \
+  --features smg/grpc-client,smg/jemalloc-stats,smg-gateway-tests/grpc-client,smg-gateway-tests/jemalloc-stats \
+  --all-targets -- -D warnings
 
 # Anthropic-only build
-cargo clippy -p smg -p smg-external-router --no-default-features \
-  --features smg/grpc-client,smg/jemalloc-stats,smg/provider-anthropic --all-targets -- -D warnings
+cargo clippy -p smg -p smg-gateway-tests -p smg-external-router --no-default-features \
+  --features smg/grpc-client,smg/jemalloc-stats,smg/provider-anthropic,smg-gateway-tests/grpc-client,smg-gateway-tests/jemalloc-stats,smg-gateway-tests/provider-anthropic \
+  --all-targets -- -D warnings
 ```
 
 Clippy runs with `-D warnings`, so every workspace lint set to `warn` fails CI too; see [Code Style](code-style.md#linting).
@@ -372,7 +376,9 @@ git push --force-with-lease
 
 ### Rust Unit and Integration Tests
 
-Unit tests sit next to the code in `#[cfg(test)] mod tests` blocks. Integration tests live in `model_gateway/tests/`: each top-level `.rs` file there is a separate test binary, and `api_tests.rs`, `reliability_tests.rs`, `routing_tests.rs`, and `security_tests.rs` each pull in the matching subdirectory. The helpers the test binaries share — mock workers, app builders, launch helpers — are the `smg-test-harness` crate in `model_gateway/test_harness/`, which test binaries import as `common`.
+The gateway's unit tests compile into the `smg` library and are moving from inline `#[cfg(test)] mod tests` blocks under `src/` to files under `model_gateway/tests/unit/`, one folder at a time; `model_gateway/tests/unit/MOVING.md` marks the move, and the `unit-test-layout` pre-commit hook (`scripts/check_unit_test_layout.py`) checks the layout. A moved test module is a file under `tests/unit/` that its source file declares with a test-gated `#[path]` pointer; a source file whose tests have not moved yet still holds its inline block. New and moved unit tests go under `tests/unit/`, not under `src/`.
+
+Integration tests are the `smg-gateway-tests` package in `model_gateway/integration/`: each top-level `.rs` file in `model_gateway/integration/tests/` is a separate test binary, and a binary named for a subdirectory — `routing_tests.rs` for `tests/routing/`, `api_tests.rs` for `tests/api/`, and so on — pulls that subdirectory's test files in. The helpers the test binaries share — mock workers, app builders, launch helpers — are the `smg-test-harness` crate in `model_gateway/test_harness/`, which test binaries import as `common`.
 
 ```bash
 # Everything (what `make test` and CI run)
@@ -381,37 +387,42 @@ cargo test
 # The gateway's unit tests only
 cargo test --locked -p smg --lib
 
-# One integration test binary: routing_tests.rs and tests/routing/
-cargo test --locked -p smg --test routing_tests
+# One integration test binary: integration/tests/routing_tests.rs and integration/tests/routing/
+cargo test --locked -p smg-gateway-tests --test routing_tests
 
-# Tests whose names contain a string, with their output shown
-cargo test --locked -p smg round_robin -- --nocapture
+# The gateway's tests whose names contain a string, with their output shown
+cargo test --locked -p smg -p smg-gateway-tests round_robin -- --nocapture
 ```
 
-A unit test, from `model_gateway/src/policies/round_robin.rs` (abridged):
+For a unit test, the source file ends with the pointer that declares its test module:
 
 ```rust
+// model_gateway/src/policies/round_robin.rs
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::policies::test_support::make_workers;
+#[path = "../../tests/unit/policies/round_robin/tests.rs"]
+mod tests;
+```
 
-    #[test]
-    fn test_round_robin_selection() {
-        let policy = RoundRobinPolicy::new();
-        let workers = make_workers(&["http://w1:8000", "http://w2:8000", "http://w3:8000"]);
+and the tests live in that file, where `super::*` is the module under test — from `model_gateway/tests/unit/policies/round_robin/tests.rs` (abridged):
 
-        // Should select workers in order: 0, 1, 2, 0, 1, 2, ...
-        let info = SelectWorkerInfo::default();
-        assert_eq!(policy.select_worker(&workers, &info), Some(0));
-        assert_eq!(policy.select_worker(&workers, &info), Some(1));
-        assert_eq!(policy.select_worker(&workers, &info), Some(2));
-        assert_eq!(policy.select_worker(&workers, &info), Some(0));
-    }
+```rust
+use super::*;
+use crate::policies::test_support::make_workers;
+
+#[test]
+fn test_round_robin_selection() {
+    let policy = RoundRobinPolicy::new();
+    let workers = make_workers(&["http://w1:8000", "http://w2:8000", "http://w3:8000"]);
+
+    let info = SelectWorkerInfo::default();
+    assert_eq!(policy.select_worker(&workers, &info), Some(0));
+    assert_eq!(policy.select_worker(&workers, &info), Some(1));
+    assert_eq!(policy.select_worker(&workers, &info), Some(2));
+    assert_eq!(policy.select_worker(&workers, &info), Some(0));
 }
 ```
 
-An integration test drives the full router against in-process mock workers, from `model_gateway/tests/routing/load_balancing_test.rs` (abridged):
+An integration test drives the full router against in-process mock workers, from `model_gateway/integration/tests/routing/load_balancing_test.rs` (abridged):
 
 ```rust
 use crate::common::{AppTestContext, TestRouterConfig, TestWorkerConfig};
@@ -460,7 +471,7 @@ cargo test --locked -p smg-wasm
 
 ### Bellwether Fixture Tests
 
-The tests named `bellwether_*` in `crates/tokenizer/tests/`, `crates/symphony/tests/`, and `model_gateway/tests/` compare the tokenizer's encode and incremental decode, Symphony's output parsers, and the gateway's chat-template rendering with reference fixtures recorded by [bellwether](https://github.com/smg-project/bellwether): for each model at a pinned Hugging Face revision, what the checkpoint's own template and tokenizer produce. The tests are opt-in: without the `BELLWETHER_FIXTURES` environment variable each one prints a skip notice and passes, so a plain `cargo test` never exercises them.
+The tests named `bellwether_*` in `crates/tokenizer/tests/`, `crates/symphony/tests/`, and `model_gateway/integration/tests/` compare the tokenizer's encode and incremental decode, Symphony's output parsers, and the gateway's chat-template rendering with reference fixtures recorded by [bellwether](https://github.com/smg-project/bellwether): for each model at a pinned Hugging Face revision, what the checkpoint's own template and tokenizer produce. The tests are opt-in: without the `BELLWETHER_FIXTURES` environment variable each one prints a skip notice and passes, so a plain `cargo test` never exercises them.
 
 The same tree also holds an oracle for the response-template crate: its `patterns/` directory records what Python's `regex` module gives for the patterns that public response templates write, and tests in the crate's unit-test target and its `layout` integration test check the crate's lowering to Symphony against those recordings. The tests that read the oracle skip with a notice when `BELLWETHER_FIXTURES` is unset, like the `bellwether_*` tests.
 
@@ -468,7 +479,7 @@ CI runs all of these tests in the `Bellwether Fixtures` workflow when a PR touch
 
 To reproduce the lane locally, check out bellwether at the pinned commit and unpack the fixture tree with [uv](https://docs.astral.sh/uv/); bellwether is public, so no token is needed. The unpack step fetches the compressed sets through [Git LFS](https://git-lfs.com/), so install `git-lfs` and run `git lfs install` once first.
 
-CI runs the `bellwether_*` tests with the `smg/tokenizers-v1` feature (see [Cargo Features](#cargo-features)), so pass it too — without it, the BPE tokenizers the feature accelerates take a different encode path than the one CI tests.
+CI runs the `bellwether_*` tests with the default feature set, the one production builds ship, so the recorded prompts check the encode path a default build uses; run them the same way. The opt-in `tokenizers-v1` encode pipeline is covered separately, by the tokenizer shard of the `rust-tests` job (see [Cargo Features](#cargo-features)).
 
 CI also sets `SOURCE_DATE_EPOCH` for the test step: some of the recorded templates write the day of the render into the prompt with `strftime_now`, so their reference prompts carry the day they were recorded. With the variable set (seconds since the Unix epoch), the gateway renders that instant instead of today — it reads the variable once, at the first render — so the comparison does not depend on the day the tests run. The value is noon UTC of the day the pinned fixtures' dated references were recorded, and it moves with the fixture pin; the current value is in the test step of `.github/workflows/bellwether-fixtures.yml`. `strftime_now` formats the instant in the machine's local time, and noon UTC falls on the recorded day in any zone west of UTC+12; in a zone at or past UTC+12, set `TZ=UTC` as well.
 
@@ -494,9 +505,9 @@ uv run --locked --project .bellwether bellwether unpack \
 export BELLWETHER_FIXTURES=$PWD/.bellwether/fixtures-plain
 export SOURCE_DATE_EPOCH=1791979200   # 2026-10-14 12:00 UTC
 
-# Run every bellwether_* test against the unpacked tree, with the feature CI enables
-cargo test --locked -p llm-tokenizer -p smg -p smg-symphony \
-  --features smg/tokenizers-v1 --test 'bellwether_*' -- --nocapture
+# Run every bellwether_* test against the unpacked tree
+cargo test --locked -p llm-tokenizer -p smg-gateway-tests -p smg-symphony \
+  --test 'bellwether_*' -- --nocapture
 
 # Run the response-template targets CI runs beside the bellwether_* tests:
 # the crate's unit tests and its layout test
@@ -504,7 +515,7 @@ cargo test --locked -p smg-response-template --features symphony \
   --lib --test layout -- --nocapture
 ```
 
-Keep the three packages in one `cargo test` invocation, as CI does, so every `bellwether_*` target builds with the same features (the `smg/tokenizers-v1` spelling also needs `smg` among the selected packages). The response-template targets run in a separate invocation, as in CI: the crate builds with its own `symphony` feature, which compiles the lowering the oracle tests check.
+Keep the three packages in one `cargo test` invocation, as CI does, so every `bellwether_*` target builds with the same features. The response-template targets run in a separate invocation, as in CI: the crate builds with its own `symphony` feature, which compiles the lowering the oracle tests check.
 
 On the first run the tests download each model's tokenizer files from Hugging Face into the gitignored `.tokenizer_cache/bellwether/`.
 
@@ -614,7 +625,9 @@ Criterion benchmarks live in `model_gateway/benches/` and in a few crates, such 
 
 ```bash
 cargo bench --locked --bench manual_policy_benchmark
-cargo bench --locked --bench stream_state_machines
+
+# Benches built on the gateway's test seams require its test-util feature
+cargo bench --locked -p smg --features test-util --bench stream_state_machines
 ```
 
 When a PR touches benchmarked code, the matching `benchmark-*` workflow gates it: it builds the benchmark from the PR and from its base branch, runs the two binaries interleaved on the same runner, compares their results id by id through `scripts/bench_gate.py` against the thresholds in `.github/bench-gates/`, and fails when a benchmark regresses past its threshold. There is no separate tool-parser benchmark; a change under `crates/tool_parser/src/` triggers the stream-state-machines workflow, whose benchmarks exercise the gateway's per-token stream paths, parsers included.
@@ -639,14 +652,14 @@ Routing policies implement the `LoadBalancingPolicy` trait from `model_gateway/s
 
 | Step | File | Change |
 |------|------|--------|
-| 1 | `model_gateway/src/policies/<name>.rs` | Implement `LoadBalancingPolicy`, with unit tests |
+| 1 | `model_gateway/src/policies/<name>.rs` | Implement `LoadBalancingPolicy`, with unit tests in `model_gateway/tests/unit/policies/<name>/tests.rs`, declared by a `#[path]` pointer (see [Rust Unit and Integration Tests](#rust-unit-and-integration-tests)) |
 | 2 | `model_gateway/src/policies/mod.rs` | `mod <name>;` and a `pub use` |
 | 3 | `model_gateway/src/config/types.rs` | A `PolicyConfig` variant with its serialized name and options |
 | 4 | `model_gateway/src/policies/factory.rs` | Construct it in `PolicyFactory::create_from_config` and `create_by_name` |
 | 5 | `model_gateway/src/cli/mod.rs` | Add the name to the `--policy` value list (and to `--prefill-policy`/`--decode-policy` if it applies to PD) |
 | 6 | `model_gateway/src/cli/configure.rs` | Map it in `parse_policy` |
 | 7 | `bindings/python/src/lib.rs`, `bindings/python/src/smg/router.py`, `bindings/python/src/smg/router_args.py` | Mirror it in `PolicyType` and its config conversion, the `policy_from_str` map, and the CLI choices, then run `make python-dev` |
-| 8 | `model_gateway/tests/routing/` | An integration test through the router |
+| 8 | `model_gateway/integration/tests/routing/` | An integration test through the router |
 | 9 | smg-docs | The [configuration reference](../reference/configuration.md) and [load balancing](../concepts/routing/load-balancing.md) pages |
 
 The trait requires `select_worker`, `name`, and `as_any`; every other method has a default. The state hooks (`on_request_complete`, `set_load_receiver`, `remove_worker`, `reconcile_in_flight`, and `reset`) default to no-ops, and the capability predicates (`needs_request_text`, `needs_backend_loads`, `needs_kv_events`, `balances_load_against_affinity`, `routes_by_session_key`, and `honors_routing_key`) answer `false`. `hears_request_complete` answers `true`, and `select_worker_bounded` and `needs_request_text_with_tokens` delegate to `select_worker` and `needs_request_text`. A stateful or load-aware policy overrides the ones it uses. An illustrative skeleton:

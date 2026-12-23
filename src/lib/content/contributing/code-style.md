@@ -154,11 +154,9 @@ Don't write "leg" for any of these in code, comments, test names, or log lines â
 
 ### Module Structure
 
-Order a module's items the same way throughout: imports, constants, types, inherent `impl` blocks, trait implementations, and tests last. From `model_gateway/src/policies/round_robin.rs` (abridged):
+Order a module's items the same way throughout: imports, constants, types, inherent `impl` blocks, trait implementations, and the test module last. From `model_gateway/src/policies/round_robin.rs` (abridged):
 
 ```rust
-//! Round-robin load balancing policy
-
 // 1. Imports, grouped by rustfmt (see Formatting)
 use dashmap::DashMap;
 use smg_worker::identity::basic::Worker;
@@ -183,15 +181,13 @@ impl RoundRobinPolicy {
 
 // 5. Trait implementations
 impl LoadBalancingPolicy for RoundRobinPolicy {
-    // select_worker, name, reset, as_any
+    // select_worker, hears_request_complete, name, reset, as_any
 }
 
-// 6. Tests
+// 6. Tests: a pointer to the module's file under tests/unit (see Test Organization)
 #[cfg(test)]
-mod tests {
-    use super::*;
-    // ...
-}
+#[path = "../../tests/unit/policies/round_robin/tests.rs"]
+mod tests;
 ```
 
 ---
@@ -249,14 +245,22 @@ fn process() -> Result<Response> {
 
 ### Error Context
 
-Where a module uses `anyhow`, attach context with `with_context`, so the message is only formatted on the error path. From `model_gateway/src/routers/grpc/multimodal/config.rs`:
+Where a module uses `anyhow`, attach context with `with_context`, so the message is only formatted on the error path. The context value need not be a plain string: a named `Display` type works too, and lets callers downcast to tell classes of failure apart. From `model_gateway/src/routers/grpc/multimodal/config.rs`, where `DeploymentFault` marks the failure as the deployment's own rather than the request's:
 
 ```rust
 let config: serde_json::Value = std::fs::read_to_string(&config_path)
-    .with_context(|| format!("Failed to read config.json at {}", config_path.display()))
+    .with_context(|| {
+        DeploymentFault(format!(
+            "Failed to read config.json at {}",
+            config_path.display()
+        ))
+    })
     .and_then(|s| {
         serde_json::from_str(&s).with_context(|| {
-            format!("Failed to parse config.json at {}", config_path.display())
+            DeploymentFault(format!(
+                "Failed to parse config.json at {}",
+                config_path.display()
+            ))
         })
     })?;
 ```
@@ -295,17 +299,18 @@ Start each public module with a `//!` comment that says what it does and, when i
 
 ### Function Documentation
 
-Document public items with `///`, adding sections such as `# Arguments` or `# Errors` when they help. From the `LoadBalancingPolicy` trait in `model_gateway/src/policies/mod.rs` (abridged):
+Document public items with `///`, adding sections such as `# Arguments` or `# Errors` when they help. From the `VisionPreProcessor` trait in `crates/multimodal/src/vision/processor.rs` (abridged):
 
 ```rust
-/// Select a single worker from the available workers
+/// Calculate the number of vision tokens for a given image size.
 ///
-/// This is used for regular routing mode where requests go to a single worker.
+/// This is used to determine how many placeholder tokens to insert
+/// in the text input before the image has been fully processed.
 ///
 /// # Arguments
-/// * `workers` - Available workers to select from
-/// * `info` - Additional information for routing decisions
-fn select_worker(&self, workers: &[Arc<dyn Worker>], info: &SelectWorkerInfo) -> Option<usize>;
+/// * `width` - Image width after preprocessing
+/// * `height` - Image height after preprocessing
+fn calculate_num_tokens(&self, width: u32, height: u32) -> Result<usize, TransformError>;
 ```
 
 ### Inline Comments
@@ -332,20 +337,30 @@ let timeout = Duration::from_secs(30);
 
 ### Test Organization
 
-Unit tests live in a `#[cfg(test)] mod tests` block at the bottom of the file they test. Integration tests group related cases in nested modules. From `model_gateway/tests/routing/load_balancing_test.rs`:
+In a package that holds a `tests/unit/` folder, a unit-test module is a file under `tests/unit/` mirroring the source file's path, and the source file ends with a test-gated pointer to it (`scripts/check_unit_test_layout.py` checks the layout and tells you the right path). From `model_gateway/src/policies/round_robin.rs`:
+
+```rust
+#[cfg(test)]
+#[path = "../../tests/unit/policies/round_robin/tests.rs"]
+mod tests;
+```
+
+The gateway package is mid-move (marked by `model_gateway/tests/unit/MOVING.md`): source files whose tests have not moved yet still hold an inline `#[cfg(test)] mod tests` block at the bottom. New and moved unit tests go under `tests/unit/`.
+
+In a package without a `tests/unit/` folder, unit tests live in an inline `#[cfg(test)] mod tests` block at the bottom of the file they test.
+
+Integration tests group related cases in nested modules. From `model_gateway/integration/tests/routing/load_balancing_test.rs` (abridged):
 
 ```rust
 #[cfg(test)]
 mod round_robin_tests {
     use super::*;
 
-    /// Test that round robin distributes requests evenly across workers
     #[tokio::test]
     async fn test_round_robin_distribution() {
         // ...
     }
 
-    /// Test round robin with one worker failing
     #[tokio::test]
     async fn test_round_robin_with_failing_worker() {
         // ...
@@ -355,7 +370,7 @@ mod round_robin_tests {
 
 ### Test Naming
 
-Name tests after the behavior they check. From `model_gateway/src/policies/round_robin.rs`:
+Name tests after the behavior they check. From `model_gateway/tests/unit/policies/round_robin/tests.rs`:
 
 ```rust
 #[test]
@@ -378,7 +393,7 @@ fn test1() {}
 Prefer `assert_eq!` with a message that states the expectation:
 
 ```rust
-// Good (model_gateway/tests/routing/load_balancing_test.rs)
+// Good (model_gateway/integration/tests/routing/load_balancing_test.rs)
 assert_eq!(
     success_count, num_requests,
     "All requests should succeed with round robin"

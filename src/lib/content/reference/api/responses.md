@@ -417,7 +417,7 @@ tool's place: `Invalid 'tools[1].name': empty string. Expected a string with min
 length 1, but got an empty string instead.` The index counts every declared tool,
 built-in types included; a namespace member's place is inside its namespace
 (`tools[1].tools[0].name`). Tools declared inline in an `additional_tools` input item
-are checked the same way, with `param` `input` and the place named
+are checked the same way, with `param` `input` and the place
 `input[i].tools[j].name`.
 
 **Function tools:**

@@ -161,7 +161,7 @@ Features of the `smg` package (`model_gateway/Cargo.toml`):
 | `jemalloc-profiling` | no | Builds jemalloc with heap-profiling support |
 | `vendored-openssl` | no | Builds OpenSSL from source instead of linking the system library; `make python-build` uses it for wheels |
 | `tokenizers-v1` | no | Encode acceleration only: supported BPE tokenizers encode through the `tokenizers` 1.0 release candidate's pipeline; decoding and streaming are identical in every build. A tokenizer the pipeline declines falls back to the tokenizer crate's direct byte-level encoder, then to `tokenizers` 0.23 — the only encode paths in a build without this feature. CI covers the feature in the tokenizer shard of the `rust-tests` job, which runs the tokenizer crate's tests with it |
-| `test-util` | no | A client-injection seam for the crate's own Kubernetes discovery tests. The crate's test targets turn it on automatically; production builds never do |
+| `test-util` | no | Test and benchmark seams for the gateway's out-of-package tests: exposes the library's test-gated helpers and turns on the worker, service-discovery, and Grand Central crates' test support. `smg-gateway-tests`, `smg-test-harness`, and the benchmarks that require it enable it; production builds never do |
 
 The provider routers live in `crates/external_router` and are compiled per provider (smg-project/smg#2449). IGW mode registers every router the build contains. To build a gateway for self-hosted engines only:
 
@@ -316,16 +316,18 @@ After clippy, the same CI job, `rust-lint (all-features)`, builds the workspace'
 RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --all-features
 ```
 
-CI also lints two reduced builds, so code that only one provider router uses cannot hide behind the default feature set:
+CI also lints two reduced builds, so code that only one provider router uses cannot hide behind the default feature set. Each leg lints the `smg-gateway-tests` integration-test package too; its features mirror the gateway's, so the `smg-gateway-tests/*` spellings select the same reduced set for the test code:
 
 ```bash
 # Self-hosted-only build (no provider routers)
-cargo clippy -p smg -p smg-external-router --no-default-features \
-  --features smg/grpc-client,smg/jemalloc-stats --all-targets -- -D warnings
+cargo clippy -p smg -p smg-gateway-tests -p smg-external-router --no-default-features \
+  --features smg/grpc-client,smg/jemalloc-stats,smg-gateway-tests/grpc-client,smg-gateway-tests/jemalloc-stats \
+  --all-targets -- -D warnings
 
 # Anthropic-only build
-cargo clippy -p smg -p smg-external-router --no-default-features \
-  --features smg/grpc-client,smg/jemalloc-stats,smg/provider-anthropic --all-targets -- -D warnings
+cargo clippy -p smg -p smg-gateway-tests -p smg-external-router --no-default-features \
+  --features smg/grpc-client,smg/jemalloc-stats,smg/provider-anthropic,smg-gateway-tests/grpc-client,smg-gateway-tests/jemalloc-stats,smg-gateway-tests/provider-anthropic \
+  --all-targets -- -D warnings
 ```
 
 Clippy runs with `-D warnings`, so every workspace lint set to `warn` fails CI too; see [Code Style](code-style.md#linting).
@@ -623,7 +625,9 @@ Criterion benchmarks live in `model_gateway/benches/` and in a few crates, such 
 
 ```bash
 cargo bench --locked --bench manual_policy_benchmark
-cargo bench --locked --bench stream_state_machines
+
+# Benches built on the gateway's test seams require its test-util feature
+cargo bench --locked -p smg --features test-util --bench stream_state_machines
 ```
 
 When a PR touches benchmarked code, the matching `benchmark-*` workflow gates it: it builds the benchmark from the PR and from its base branch, runs the two binaries interleaved on the same runner, compares their results id by id through `scripts/bench_gate.py` against the thresholds in `.github/bench-gates/`, and fails when a benchmark regresses past its threshold. There is no separate tool-parser benchmark; a change under `crates/tool_parser/src/` triggers the stream-state-machines workflow, whose benchmarks exercise the gateway's per-token stream paths, parsers included.

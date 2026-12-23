@@ -86,6 +86,19 @@ If the call fails or returns no models, the worker isn't registered. Without any
 
 In IGW mode, SMG routes requests to external workers by model, so a worker without a model list adds no routable model and draws no traffic by itself. The worker still accepts any model: once another external worker lists the requested model, the provider router serving that request can select the keyless worker when it is the least loaded. Under `--backend`, such a worker accepts any model, and callers send their own key.
 
+### On a model miss
+
+When a request names a model no worker lists, SMG refreshes the healthy external workers' model lists and looks again before refusing; the warning under [API Key Handling](#api-key-handling) says which workers are asked and with whose key. The refresh waits at most 5 seconds for the listings.
+
+Whether the miss is confirmed depends only on the workers eligible for the request: the healthy external workers that match its worker type and connection mode, are [realtime-capable](multiple-workers.md#realtime-capable-workers) when the request needs it, and belong to a provider the serving router takes. The refusal states the result:
+
+- **`404` `model_not_found`** — the miss is confirmed: every eligible worker returned its model list, and the eligible set kept its members and readiness through the refresh.
+- **`503` `model_inventory_unavailable`**, message `Model discovery was incomplete. Retry the request.` — the miss is unconfirmed and the request is safe to retry: an eligible worker's `/v1/models` call failed, timed out, or listed an entry SMG could not parse, or the eligible set changed while the refresh ran (a worker was replaced or demoted, or became healthy and joined the set).
+
+A failed or silent listing from a worker the request could not use — an external worker without the `realtime` label on a realtime request, for example — does not make the miss unconfirmed, and neither does an unrelated worker joining or a worker staying unhealthy throughout: the answer stays `404`.
+
+When workers do list the model but none can currently take the request, that is not a miss: the answer is the separate `503` `service_unavailable`, message `All workers for model '…' are temporarily unavailable`.
+
 ### `GET /v1/models`
 
 SMG supports fan-out model discovery across the registered external workers of the caller's API family. The `anthropic-version` header selects the family: a request carrying it reaches the Anthropic providers alone, and every other request reaches the OpenAI-compatible providers — OpenAI, xAI, custom providers, and external workers that name no provider. A worker's provider is the `provider` its spec declares, else the provider recognized from its URL host. A Gemini worker belongs to neither family and is never asked on this route.
@@ -132,7 +145,7 @@ How the two combine depends on the router:
 
     When a provider router finds no worker for a requested model, it also refreshes the model lists of its own family's healthy external workers with the caller's `Authorization` token before it answers. Unlike the `GET /v1/models` fan-out, that refresh reads only the `provider` a worker's spec declares, never its URL, so a worker that declares no provider is refreshed by the OpenAI-compatible router even when its URL names another provider.
 
-    No other model-list refresh carries a caller's token. When a request outside the provider routers finds no worker for its model — a realtime request routed to the gateway's self-hosted workers, for example — SMG refreshes every healthy external worker's model list with each worker's own stored key; a worker registered without a key is asked with no credential.
+    No other model-list refresh carries a caller's token. When a request outside the provider routers finds no worker for its model — a realtime request routed to the gateway's self-hosted workers, for example — SMG refreshes every healthy external worker's model list with each worker's own stored key; a worker registered without a key is asked with no credential. Whichever refresh runs, [On a model miss](#on-a-model-miss) describes the answer that follows it.
 
     Register only providers you trust with your callers' keys.
 

@@ -845,7 +845,7 @@ Each table section takes:
 | `extra_columns` | Map from an additional column's name to its definition: a required `sql_type` and an optional `default_value`. Oracle and PostgreSQL include extra columns in the tables they create and name every one of them in each `INSERT`; the written value comes from a [storage hook's](../concepts/extensibility/wasm-plugins.md#storage-hooks) `before()` when it supplies one, else from `default_value`, else `NULL`. Values are bound as text (a non-string YAML value is written as its JSON text). The columns are created only together with a new table: on an existing table, add a matching column by hand, or writes to the table fail. |
 | `skip_columns` | List of logical column names to leave out: a skipped column is neither written nor read. A primary-key column cannot be skipped, and `conversation_item_links` refuses every skip — the links table keeps all of its columns. |
 
-Each table has a fixed set of logical columns, which are also its default physical names. A `skip_columns` entry must be one of them; a `columns` key remaps one of them, and a key that names anything else passes validation but changes nothing:
+Each table has a fixed set of logical columns, which are also its default physical names. A `skip_columns` entry must be one of them; a `columns` key remaps one of them, and a `columns` key that names anything else passes validation but changes nothing:
 
 | Table | Logical columns (primary key in bold) |
 |-------|---------------------------------------|

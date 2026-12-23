@@ -95,7 +95,9 @@ Whether the miss is confirmed depends only on the workers eligible for the reque
 - **`404` `model_not_found`** — the miss is confirmed: every eligible worker returned its model list, and the eligible set kept its members and readiness through the refresh.
 - **`503` `model_inventory_unavailable`**, message `Model discovery was incomplete. Retry the request.` — the miss is unconfirmed and the request is safe to retry: an eligible worker's `/v1/models` call failed, timed out, or listed an entry SMG could not parse, or the eligible set changed while the refresh ran — a worker was replaced or demoted, or became healthy and joined the set.
 
-A failed or silent listing from a worker the request could not use — an external worker without the `realtime` label on a realtime request, for example — does not make the miss unconfirmed, and neither does an unrelated worker joining or a worker staying unhealthy throughout: the answer stays `404`. When workers do list the model but none can currently take the request, the answer is the separate `503` `service_unavailable`: `All workers for model '…' are temporarily unavailable`.
+A failed or silent listing from a worker the request could not use — an external worker without the `realtime` label on a realtime request, for example — does not make the miss unconfirmed, and neither does an unrelated worker joining or a worker staying unhealthy throughout: the answer stays `404`.
+
+When workers do list the model but none can currently take the request, that is not a miss: the answer is the separate `503` `service_unavailable`, message `All workers for model '…' are temporarily unavailable`.
 
 ### `GET /v1/models`
 
@@ -143,7 +145,7 @@ How the two combine depends on the router:
 
     When a provider router finds no worker for a requested model, it also refreshes the model lists of its own family's healthy external workers with the caller's `Authorization` token before it answers. Unlike the `GET /v1/models` fan-out, that refresh reads only the `provider` a worker's spec declares, never its URL, so a worker that declares no provider is refreshed by the OpenAI-compatible router even when its URL names another provider.
 
-    No other model-list refresh carries a caller's token. When a request outside the provider routers finds no worker for its model — a realtime request routed to the gateway's self-hosted workers, for example — SMG refreshes every healthy external worker's model list with each worker's own stored key; a worker registered without a key is asked with no credential. Either way, [On a model miss](#on-a-model-miss) describes the answer that follows the refresh.
+    No other model-list refresh carries a caller's token. When a request outside the provider routers finds no worker for its model — a realtime request routed to the gateway's self-hosted workers, for example — SMG refreshes every healthy external worker's model list with each worker's own stored key; a worker registered without a key is asked with no credential. Whichever refresh runs, [On a model miss](#on-a-model-miss) describes the answer that follows it.
 
     Register only providers you trust with your callers' keys.
 

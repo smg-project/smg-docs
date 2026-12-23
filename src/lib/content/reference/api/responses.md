@@ -411,7 +411,7 @@ agent messages as the user messages described above.
 ### Tool Configuration
 
 Every tool the model calls by name — a function, a custom tool, a namespace, and each of
-a namespace's members — must declare a non-empty `name`. An empty name is refused with
+its members — must declare a non-empty `name`. An empty name is refused with
 `400` `empty_string` and `param` `tools`, the message naming the tool's place:
 `Invalid 'tools[1].name': empty string. Expected a string with minimum length 1, but got
 an empty string instead.` The index counts every declared tool, built-in types included;

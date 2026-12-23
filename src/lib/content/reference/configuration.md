@@ -831,7 +831,7 @@ conversations:
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `owner` | unset | Schema owner: Oracle and PostgreSQL qualify every table name as `owner."table"`; Redis prefixes every key with `owner:`. |
+| `owner` | unset | Schema owner: Oracle and PostgreSQL qualify every history table name as `owner."table"`; Redis prefixes every key with `owner:`. |
 | `version` | unset | Schema version the database is already at: migrations up to it count as already applied. See [Schema Migrations](#schema-migrations). |
 | `auto_migrate` | from `DB_AUTO_MIGRATE` | Apply pending migrations at startup; a value set here wins over the environment variable. See [Schema Migrations](#schema-migrations). |
 | `conversations`, `responses`, `conversation_items`, `conversation_item_links` | unset | One optional section per history table, each with the per-table keys below; an absent section keeps that table's default layout. |

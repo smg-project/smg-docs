@@ -213,7 +213,7 @@ smg/
 │   │   ├── rl_adapter.rs       # Glue to the RL control plane (crates/rl)
 │   │   └── version.rs          # Version information
 │   ├── test_harness/           # smg-test-harness: mock workers, app builders, and launch helpers for the integration tests
-│   ├── tests/unit/             # Unit tests moved out of src/, declared by #[cfg(test)] #[path] pointers in the source files
+│   ├── tests/unit/             # Unit tests moved out of src/; a source file declares its moved tests with a #[cfg(test)] #[path] pointer
 │   ├── integration/            # smg-gateway-tests: the gateway's integration tests
 │   └── benches/                # Criterion benchmarks
 ├── crates/                     # Library crates (directory: package name)
@@ -477,7 +477,7 @@ CI runs all of these tests in the `Bellwether Fixtures` workflow when a PR touch
 
 To reproduce the lane locally, check out bellwether at the pinned commit and unpack the fixture tree with [uv](https://docs.astral.sh/uv/); bellwether is public, so no token is needed. The unpack step fetches the compressed sets through [Git LFS](https://git-lfs.com/), so install `git-lfs` and run `git lfs install` once first.
 
-CI runs the `bellwether_*` tests with the default feature set, the one production builds ship, so the recorded prompts check the encode path a default build uses; run them the same way. The opt-in `tokenizers-v1` encode pipeline (see [Cargo Features](#cargo-features)) is covered separately, in the tokenizer shard of the `rust-tests` job, which runs the tokenizer crate's tests with the feature.
+CI runs the `bellwether_*` tests with the default feature set, the one production builds ship, so the recorded prompts check the encode path a default build uses; run them the same way. The opt-in `tokenizers-v1` encode pipeline is covered separately, by the tokenizer shard of the `rust-tests` job (see [Cargo Features](#cargo-features)).
 
 CI also sets `SOURCE_DATE_EPOCH` for the test step: some of the recorded templates write the day of the render into the prompt with `strftime_now`, so their reference prompts carry the day they were recorded. With the variable set (seconds since the Unix epoch), the gateway renders that instant instead of today — it reads the variable once, at the first render — so the comparison does not depend on the day the tests run. The value is noon UTC of the day the pinned fixtures' dated references were recorded, and it moves with the fixture pin; the current value is in the test step of `.github/workflows/bellwether-fixtures.yml`. `strftime_now` formats the instant in the machine's local time, and noon UTC falls on the recorded day in any zone west of UTC+12; in a zone at or past UTC+12, set `TZ=UTC` as well.
 

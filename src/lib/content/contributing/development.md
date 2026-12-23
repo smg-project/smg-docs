@@ -213,7 +213,7 @@ smg/
 │   │   ├── rl_adapter.rs       # Glue to the RL control plane (crates/rl)
 │   │   └── version.rs          # Version information
 │   ├── test_harness/           # smg-test-harness: mock workers, app builders, and launch helpers for the integration tests
-│   ├── tests/unit/             # Unit tests moved out of src/, each declared by a #[cfg(test)] #[path] pointer in its source file
+│   ├── tests/unit/             # Unit tests moved out of src/, declared by #[cfg(test)] #[path] pointers in the source files
 │   ├── integration/            # smg-gateway-tests: the gateway's integration tests
 │   └── benches/                # Criterion benchmarks
 ├── crates/                     # Library crates (directory: package name)

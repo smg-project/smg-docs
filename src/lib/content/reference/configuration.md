@@ -812,7 +812,7 @@ The in-memory history backend (the default when no database is configured) keeps
 
 ### Schema Config File
 
-The YAML file named by `--schema-config` remaps the history tables and columns of the `oracle`, `postgres`, and `redis` backends and carries the schema `owner` and the migration settings `version` and `auto_migrate`. A file that cannot be read or parsed fails startup with an error naming the path, whatever the backend; the settings themselves apply to — and are validated by — the Oracle, PostgreSQL, and Redis backends only.
+The YAML file named by `--schema-config` reshapes the history tables of the `oracle`, `postgres`, and `redis` backends — renaming tables and columns, declaring extra columns, and skipping columns — and carries the schema `owner` and the migration settings `version` and `auto_migrate`. A file that cannot be read or parsed fails startup with an error naming the path, whatever the backend; the settings themselves apply to — and are validated by — the Oracle, PostgreSQL, and Redis backends only.
 
 ```yaml
 owner: SMG_APP

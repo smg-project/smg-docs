@@ -243,7 +243,7 @@ Return the result in the next `user` message as a `tool_result` block whose `too
 When the conversation is sent back, every `tool_use` block's `input` must be a JSON object — the arguments the tool was called with. An object of any shape passes, `{}` included; a block whose `input` is any other JSON value (a string, an array, a number, a boolean, or `null`) is refused with `400` (`tool_use_input_not_an_object`) before routing, and the error message names the block and what it carries:
 
 ```text
-messages.1.content.0.tool_use.input: Input should be a valid dictionary (the tool_use block toolu_01A for get_weather carries a string)
+messages.1.content.0.tool_use.input: Input should be a valid dictionary (the tool_use block toolu_0b7e5f1c9a2d4e6f8a1b3c5d for get_weather carries a string)
 ```
 
 An answer SMG builds never carries such a block: on gRPC and ZMQ workers, a returned `tool_use` block's `input` is always an object, even when the model's arguments were not one — see [gRPC and ZMQ Workers](#grpc-and-zmq-workers).

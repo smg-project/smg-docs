@@ -317,7 +317,7 @@ smg --history-backend oracle \
 - An extra column (`extra_columns`, with a `sql_type` and an optional `default_value`) is written on every PostgreSQL and Oracle row write; SMG creates it only when it creates the table, so add it to an existing table by hand. The value comes from a [storage hook's](../extensibility/wasm-plugins.md#storage-hooks) `before()` when it supplies one, else from `default_value`, else `NULL`. On Redis it becomes an extra hash field, written only when a hook or `default_value` supplies a value.
 - A skipped column (`skip_columns`, logical column names) is neither written nor read.
 
-The selected backend validates the file at startup and refuses to start on a malformed identifier or `sql_type`, an extra column that shadows a core column or collides case-insensitively with another extra column of its table, or a skip of an unknown or primary-key column or of any `conversation_item_links` column; the error names the identifier as written in the file. See [Schema Config File](../../reference/configuration.md#schema-config-file) for the file's full shape, each table's logical columns, and every validation rule.
+The selected backend validates the file at startup and refuses to start on a malformed identifier or `sql_type`, an extra column that shadows a logical column or collides case-insensitively with another extra column of its table, or a skip of an unknown or primary-key column or of any `conversation_item_links` column; the error names the identifier as written in the file. See [Schema Config File](../../reference/configuration.md#schema-config-file) for the file's full shape, each table's logical columns, and every validation rule.
 
 ---
 

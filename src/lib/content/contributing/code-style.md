@@ -245,7 +245,7 @@ fn process() -> Result<Response> {
 
 ### Error Context
 
-Where a module uses `anyhow`, attach context with `with_context`, so the message is only formatted on the error path. The context value need not be a plain string: any `Display` type works, and a named type lets callers downcast to tell classes of failure apart. From `model_gateway/src/routers/grpc/multimodal/config.rs`, where `DeploymentFault` marks the failure as the deployment's own rather than the request's:
+Where a module uses `anyhow`, attach context with `with_context`, so the message is only formatted on the error path. The context value need not be a plain string: a named `Display` type works too, and lets callers downcast to tell classes of failure apart. From `model_gateway/src/routers/grpc/multimodal/config.rs`, where `DeploymentFault` marks the failure as the deployment's own rather than the request's:
 
 ```rust
 let config: serde_json::Value = std::fs::read_to_string(&config_path)

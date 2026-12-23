@@ -240,6 +240,14 @@ A tool call comes back as a `tool_use` block, with `stop_reason` set to `tool_us
 
 Return the result in the next `user` message as a `tool_result` block whose `tool_use_id` is the `id` of the call.
 
+When the conversation is sent back, every `tool_use` block's `input` must be a JSON object — the arguments the tool was called with. An object of any shape passes, `{}` included; a block whose `input` is any other JSON value (a string, an array, a number, a boolean, or `null`) is refused with `400` (`tool_use_input_not_an_object`) before routing, and the error message names the block and what it carries:
+
+```text
+messages.1.content.0.tool_use.input: Input should be a valid dictionary (the tool_use block toolu_0b7e5f1c9a2d4e6f8a1b3c5d for get_weather carries a string)
+```
+
+An answer SMG builds never carries such a block: on gRPC and ZMQ workers, a returned `tool_use` block's `input` is always an object, even when the model's arguments were not one — see [gRPC and ZMQ Workers](#grpc-and-zmq-workers).
+
 ### Structured Output
 
 Ask for a JSON answer with `output_config.format`, which names a JSON schema the model's text answer must fit:
@@ -569,6 +577,7 @@ How the response is built:
 
 - **Tool calls and reasoning** are extracted by SMG's tool and reasoning parsers, which SMG picks for the model or you set with `--tool-call-parser` and `--reasoning-parser`. A `thinking` block comes first, then text, then `tool_use` blocks. Thinking blocks carry an empty `signature`.
 - **`tool_use` ids** use Anthropic's `toolu_` prefix: a parser id of the form `call_<suffix>` is returned as `toolu_<suffix>`, the same in streaming and non-streaming responses. Model-specific id formats are returned unchanged (smg-project/smg#2111).
+- **`tool_use` inputs** are always objects, so an answer can be replayed in a later request's history (see [Tool Use](#tool-use)). In a non-streaming response, a call whose arguments are any JSON value other than an object — a bare or double-encoded string, an array, a number, a boolean, `null` — comes back as a `tool_use` block whose `input` is `{}`, and a warning in the gateway log names the call. Arguments that are well-formed JSON but that no `input` value can hold — an out-of-range number, a lone surrogate in a `\u` escape, nesting too deep — fail a non-streaming response instead: a `500` (`symphony_tool_use_input_refused`) names the call and the reason. In a stream, the `tool_use` block's `content_block_start` carries `input: {}` and the arguments arrive as `input_json_delta` fragments, as the model wrote them. Arguments that do not open an object send no fragments, so the assembled block keeps the empty object, with the same warning naming the call.
 - **`stop_reason`** is `tool_use` when the output has tool calls, `stop_sequence` when one of `stop_sequences` ended generation (the matched string is in `stop_sequence`), `max_tokens` when the token limit was reached, and `end_turn` otherwise.
 - **`usage`** reports `cache_creation_input_tokens` and `cache_read_input_tokens` as `0`, never `null`. In a stream, `message_start` carries zero counters, and the final `message_delta` carries `output_tokens` and, once the engine has reported it, `input_tokens` (smg-project/smg#2269).
 - **Context window**: when the selected worker advertises its context length, SMG rejects a prompt with more tokens than the window with `400` `context_length_exceeded` before dispatch. In PD mode the smaller of the prefill and decode windows applies. Whether the prompt plus `max_tokens` must fit is left to the engine (smg-project/smg#2618).

@@ -107,7 +107,7 @@ POST /v1/chat/completions
 | `logprobs` | boolean | No | Return log probabilities of the output tokens |
 | `top_logprobs` | integer | No | Most likely tokens to return per position (0-20); requires `logprobs: true` |
 | `logit_bias` | object | No | Map of token ID to bias |
-| `tools` | array | No | Function tools the model may call. Each function's `name` must be non-empty: a tool declared with an empty name is refused with `400` `empty_string` and `param` naming its place (for example `tools[1].function.name`). The check runs ahead of the `tool_choice` rules, so an unnamed tool is refused whatever `tool_choice` says |
+| `tools` | array | No | Function tools the model may call. A tool declared with an empty `name` is refused with `400` `empty_string` and `param` naming its place (for example `tools[1].function.name`). The check runs ahead of the `tool_choice` rules, so an unnamed tool is refused whatever `tool_choice` says |
 | `tool_choice` | string/object | No | `none`, `auto`, `required`, `{"type": "function", "function": {"name": "..."}}`, or `{"type": "allowed_tools", "mode": "auto", "tools": [...]}` (`mode` is `auto` or `required`). Every value except `none` and `auto` requires tools, and a named function must exist in them |
 | `parallel_tool_calls` | boolean | No | Allow parallel function calls |
 | `response_format` | object | No | `text`, `json_object`, `json_schema`, or `structural_tag`. See [Structured Output](#structured-output) |

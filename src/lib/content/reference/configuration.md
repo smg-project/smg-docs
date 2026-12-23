@@ -753,7 +753,7 @@ Only the file's `servers` list is applied. A server entry's own `proxy:` block s
 | `--enable-wasm` | `false` | Enable WebAssembly support: the WASM request middleware and module management through the `/wasm` admin routes. See [WASM Plugins](../concepts/extensibility/wasm-plugins.md). |
 | `--storage-hook-wasm-path` | unset | Path to a WASM component implementing storage hooks. When set, every storage backend is wrapped with hook-based interceptors. Independent of `--enable-wasm`. |
 | `--zmq-startup-timeout-secs` | `3600` | Seconds any one stage of a ZMQ engine's start-up handshake (its HELLO, its READY, its input registration) may stay silent before the router gives the handshake up and binds again. The router did not launch the engine and sees nothing from it beside the wire, so this alone must cover the engine's whole init between its HELLO and its READY (weights, KV-cache profiling, graph capture): err on the generous side. `--worker-startup-timeout-secs` bounds registration, not this. |
-| `--schema-config` | unset | Path to a YAML schema config file for storage table/column remapping. It also carries the schema `owner`, `version`, and `auto_migrate` settings (see [Schema Migrations](#schema-migrations)). |
+| `--schema-config` | unset | Path to a YAML schema config file for storage table/column remapping: renamed tables and columns, extra columns, and skipped columns per history table (see [Schema Config File](#schema-config-file)). It also carries the schema `owner`, `version`, and `auto_migrate` settings (see [Schema Migrations](#schema-migrations)). |
 
 ---
 
@@ -809,6 +809,62 @@ The in-memory history backend (the default when no database is configured) keeps
 | `--history-memory-max-responses` | `10000` | Most stored responses kept; the oldest go first (a stored response takes about 12 KB). |
 | `--history-memory-max-items` | `100000` | Most conversation items kept; the oldest go first and leave every conversation that listed them (an item takes about 1.5 KB). |
 | `--history-memory-retention-secs` | `86400` | How long a record is kept, in seconds; `0` keeps a record until a count bound drops it. A conversation is kept that long after its last use (created, read or updated); a background response still running is not dropped by a count bound. |
+
+### Schema Config File
+
+The YAML file named by `--schema-config` reshapes the history tables of the `oracle`, `postgres`, and `redis` backends — renaming tables and columns, declaring extra columns, and skipping columns — and carries the schema `owner` and the migration settings `version` and `auto_migrate`. A file that cannot be read or parsed fails startup with an error naming the path, whatever the backend; the settings themselves apply to — and are validated by — the Oracle, PostgreSQL, and Redis backends only.
+
+```yaml
+owner: SMG_APP
+auto_migrate: true
+
+conversations:
+  table: my_conversations # required inside a table section
+  columns:
+    id: conv_id # logical name -> physical column name
+  extra_columns:
+    tenant_region:
+      sql_type: VARCHAR2(64)
+      default_value: emea # used when no storage hook supplies a value; omit for NULL
+  skip_columns: [metadata] # logical columns neither written nor read
+```
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `owner` | unset | Schema owner: Oracle and PostgreSQL qualify every history table name as `owner."table"`; Redis prefixes every key with `owner:`. |
+| `version` | unset | Schema version the database is already at: migrations up to it count as already applied. See [Schema Migrations](#schema-migrations). |
+| `auto_migrate` | from `DB_AUTO_MIGRATE` | Apply pending migrations at startup; a value set here wins over the environment variable. See [Schema Migrations](#schema-migrations). |
+| `conversations`, `responses`, `conversation_items`, `conversation_item_links` | unset | One optional section per history table, each with the per-table keys below; an absent section keeps that table's default layout. |
+
+Each table section takes:
+
+| Key | Description |
+|-----|-------------|
+| `table` | Physical table name. Required whenever the section is present — a section without it fails startup with `table name is required` — so repeat the default name when changing only the other keys. |
+| `columns` | Map from a logical column name (the known columns below) to the physical column name to use instead. |
+| `extra_columns` | Map from an additional column's name to its definition: a required `sql_type` and an optional `default_value`. Oracle and PostgreSQL include extra columns in the tables they create and name every one of them in every row they write; the written value comes from a [storage hook's](../concepts/extensibility/wasm-plugins.md#storage-hooks) `before()` when it supplies one, else from `default_value`, else `NULL`. Values are bound as text (a non-string YAML value is written as its JSON text). The columns are created only together with a new table: on an existing table, add a matching column by hand, or writes to the table fail. |
+| `skip_columns` | List of logical column names to leave out: a skipped column is neither written nor read. A primary-key column cannot be skipped, and `conversation_item_links` refuses every skip — the links table keeps all of its columns. |
+
+Each table has a fixed set of logical columns, which are also its default physical names. A `skip_columns` entry must be one of them; a `columns` key remaps one of them, and a `columns` key that names anything else passes validation but changes nothing:
+
+| Table | Logical columns (primary key in bold) |
+|-------|---------------------------------------|
+| `conversations` | **id**, created_at, metadata, tenant |
+| `responses` | **id**, conversation_id, previous_response_id, input, created_at, safety_identifier, model, raw_response, tenant |
+| `conversation_items` | **id**, response_id, item_type, role, content, status, created_at, tenant |
+| `conversation_item_links` | **conversation_id**, **item_id**, added_at |
+
+On Redis there is no SQL: `columns` overrides rename the fields of each conversation, item, and response hash, a `skip_columns` entry leaves a field out, and each extra column becomes an extra hash field, written only when a hook or `default_value` supplies a value. The `table` names and `sql_type`s are validated but change nothing on Redis, whose key names are fixed apart from the `owner:` prefix; the `conversation_item_links` section is likewise validated but changes nothing, as Redis keeps the links in a plain per-conversation index.
+
+The selected backend validates the whole file at startup and refuses to start, naming the offending identifier as written in the file, when:
+
+- an identifier — the owner, a table name, a `columns` key or value, an `extra_columns` name, or a `skip_columns` entry — is empty, longer than 128 characters, or uses anything but ASCII letters, digits, and underscores;
+- an extra column's `sql_type` is empty or whitespace-only, longer than 64 characters, or uses characters outside ASCII letters, digits, underscores, spaces, parentheses, commas, and periods;
+- an extra column's name matches a logical column of its table in any letter case;
+- two `extra_columns` names in one table collide case-insensitively — refused on every backend, with an error naming the table, because Oracle normalizes identifiers to uppercase;
+- a `skip_columns` entry names an unknown column (the error lists the known ones), a primary-key column, or any column of `conversation_item_links`.
+
+On Oracle, the physical names that pass validation — table names, `columns` values, and `extra_columns` names — are then uppercased so they match identifiers Oracle folds to uppercase; logical names (`columns` keys and `skip_columns` entries) stay as written.
 
 ### Schema Migrations
 

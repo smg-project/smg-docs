@@ -88,7 +88,7 @@ In IGW mode, SMG routes requests to external workers by model, so a worker witho
 
 ### On a model miss
 
-When a request names a model no worker lists, SMG refreshes the healthy external workers' model lists and looks again before refusing; the warning under [API Key Handling](#api-key-handling) says which workers are asked with whose key. The refresh waits at most 5 seconds for the listings.
+When a request names a model no worker lists, SMG refreshes the healthy external workers' model lists and looks again before refusing; the warning under [API Key Handling](#api-key-handling) says which workers are asked and with whose key. The refresh waits at most 5 seconds for the listings.
 
 Whether the miss is confirmed depends only on the workers eligible for the request: the healthy external workers that match its worker type and connection mode, are [realtime-capable](multiple-workers.md#realtime-capable-workers) when the request needs it, and belong to a provider the serving router takes. The refusal states the result:
 

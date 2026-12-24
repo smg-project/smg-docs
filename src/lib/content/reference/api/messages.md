@@ -287,12 +287,14 @@ Set `"stream": true` to receive the response as Server-Sent Events. Each event h
 |-------|---------|
 | `message_start` | The message, with empty `content` |
 | `content_block_start` | A new content block at `index`: `thinking`, `text`, or `tool_use` |
-| `content_block_delta` | A `text_delta`, `thinking_delta`, or `input_json_delta` (a fragment of the tool input JSON) for the block at `index` |
+| `content_block_delta` | A `text_delta`, `thinking_delta`, `signature_delta` (the `thinking` block's `signature`), or `input_json_delta` (a fragment of the tool input JSON) for the block at `index` |
 | `content_block_stop` | The block at `index` is complete |
 | `message_delta` | `stop_reason`, `stop_sequence`, and the final `usage` |
 | `message_stop` | End of the message |
 | `ping` | Keep-alive; relayed from upstream, never sent by the gRPC path |
 | `error` | A failure after the stream started; see [Errors](#errors) |
+
+On gRPC and ZMQ workers, a `thinking` block closes with a `signature_delta` just before its `content_block_stop`. SMG has no signature to give, so the delta carries the empty string — the same empty `signature` the block reports in a non-streaming answer. When the request's `thinking.display` is `omitted`, the reasoning text is withheld and the block carries exactly one empty `thinking_delta` before the `signature_delta` (see the `thinking` row under [gRPC and ZMQ Workers](#grpc-and-zmq-workers)).
 
 HTTP workers and the Anthropic API produce their own events, which SMG relays; the Anthropic API can send block and delta types beyond this table. A gRPC worker's stream for a short text answer looks like this:
 
@@ -543,7 +545,7 @@ With gRPC workers (SGLang, vLLM, TensorRT-LLM, TokenSpeed, or MLX), and ZMQ work
 | `stop_sequences` | Sent as stop strings to vLLM, TensorRT-LLM, and TokenSpeed gRPC workers. For SGLang gRPC workers and ZMQ workers, SMG matches them itself and sends only single-token stops to the engine, as stop token IDs. |
 | `tools` | Custom tools (those with an `input_schema`) are passed to the chat template and the tool parser; with a `tool_choice` of `tool`, only that tool is passed to the chat template. Other tool types, such as `mcp_toolset`, bash, text editor, web search, and tool search, are dropped. |
 | `tool_choice` | Mapped to Chat Completions semantics: `auto` to `auto`, `any` to `required`, `tool` to that function, `none` to `none`. SMG enforces `any` and `tool` with constrained decoding. |
-| `thinking` | `enabled` and `adaptive` turn on the chat template's thinking mode and run the model's reasoning parser. `disabled` and `between_tools` turn thinking mode off. Without `thinking`, the template default applies. A `display` of `omitted` withholds the reasoning text: the thinking blocks and their `signature` stay in place, with empty text; in a stream, the thinking block opens and closes without `thinking_delta` events. With `summarized`, `updates`, or no `display`, the reasoning text is returned as the model wrote it; SMG does not summarize. `budget_tokens` is not sent to the engine. |
+| `thinking` | `enabled` and `adaptive` turn on the chat template's thinking mode and run the model's reasoning parser. `disabled` and `between_tools` turn thinking mode off. Without `thinking`, the template default applies. A `display` of `omitted` withholds the reasoning text: the thinking blocks and their `signature` stay in place, with empty text; in a stream, the thinking block opens, carries one empty `thinking_delta` and then its `signature_delta`, and closes. With `summarized`, `updates`, or no `display`, the reasoning text is returned as the model wrote it; SMG does not summarize. `budget_tokens` is not sent to the engine. |
 | `output_config.format`, `output_format` | The answer's JSON schema is sent to the engine as a constraint and enforced with [constrained decoding](../../concepts/architecture/grpc-pipeline.md#constrained-decoding-xgrammar), unless `tool_choice` forces a tool call; see [Structured Output](#structured-output). |
 | `output_config.effort` | Rendered into the prompt as the chat template's `reasoning_effort`; not itself sent to the engine. |
 | `metadata`, `service_tier`, `container`, `mcp_servers`, `output_config`'s other keys, extra fields such as `context_management` | Not sent to the engine. |
@@ -575,7 +577,7 @@ MLX workers answer `400` to a request with images, with `stop_sequences`, with a
 
 How the response is built:
 
-- **Tool calls and reasoning** are extracted by SMG's tool and reasoning parsers, which SMG picks for the model or you set with `--tool-call-parser` and `--reasoning-parser`. A `thinking` block comes first, then text, then `tool_use` blocks. Thinking blocks carry an empty `signature`.
+- **Tool calls and reasoning** are extracted by SMG's tool and reasoning parsers, which SMG picks for the model or you set with `--tool-call-parser` and `--reasoning-parser`. A `thinking` block comes first, then text, then `tool_use` blocks. Thinking blocks carry an empty `signature`; in a stream the signature arrives as a `signature_delta` just before the block's `content_block_stop` (see [Streaming](#streaming)).
 - **`tool_use` ids** use Anthropic's `toolu_` prefix: a parser id of the form `call_<suffix>` is returned as `toolu_<suffix>`, the same in streaming and non-streaming responses. Model-specific id formats are returned unchanged (smg-project/smg#2111).
 - **`tool_use` inputs** are always objects, so an answer can be replayed in a later request's history (see [Tool Use](#tool-use)). In a non-streaming response, a call whose arguments are any JSON value other than an object — a bare or double-encoded string, an array, a number, a boolean, `null` — comes back as a `tool_use` block whose `input` is `{}`, and a warning in the gateway log names the call. Arguments that are well-formed JSON but that no `input` value can hold — an out-of-range number, a lone surrogate in a `\u` escape, nesting too deep — fail a non-streaming response instead: a `500` (`symphony_tool_use_input_refused`) names the call and the reason. In a stream, the `tool_use` block's `content_block_start` carries `input: {}` and the arguments arrive as `input_json_delta` fragments, as the model wrote them. Arguments that do not open an object send no fragments, so the assembled block keeps the empty object, with the same warning naming the call.
 - **`stop_reason`** is `tool_use` when the output has tool calls, `stop_sequence` when one of `stop_sequences` ended generation (the matched string is in `stop_sequence`), `max_tokens` when the token limit was reached, and `end_turn` otherwise.

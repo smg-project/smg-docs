@@ -186,10 +186,10 @@ input.
 A `function_call_output.output` is a string or an array of content parts, and an empty
 result is allowed. When every part of an array result is an `input_text` or
 `output_text`, gRPC workers concatenate the texts in order into a single result string.
-A result with any other part keeps its parts instead, under the message
-rules above: the texts stay in order, an `input_image` with an `image_url` becomes an
-image in the prompt — the same URL forms and `detail` handling as in a message — and an
-`input_file` or an `input_image` without an `image_url` is refused with `400`
+A result with any other part keeps its parts instead, under the message rules above:
+the texts stay in order, an `input_image` with an `image_url` becomes an image in the
+prompt — the same URL forms and `detail` handling as in a message — and an `input_file`
+or an `input_image` without an `image_url` is refused with `400`
 `unsupported_content_part`. One rule is the result's own: a `refusal` part, which
 carries text in a message, is refused in a function output — a refusal is the model's
 to make, not a tool's. HTTP workers receive the array unchanged.

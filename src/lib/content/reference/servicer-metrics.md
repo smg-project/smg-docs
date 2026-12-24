@@ -84,7 +84,7 @@ Registered only on the vLLM wire, and not when the engine runs with `--disable-l
 | Counter | `rank`, `source` |
 
 ```promql
-# Cached prompt tokens per second, by the tier that served them
+# Cached prompt tokens per second, by the tier that supplied them
 sum by (source) (rate(smg_servicer_prompt_tokens_cached_by_source_total[5m]))
 ```
 

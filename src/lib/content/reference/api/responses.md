@@ -142,9 +142,9 @@ is rejected with `400` before the request reaches a worker.
 gRPC workers, `input_text`, `output_text`, and `refusal` parts carry text, and an
 `input_image` with an `image_url` (an HTTP(S) URL or a `data:` URL) becomes an image in the
 prompt — whether the model behind the worker accepts images is covered in
-[Multimodal](../../concepts/architecture/multimodal.md). The image keeps its `detail` of
+[Multimodal](../../concepts/architecture/multimodal.md). The image keeps a `detail` of
 `low`, `high`, or `auto`; the chat pipeline has no `original` tier, so an image sent
-with that `detail` is carried as if `detail` were unset. Any other part is refused with
+with `detail` set to `original` is carried as if `detail` were unset. Any other part is refused with
 `400` `unsupported_content_part`, naming the part, before anything reaches a worker; it
 is never silently dropped from the prompt. That covers `input_file` (the chat pipeline
 carries no file part), an `input_image` without an `image_url` (SMG keeps no file

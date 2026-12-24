@@ -190,9 +190,10 @@ A result with any other part keeps its parts instead, under the message rules ab
 the texts stay in order, an `input_image` with an `image_url` becomes an image in the
 prompt — the same URL forms and `detail` handling as in a message — and an `input_file`
 or an `input_image` without an `image_url` is refused with `400`
-`unsupported_content_part`. One rule is the result's own: a `refusal` part, which
-carries text in a message, is refused in a function output — a refusal is the model's
-to make, not a tool's. HTTP workers receive the array unchanged.
+`unsupported_content_part`. The exception is the `refusal` part: it carries text in a
+message, but in a function output it is refused with the same `400`
+`unsupported_content_part` — a refusal is the model's to make, not a tool's. HTTP
+workers receive the array unchanged.
 
 Beyond `call_id` and `output`, a `function_call_output` may carry `name` and
 `namespace`, naming the tool that produced it, and a `function_call` may carry its

@@ -108,7 +108,7 @@ Route to a cloud provider by setting `--backend` to its router and passing the p
 
     Serves the Interactions API (`/v1/interactions`): non-streaming requests with `"store": false`. Callers send `x-goog-api-key` (or `Authorization: Bearer <key>`).
 
-The OpenAI-compatible router (`--backend openai`) also adjusts each request for the provider that serves its model, detected from the model name (for example, xAI handling for `grok*` models).
+The OpenAI-compatible router (`--backend openai`) also adjusts each request for the provider that serves its model. The provider comes first from the model's card — named at registration or tagged by model discovery, and kept current when SMG refreshes the worker's model list. A model whose card names no provider takes the worker's (its `provider` field, else the provider recognized from its URL host), and a model without either takes one recognized from the model name (for example, xAI handling for `grok*` models). Adjustments exist for the OpenAI, xAI, Anthropic, and Gemini providers; a request for a model with a custom provider, or no provider at all, passes through unchanged. `gpt-oss*` and well-known open-weight names such as Llama or Qwen are deliberately never read as OpenAI models, so their requests keep engine-only fields (such as `top_k` and `regex`) that every provider adjustment strips.
 
 A worker can also carry a stored key: pass `api_key` when you [add a worker](#add-a-worker) through the API, or set `--api-key`, which the `--worker-urls` workers take as their key. With `--api-key` set, SMG lists the provider's models with that key when it registers the worker (unless the provider's admin key variable, such as `OPENAI_ADMIN_KEY`, is set), and callers must authenticate to the gateway with it.
 

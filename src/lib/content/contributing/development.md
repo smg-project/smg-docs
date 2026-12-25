@@ -638,7 +638,7 @@ The workflow fails when allocation calls per decision regress past their 1% gate
 
 Each run posts its failure and summary pages as a pull-request comment updated in place, writes the failure, summary, scaling, numbers, and gate pages to the step summary, and uploads those pages, the raw results (`cells.json`, `head-cells.json`, `results.json`, `results.txt`), and the run's log as a 30-day artifact. A run that could not measure fails the job and says it is no verdict on the PR's cost.
 
-To reproduce it locally, build both sides and run the harness; note that a plain `run` fails on every gated metric, memory included, and on a missed speed bar (`bars.toml`, whose times want a quiet machine), while CI fails only on the allocation-call and instruction gates and reads no bar:
+To reproduce it locally, build both sides and run the harness:
 
 ```bash
 cargo run --release -p grand-central-perf -- build             # the head's bench programs
@@ -646,7 +646,7 @@ cargo run --release -p grand-central-perf -- base origin/main  # the base's
 cargo run --release -p grand-central-perf -- run               # every cell at every pool size
 ```
 
-`crates/grand_central_perf/README.md` describes the cells, the metrics, the thresholds, and the run's switches.
+A plain `run` is stricter than CI's: it fails on every gated metric, memory included, and on a missed speed bar (`bars.toml`, whose times want a quiet machine); CI's run fails on the allocation-call and instruction gates alone and reads no bar. `crates/grand_central_perf/README.md` describes the cells, the metrics, the thresholds, and the run's switches.
 
 Gateway-perf is the one advisory `benchmark-*` workflow: instead of gating, it measures the gateway's per-request cost (allocations, RSS, CPU time) on the CPU mock bed of `crates/gateway_perf` (described below) and reports its table in the step summary, as a pull-request comment, and as an artifact; it never fails on a regression.
 

@@ -1203,7 +1203,7 @@ KV event batches received, by worker and what the subscriber did with each.
 |------|--------|
 | Counter | `worker`, `disposition` |
 
-Dispositions: `applied` (a live batch applied to the index), `snapshot` (a chunk of a relay's state snapshot, applied in place of the worker's earlier state), `stale` (a sequence number the rank's cursor had already passed, skipped), `load_only` (a batch carrying the engine's load record and no cache events: the load is read, nothing is indexed), `other_rank` (under `--dp-aware`, another data-parallel rank's batch or snapshot chunk: it moves that rank's cursor, but its blocks are that rank's cache and stay out of this worker's index), `not_indexed` (a batch carrying cache events on a stream opened for the worker's load records alone, from a servicer too old to honor that request: any load record it carries is read, its events are dropped).
+Dispositions: `applied` (a live or replayed batch applied to the index), `snapshot` (a chunk of a relay's state snapshot, applied in place of the worker's earlier state), `stale` (a sequence number the rank's cursor had already passed, skipped), `load_only` (a batch carrying the engine's load record and no cache events: the load is read, nothing is indexed), `other_rank` (under `--dp-aware`, another data-parallel rank's batch or snapshot chunk: it moves that rank's cursor, but its blocks are that rank's cache and stay out of this worker's index), `not_indexed` (a batch carrying cache events on a stream opened for the worker's load records alone, from a servicer too old to honor that request: any load record it carries is read, its events are dropped).
 
 Under `--dp-aware` an engine's data-parallel ranks register as separate workers, but the engine publishes one event stream carrying every rank's batches, and each rank's worker receives it whole. The worker runs every batch through admission — every rank's cursor moves and every rank's gaps are detected — but it indexes only its own rank's batches and those that name no rank, which belong to every rank; another rank's batches count as `other_rank`.
 
@@ -1251,20 +1251,22 @@ Under `--dp-aware` a rank's worker counts only the cursors that carry batches it
 
 #### `smg_kv_event_lag_seconds`
 
-Age of a KV event batch when it is applied: the router's clock minus the publisher's timestamp, by worker. A batch is normally a few milliseconds old; seconds or more mean a relay replaying history or a router falling behind. The histogram has buckets of its own, eighteen edges from 0.1 ms to 60 s, so its percentiles aggregate across workers.
+Age of a live KV event batch when it is applied: the router's clock minus the publisher's timestamp, by worker. A batch that is old for a reason other than delivery publishes no sample: a chunk of a relay's state snapshot, or a batch the servicer marks replayed. The mark covers a subscription's catch-up from stored history, the batches that bring a late joiner from its snapshot to the live stream, and what the relay itself took from the engine's replay. A replayed batch still counts as `applied` under `smg_kv_event_batches_total` and its apply is timed under `smg_kv_event_apply_seconds`; only its lag sample is skipped.
+
+A router that falls behind is refilled from the same stored history, but a refill's batches are old by the router's own delay, so the refill adds no mark of its own: a router falling behind still records its lag. A batch is normally a few milliseconds old; seconds or more mean a router falling behind, not replayed history (except from a servicer too old to set the mark, whose replays record their age). The histogram has buckets of its own, eighteen edges from 0.1 ms to 60 s, so its percentiles aggregate across workers.
 
 | Type | Labels |
 |------|--------|
 | Histogram | `worker` |
 
 ```promql
-# P99 age of the KV events a worker's batches carry
+# P99 age of a worker's live KV event batches when applied
 histogram_quantile(0.99, sum by (worker, le) (rate(smg_kv_event_lag_seconds_bucket[5m])))
 ```
 
 #### `smg_kv_event_apply_seconds`
 
-Time to apply one live KV event batch to the index, by worker: the batches `smg_kv_event_batches_total` counts as `applied`. A relay snapshot chunk's apply is not timed. The buckets run from half a microsecond to a quarter of a second (edges in [Histogram Buckets](#histogram-buckets)).
+Time to apply one KV event batch to the index, by worker: the batches `smg_kv_event_batches_total` counts as `applied`, replayed ones included. A relay snapshot chunk's apply is not timed. The buckets run from half a microsecond to a quarter of a second (edges in [Histogram Buckets](#histogram-buckets)).
 
 | Type | Labels |
 |------|--------|
@@ -1278,7 +1280,7 @@ Blocks named by the applied KV events, by worker and op, counted before the moni
 |------|--------|
 | Counter | `worker`, `op` |
 
-Ops: `stored` and `removed` (live events), `snapshot` (the live set a relay's state snapshot listed).
+Ops: `stored` and `removed` (live or replayed events), `snapshot` (the live set a relay's state snapshot listed).
 
 ```promql
 # Blocks stored per second, by worker

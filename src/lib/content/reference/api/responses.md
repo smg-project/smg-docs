@@ -142,12 +142,14 @@ is rejected with `400` before the request reaches a worker.
 gRPC workers, `input_text`, `output_text`, and `refusal` parts carry text, and an
 `input_image` with an `image_url` (an HTTP(S) URL or a `data:` URL) becomes an image in the
 prompt — whether the model behind the worker accepts images is covered in
-[Multimodal](../../concepts/architecture/multimodal.md). Any other part is refused with
-`400` `unsupported_content_part`, naming the part, before anything reaches a worker; it
-is never silently dropped from the prompt. That covers `input_file` (the chat pipeline
-carries no file part), an `input_image` without an `image_url` (SMG keeps no file
-store to resolve a `file_id` from), and any `input_image` in a `developer` message (a
-developer turn folds into the system text, which carries text only).
+[Multimodal](../../concepts/architecture/multimodal.md). The image keeps a `detail` of
+`low`, `high`, or `auto`; the chat pipeline has no `original` tier, so an image sent with
+`detail` set to `original` is carried as if `detail` were unset. Any other part is
+refused with `400` `unsupported_content_part`, naming the part, before anything reaches a
+worker; it is never silently dropped from the prompt. That covers `input_file` (the chat
+pipeline carries no file part), an `input_image` without an `image_url` (SMG keeps no
+file store to resolve a `file_id` from), and any `input_image` in a `developer` message
+(a developer turn folds into the system text, which carries text only).
 
 Replayed history is held to a different rule. A message in a stored response loaded
 through `previous_response_id`, or one a response wrote into a conversation, is replayed
@@ -182,9 +184,16 @@ input.
 ```
 
 A `function_call_output.output` is a string or an array of content parts, and an empty
-result is allowed. gRPC workers concatenate the `input_text` and `output_text` parts in
-order; a result with any other part, such as an image or a file, is refused with `400`
-`unsupported_content_part`. HTTP workers receive the array unchanged.
+result is allowed. When every part of an array result is an `input_text` or
+`output_text`, gRPC workers concatenate the texts in order into a single result string.
+A result with any other part keeps its parts instead, under the message rules above:
+the texts stay in order, an `input_image` with an `image_url` becomes an image in the
+prompt — the same URL forms and `detail` handling as in a message — and an `input_file`,
+or an `input_image` without an `image_url`, is refused with `400`
+`unsupported_content_part`. The one exception to those message rules is `refusal`: it
+carries text in a message, but in a function output it is refused with the same `400`
+`unsupported_content_part` (a refusal is the model's to make, not a tool's). HTTP
+workers receive the array unchanged.
 
 Beyond `call_id` and `output`, a `function_call_output` may carry `name` and
 `namespace`, naming the tool that produced it, and a `function_call` may carry its
@@ -283,9 +292,9 @@ followed by the output text: `[tool_output agent.open_page]` here,
 `[tool_output open_page]` or `[tool_output agent]` when only the `name` or only the
 `namespace` is set, and bare `[tool_output]` with neither. An array output keeps all its
 parts, with the header carried in a text part at the front; the parts are then held to
-the message rules above, not the result rules, so a gRPC worker turns an `input_image`
-with an `image_url` into an image in the prompt instead of refusing it. A result whose
-`call_id` is an empty string is rewritten the same way.
+the message rules above, not the result rules, so a `refusal` part carries its text here
+instead of being refused. A result whose `call_id` is an empty string is rewritten the
+same way.
 
 Storage keeps the item as it was sent, so a continuation replays the original
 `function_call_output`, rewritten again for the worker that serves it.
@@ -2136,7 +2145,7 @@ endpoints' request bodies; see [Conversation Management](#conversation-managemen
 | HTTP Status | `code` | Description |
 |-------------|--------|-------------|
 | 400 | The failure's code (see [Error Format](#error-format)) | Malformed request or validation failure: `invalid_json`, a schema or bound code (`unknown_parameter`, `invalid_type`, `integer_above_max_value`, ...), the violated rule's code (`invalid_conversation_id`, `mutually_exclusive_parameters`, ...), or `json_parse_error` when the body fails to parse for a reason outside those codes, such as a key repeated inside an `input` item or a conversation body |
-| 400 | `unsupported_content_part` | gRPC: an unsupported message content part (`input_file`, `input_image` without `image_url`, or `input_image` in a `developer` message), or a `function_call_output` part other than `input_text` or `output_text`; gRPC and HTTP workers: an `agent_message` carrying an `encrypted_content` part; see [Input Formats](#input-formats) |
+| 400 | `unsupported_content_part` | gRPC: an unsupported content part (`input_file`, `input_image` without `image_url`, `input_image` in a `developer` message, or `refusal` in a `function_call_output`); gRPC and HTTP workers: an `agent_message` carrying an `encrypted_content` part; see [Input Formats](#input-formats) |
 | 400 | `convert_request_failed` | gRPC: an input item kind the chat pipeline does not carry, such as a `computer_call`; or, on a model under the OpenAI or DeepSeek vendor contract, a `function_call_output` whose non-empty `call_id` answers no call of the assistant turn right before it; see [Input Formats](#input-formats) |
 | 400 | `response_already_completed`, `response_already_failed`, `cancellation_not_supported` | Cancel refused; see [Cancel Response](#cancel-response) |
 | 400 | `invalid_query_parameter` | A query value the stored-response read routes do not accept, the message naming the parameter: `stream` on [Get Response](#get-response), `limit` or `order` on [List Response Input Items](#list-response-input-items) |

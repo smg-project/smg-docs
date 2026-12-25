@@ -10,7 +10,7 @@ The listener serves `GET /metrics` when the servicer is given a metrics address.
 
 In the Helm chart, a gRPC `workers[]` entry with `metrics.enabled: true` enables the listener through the launcher's variables: the engine pod gets `SMG_<ENGINE>_SERVICER_METRICS_PORT` set to `metrics.port` (default `29100`), and the port goes on the worker's Service, which the chart's worker ServiceMonitor scrapes under `router.metrics.serviceMonitor.enabled`; see [Monitoring](../getting-started/monitoring.md#kubernetes-servicemonitor). A gRPC worker's `servicerImpl` value names an implementation explicitly and is exported as `SMG_<ENGINE>_SERVICER_IMPL`; when `servicerImpl` is unset, `metrics.enabled` exports `SMG_<ENGINE>_SERVICER_IMPL=rust`, naming the servicer that serves the endpoint. `servicerImpl: "python"` together with `metrics.enabled` is refused by the launcher before the engine starts.
 
-Every family carries `model` (the served model) and `wire` (the engine family the servicer serves: `vllm`, `sglang`, `tokenspeed` or `trtllm`). The request families carry `rank`, the data-parallel rank the request ran on (`other` for a rank beyond the configured width, built on first use). Most series are registered when the servicer starts, per rank and per label value, so they are on the first scrape at zero; the exceptions are named in their entries: a gRPC code's error series at its first error, the string-stop family only on a servicer that matches stop strings itself, the media-processing families only on the vLLM wire, and the media-identity family only on the SGLang wire, its outcome series at their first count. The request path never builds a key, hashes a label or takes a lock: one clock read at arrival, one clock read plus one histogram push and two atomic adds at the first output, one atomic add (and, with the inter-token histogram on, one clock read and one push) per output chunk, and one clock read plus a handful of pushes when the stream ends.
+Every family carries `model` (the served model) and `wire` (the engine family the servicer serves: `vllm`, `sglang`, `tokenspeed` or `trtllm`). The request families carry `rank`, the data-parallel rank the request ran on (`other` for a rank beyond the configured width, built on first use). Most series are registered when the servicer starts, per rank and per label value, so they are on the first scrape at zero; the exceptions are named in their entries: a gRPC code's error series at its first error, the cached-by-source family only on the vLLM wire with the engine's stats on, the string-stop family only on a servicer that matches stop strings itself, the media-processing families only on the vLLM wire, and the media-identity family only on the SGLang wire, its outcome series at their first count. The request path never builds a key, hashes a label or takes a lock: one clock read at arrival, one clock read plus one histogram push and two atomic adds at the first output, one atomic add (and, with the inter-token histogram on, one clock read and one push) per output chunk, and one clock read plus a handful of pushes when the stream ends.
 
 ---
 
@@ -67,11 +67,26 @@ Prompt tokens as the engine reported them at each request's first output.
 
 ### `smg_servicer_prompt_tokens_cached_total`
 
-Prompt tokens the engine served from its prefix cache.
+Prompt tokens the engine served from its prefix cache, as it reported them at each request's first output.
 
 | Type | Labels |
 |------|--------|
 | Counter | `rank` |
+
+### `smg_servicer_prompt_tokens_cached_by_source_total`
+
+Prompt tokens found cached when the engine admitted a request, by the cache tier that supplied them, counted as vLLM's own `vllm:prompt_tokens_cached_by_source` counts them: the engine's local prefix-cache hits under `device`, and a KV connector's hits under the tier the connector names (`host`, `disk`, `p2p`). `external_unspecified` takes the rest — hits the engine reports without naming a tier, hits under a tier this servicer does not know, and all of a connector's hits from a vLLM before 0.32, which does not split them by tier. A preempted request's re-admission is not counted, matching the engine's own family. Counted at admission rather than at each request's first output, the family need not match `smg_servicer_prompt_tokens_cached_total`.
+
+Registered only on the vLLM wire, and not when the engine runs with `--disable-log-stats`: the engine then sends no scheduler stats, so a family that would only ever read zero is not exported. When the family is registered, each rank's five `source` series are on the first scrape at zero, and each scrape adds what the engine reported since the one before.
+
+| Type | Labels |
+|------|--------|
+| Counter | `rank`, `source` |
+
+```promql
+# Cached prompt tokens per second, by the tier that supplied them
+sum by (source) (rate(smg_servicer_prompt_tokens_cached_by_source_total[5m]))
+```
 
 ### `smg_servicer_generation_tokens_total`
 

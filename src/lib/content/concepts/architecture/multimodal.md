@@ -65,7 +65,7 @@ Media URLs can be `http://`, `https://`, or base64 `data:` URLs.
 
 On the gRPC path, a media request goes through these steps:
 
-1. **Plan and validate.** SMG lists the media parts in the order the rendered prompt holds them (see below) and picks the model's processor from the model name and its `config.json` `model_type`. A modality the model does not take, or more items than the per-request limit, is rejected before anything is fetched; so is a request whose model has no processor, unless its media can go to a worker that processes media itself (see below).
+1. **Plan and validate.** SMG lists the media parts in the order the rendered prompt holds them (see below) and picks the model's processor from the model name and its `config.json` `model_type` — for a Mistral checkpoint that ships `tekken.json` and no `config.json`, from the `mistral3` configuration derived from that file (see below). A modality the model does not take, or more items than the per-request limit, is rejected before anything is fetched; so is a request whose model has no processor, unless its media can go to a worker that processes media itself (see below).
 2. **Render and check anchors.** The chat template renders one placeholder anchor per item (for example `<|image_pad|>` for Qwen3-VL). After tokenizing, SMG checks that the prompt holds exactly one anchor per item.
 3. **Choose where to process.** `--mm-processing` decides between the router and a worker (see [Where Media Is Processed](#where-media-is-processed)).
 4. **Fetch and decode.** Items are fetched concurrently. Images are decoded and videos are sampled into frames.
@@ -86,6 +86,8 @@ A model SMG has no processor for can still serve media when the media go to a wo
 A checkpoint can ship one template for requests that declare tools and another for the rest; the decision follows the template this request renders through (see [Chat Templates and Native Renderers](grpc-pipeline.md#chat-templates-and-native-renderers)). The rule is the same on Chat Completions, the Messages API (`/v1/messages/count_tokens` included) and the Responses API.
 
 The processor configuration (`config.json`, `preprocessor_config.json`, and, when present, `processor_config.json` and `video_preprocessor_config.json`) comes from the tokenizer bundle the gRPC worker serves, or from the tokenizer source (a local directory or a Hugging Face download).
+
+A Mistral 3 checkpoint that ships `tekken.json` and no `config.json` still serves images: SMG derives the `mistral3` model and image-preprocessor configuration from the file's `image` block — the vision tower's patch size from `image_patch_size`, the longest-edge size cap from `max_image_size`, and `spatial_merge_size`, which is 1 when the block omits it. A file versioned v11 or lower, or carrying no version, may hold the block under the deprecated `multimodal` key instead (preferred over `image` when both are present); from v12 the deprecated key is refused. Without `config.json`, `tekken.json` owns the image configuration — a `preprocessor_config.json` beside it is ignored. A `tekken.json` with neither block is a text-only checkpoint, treated as a model without a processor. The derivation applies wherever the configuration comes from: a worker's tokenizer bundle, a local directory or `tekken.json` file path, or a Hugging Face repository, where SMG falls back to fetching `tekken.json` at the repository's current commit when the Hub answers 404 for `config.json`.
 
 ---
 
@@ -218,7 +220,7 @@ On a prefill-decode pair, both legs carry the references and each side normally 
 
 ## Supported Models
 
-SMG picks a model's processor from the model name and its `config.json` `model_type`. These families have vision support. Most families set no per-request media count of their own (*no limit of its own* below): such a modality is bounded by the deployment's [media-count settings](#media-counts), never above the per-request limit the model's workers advertise for their engine; with neither, the context length is the practical bound. The counts in the table are the limits a family keeps of its own:
+SMG picks a model's processor from the model name and its `config.json` `model_type` — for a Mistral checkpoint that ships `tekken.json` and no `config.json`, from the `mistral3` configuration derived from that file (see [Request Flow](#request-flow)). These families have vision support. Most families set no per-request media count of their own (*no limit of its own* below): such a modality is bounded by the deployment's [media-count settings](#media-counts), never above the per-request limit the model's workers advertise for their engine; with neither, the context length is the practical bound. The counts in the table are the limits a family keeps of its own:
 
 | Model family | Images | Video | Worker-side expansion on vLLM |
 |--------------|--------|-------|-------------------------------|
@@ -237,7 +239,7 @@ SMG picks a model's processor from the model name and its `config.json` `model_t
 | Kimi-K3 | No limit of its own | — | — ³ |
 | Kimi-K2.5 | No limit of its own | — | — |
 | DeepSeek-V4.1 | No limit of its own | — | Images |
-| Mistral 3 (`mistral3`) ⁶ | No limit of its own | — | Images |
+| Mistral 3 (`mistral3`) ⁶ ⁷ | No limit of its own | — | Images |
 | Step3-VL (`step3_vl`, `step5_vl`, `step3p7`) | 8 | — | Images |
 | HunYuan-VL (`hunyuan_vl`) | No limit of its own | — | Images |
 | dots.ocr (`dots_ocr`) | No limit of its own | — | Images |
@@ -259,6 +261,8 @@ SMG picks a model's processor from the model name and its `config.json` `model_t
 ⁵ Each Gemma 4 checkpoint's config declares the modalities it takes: images with `image_token_id` (and its begin/end marker tokens), video with `video_token_id`, and audio with the audio tower (an `audio_config` plus `audio_token_id`).
 
 ⁶ A `mistral3` checkpoint whose `config.json` `architectures` lists LightOnOCR (`LightOnOCRForConditionalGeneration`) is excluded: the serving engine prepares that architecture's images in a flat layout of its own, so SMG treats the checkpoint as a model without a processor, whose media can only go to a worker that processes media itself (see [Request Flow](#request-flow)).
+
+⁷ A checkpoint that ships `tekken.json` and no `config.json` is served with the `mistral3` model and preprocessor configuration derived from that file's `image` block (see [Request Flow](#request-flow)); a `tekken.json` without an image block is a text-only checkpoint.
 
 The worker-side expansion column is the opt-in for vLLM's own processor (`--mm-processor inprocess` or `redis`). A model whose media-processing workers all run SMG's own pipeline — `--mm-processor smg` on vLLM, or `SMG_SGLANG_MM_PROCESSOR=smg` on SGLang — forwards image and video references regardless of the column: that pipeline expands any family in this table the way the router would (see [Where Media Is Processed](#where-media-is-processed)).
 

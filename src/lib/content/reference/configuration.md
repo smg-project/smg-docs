@@ -701,6 +701,7 @@ Active health probes of each worker. See [Health Checks](../concepts/reliability
 | `--model-path` | unset | Hugging Face model ID or local path for loading the tokenizer. Hidden alias: `--model`. |
 | `--tokenizer-path` | unset | Explicit tokenizer path; overrides the tokenizer from `--model-path`. |
 | `--chat-template` | unset | Path to a chat template file. |
+| `--trust-remote-code` | `false` | Allow Python chat rendering (running the checkpoint's own Python tokenizer code to render chat prompts) for a tokenizer registered from the startup tokenizer source: `--tokenizer-path` or, when it is unset, `--model-path`. Even with the flag set, a tokenizer registered from any other source never runs checkpoint code. |
 | `--disable-tokenizer-autoload` | `false` | Disable automatic tokenizer loading at startup and during worker registration. Useful when tokenizers are loaded on demand through the API. |
 | `--tokenizer-cache-enable-l0` | `false` | Enable the L0 (whole-string exact match) tokenizer cache. |
 | `--tokenizer-cache-l0-max-entries` | `10000` | Maximum entries in the L0 cache. Must be greater than 0 when L0 is on. |

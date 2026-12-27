@@ -238,15 +238,13 @@ smg launch \
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `--cb-failure-threshold` | `10` | Consecutive failed requests before the circuit opens |
+| `--cb-failure-threshold` | `10` | Consecutive failed requests, not attempts, before the circuit opens (see [State Transitions](#state-transitions)) |
 | `--cb-success-threshold` | `3` | Consecutive successes in half-open state to close circuit |
 | `--cb-timeout-duration-secs` | `60` | Seconds before open circuit transitions to half-open |
 | `--cb-window-duration-secs` | `120` | Accepted and validated (must be `> 0`) but not consumed by the state machine; see *Closed → Open* |
 | `--disable-circuit-breaker` | `false` | Breakers never open: the failure threshold is raised to its maximum. Outcomes are still counted in the metrics |
 
 The thresholds must be at least `1`, and the durations must be greater than `0`.
-
-`--cb-failure-threshold` counts failed requests, not attempts; see [State Transitions](#state-transitions).
 
 ### Configuration Examples
 

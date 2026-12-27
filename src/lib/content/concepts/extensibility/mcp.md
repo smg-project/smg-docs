@@ -96,9 +96,9 @@ A redirect to any other origin fails the connection with `a redirect outside the
 
 #### Content Codings
 
-Every request to a streamable server, static or dynamic, is sent with `Accept-Encoding: identity`: SMG asks for responses in the clear and does not decompress them. A server that honors the header answers uncompressed, and the connection works as usual. A server — or a proxy or CDN in front of it — that compresses responses regardless of what the request accepts breaks every exchange on the connection: a gzip (or otherwise coded) body cannot be parsed as a protocol message, so connecting, tool listings, and calls to that server fail. Configure the server and any intermediary to honor `Accept-Encoding`, or to send MCP responses uncompressed.
+Every request to a streamable server, static or dynamic, is sent with `Accept-Encoding: identity`: SMG asks for responses in the clear because it cannot decode compressed ones. A server that honors the header answers uncompressed, and the connection works as usual. A server — or a proxy or CDN in front of it — that compresses responses regardless of what the request accepts breaks every exchange on the connection: a gzip (or otherwise coded) body cannot be parsed as a protocol message, so connecting, tool listings, and calls to that server fail. Configure the server and any intermediary to honor `Accept-Encoding`, or to send MCP responses uncompressed.
 
-The header is a default, so a server entry's own `headers` (or a dynamic request's `headers`) can replace it by naming `Accept-Encoding` themselves. That does not make compressed responses readable — SMG still cannot decode them — so leave `Accept-Encoding` out of `headers`.
+The header is a default: an `Accept-Encoding` entry in a server's `headers` (or a dynamic request's `headers`) replaces it. Overriding it does not make compressed responses readable — SMG still cannot decode them — so leave `Accept-Encoding` out of `headers`.
 
 ### Static Servers
 

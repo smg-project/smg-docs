@@ -137,7 +137,7 @@ smg launch \
 
 The limits apply per gateway process. With several gateway replicas in front of the same workers, the fleet-wide cap is the per-replica value times the number of replicas.
 
-`--request-timeout-secs` (default `1800`) is the default timeout for requests the gateway sends to HTTP workers, so it also bounds how long a stalled HTTP request can keep its permit.
+A permit is held while the gateway reads the request body and while the worker answers, and the defaults bound both phases. The body is read under the [body clocks](../performance/request-streaming.md#stalled-and-aborted-uploads): an upload that stalls for `--stream-body-stall-timeout-secs`, or is still incomplete `--request-timeout-secs` after admission, is cut with `408` — that clock starts at admission, so time in the queue does not count against it. The same `--request-timeout-secs` (default `1800`) is the default timeout for requests the gateway sends to HTTP workers, so a stalled worker exchange does not keep the permit either.
 
 ### Selection Wait in the gRPC Router
 

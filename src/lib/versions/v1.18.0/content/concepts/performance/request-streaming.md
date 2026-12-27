@@ -110,7 +110,7 @@ Once a request is headed for the streamed path, the router selects a worker from
 | Router retries | Yes, up to `--retry-max-retries` attempts | No: one attempt |
 | Worker selection input | Prompt text or token IDs, body `rid`, headers | Headers only, including an `x-smg-routing-tokens` or routing-key hint |
 | Size limit | `--max-payload-size` | `--max-payload-size`, counted while streaming |
-| Stall protection | — | `--stream-body-stall-timeout-secs` |
+| Stall protection | `--stream-body-stall-timeout-secs`, answered before any dispatch | `--stream-body-stall-timeout-secs`, aborting the dispatch mid-send |
 
 A policy that hashes the prompt has nothing to hash on the streamed path. Under `prefix_hash`, rule 2 buffers every request without a valid tokens hint, so a streamed request always carries one: the policy hashes the hinted token IDs, or a routing-key hint when the request carries that too.
 
@@ -129,6 +129,8 @@ The clock runs only while SMG is waiting on the client. While the worker applies
 | `400` | `request_body_aborted` | The client's upload failed (disconnect or reset) before the body was fully forwarded |
 
 These aborts are caused by the client, so none of them is recorded against the worker's [circuit breaker](../reliability/circuit-breakers.md).
+
+The clocks are not the streamed path's own. Every body on the serving and realtime routes is read under the same stall clock — a buffered body on these routes, `/v1/tokenize`, a realtime set-up, a transcription upload — and, transcription uploads excepted, under a total clock: a body still incomplete `--request-timeout-secs` after the request passed [admission](../reliability/rate-limiting.md) is answered **408** `request_body_timeout`. A buffered body that fails its clocks is answered before any dispatch, so no worker is involved; a transcription upload that outgrows `--max-payload-size` keeps its route's own `400` rather than the `413`.
 
 ### Tuning the Decision
 
@@ -252,8 +254,8 @@ curl -X POST http://localhost:30000/workers \
 |------|---------|-------------|
 | `--max-payload-size` | `536870912` (512 MiB) | Largest accepted request body; also caps every worker response body the HTTP routers buffer whole, except on the realtime routes |
 | `--max-buffered-request-bytes` | `1048576` (1 MiB) | Largest eligible body buffered only to keep it retryable; `0` never buffers for retries |
-| `--stream-body-stall-timeout-secs` | `300` | Abort a streamed body after a single client wait this long (`408`); `0` disables |
-| `--request-timeout-secs` | `1800` | Total time for one upstream request, including a streamed response |
+| `--stream-body-stall-timeout-secs` | `300` | Abort any request body after a single client wait this long (`408` `request_body_stalled`); `0` disables |
+| `--request-timeout-secs` | `1800` | Total time for one upstream request, including a streamed response; also the total clock on reading a body (`408` `request_body_timeout`), transcription uploads excepted |
 | `--upstream-pool-idle-timeout-secs` | `3` | Idle timeout for pooled upstream connections; `0` keeps them forever |
 | `--upstream-http2` | off | Negotiate HTTP/2 per worker at registration |
 

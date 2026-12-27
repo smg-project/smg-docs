@@ -604,7 +604,7 @@ Clients then call SMG as in the [Anthropic API example](#example-request).
 - SMG sends each request to `<worker URL>/v1/messages`, so the worker URL is the API origin without `/v1`. The request carries the client's `x-api-key`, `Authorization`, `anthropic-version`, and `anthropic-beta` headers; when it arrives with neither key header, SMG adds the worker's stored key as `x-api-key` (see [Authentication](#authentication)).
 - Streaming responses are relayed as they arrive. A successful non-streaming response is also relayed as Anthropic wrote it, under the upstream's status and content type: SMG records the response's `usage` token counts in its [metrics](../metrics.md) and otherwise leaves the body untouched, so content blocks and fields it does not model reach the client as sent. When SMG runs the [MCP tool loop](#mcp-tools) itself, it instead parses each answer into its own Messages schema to find the tool calls and builds the final response.
 - The relayed body must be a JSON object; an answer that is not one returns `502` (`parse_error`). When the request timeout expires while the body is being read, the response is `504` (`timeout`); any other failure reading the body returns `502` (`request_failed`).
-- An upstream error is returned with its status, its error type, message, and details kept in the [Messages error envelope](#errors), minus the organization and project identifiers in the message (see [Provider Error Responses](../../getting-started/external-providers.md#provider-error-responses)). An error Anthropic answers as an SSE stream is relayed as it arrives.
+- An upstream error is returned with its status, its error type, message, and details kept in the [Messages error envelope](#errors), minus the organization and project identifiers in the message (see [Provider Error Responses](../../getting-started/external-providers.md#provider-error-responses)). An error Anthropic answers as an SSE stream is buffered into the same envelope, not relayed as a stream: its raw event text, read up to 1 MiB, becomes the envelope's message without the identifier scrubbing — past that bound the message is the status's reason phrase — and its stream headers, `retry-after` and rate-limit headers included, stay on the answer (see [Provider Response Headers](../../getting-started/external-providers.md#provider-response-headers)).
 - `/v1/messages/count_tokens` returns `501`.
 
 ---
@@ -741,4 +741,4 @@ event: error
 data: {"type":"error","error":{"type":"api_error","message":"..."}}
 ```
 
-HTTP workers and the Anthropic API stream their own error events, which SMG relays.
+HTTP workers and the Anthropic API stream their own error events, which SMG relays when the stream opened as a success. An error status a backend answers with an event-stream body does not reach the caller as a stream: like every other error answer on these paths, it is buffered into the envelope above (see [Anthropic API Backend](#anthropic-api-backend)).

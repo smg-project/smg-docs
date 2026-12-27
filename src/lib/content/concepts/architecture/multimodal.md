@@ -264,7 +264,7 @@ SMG picks a model's processor from the model name and its `config.json` `model_t
 
 ⁶ A `mistral3` checkpoint whose `config.json` `architectures` lists LightOnOCR (`LightOnOCRForConditionalGeneration`) is excluded: the serving engine prepares that architecture's images in a flat layout of its own, so SMG treats the checkpoint as a model without a processor, whose media can only go to a worker that processes media itself (see [Request Flow](#request-flow)).
 
-⁷ A checkpoint that ships `tekken.json` and no `config.json` is served with the `mistral3` model and preprocessor configuration derived from that file's image block (see [Request Flow](#request-flow)); a `tekken.json` without one is a text-only checkpoint.
+⁷ A checkpoint that ships `tekken.json` and no `config.json` is served with the `mistral3` model and preprocessor configuration derived from that file's image block (see [Request Flow](#request-flow)); a `tekken.json` without an image block is a text-only checkpoint.
 
 The worker-side expansion column is the opt-in for vLLM's own processor (`--mm-processor inprocess` or `redis`). A model whose media-processing workers all run SMG's own pipeline — `--mm-processor smg` on vLLM, or `SMG_SGLANG_MM_PROCESSOR=smg` on SGLang — forwards image and video references regardless of the column: that pipeline expands any family in this table the way the router would (see [Where Media Is Processed](#where-media-is-processed)).
 

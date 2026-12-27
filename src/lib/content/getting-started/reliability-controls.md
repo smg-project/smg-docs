@@ -88,7 +88,7 @@ smg launch \
 
 A worker's circuit opens after 10 consecutive failed requests (`408`, `500`, `502`, `503`, `504`, or no response). A `429` from a worker is capacity pushback: it can still be retried, but it never opens or closes the circuit. See [What Counts as a Failure](../concepts/reliability/circuit-breakers.md#what-counts-as-a-failure). `--cb-window-duration-secs` is accepted but not used by the breaker.
 
-A request that is retried on the same worker charges that worker's breaker once, however many of its attempts fail there. Per-request counting covers HTTP workers in regular and PD mode and gRPC and ZMQ workers; for external providers, each failed attempt counts, so one request's retries can add several failures to a provider's counter. See [State Transitions](../concepts/reliability/circuit-breakers.md#state-transitions).
+A request that is retried on the same worker charges that worker's breaker once, however many of its attempts fail there. Per-request counting covers every local worker — HTTP, gRPC, and ZMQ; for external providers, each failed attempt counts, so one request's retries can add several failures to a provider's counter. See [State Transitions](../concepts/reliability/circuit-breakers.md#state-transitions).
 
 Disable only for controlled testing:
 

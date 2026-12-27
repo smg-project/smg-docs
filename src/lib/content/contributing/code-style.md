@@ -304,8 +304,10 @@ Document public items with `///`, adding sections such as `# Arguments` or `# Er
 ```rust
 /// Calculate the number of vision tokens for a given image size.
 ///
-/// This is used to determine how many placeholder tokens to insert
-/// in the text input before the image has been fully processed.
+/// Used to insert placeholder tokens before processing. A size its resize
+/// rule refuses is the error preprocessing reports, never zero or one from
+/// other settings; pixel-layout refusals (not passed here) are reported by
+/// preprocessing. The arithmetic itself cannot fail.
 ///
 /// # Arguments
 /// * `width` - Image width after preprocessing

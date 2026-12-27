@@ -82,7 +82,7 @@ On gRPC workers, a follow-up Responses request can send a previous response's MC
 | `protocol` | Servers | Connection |
 |------------|---------|------------|
 | `stdio` | Static only | SMG starts `command` with `args` as a child process and speaks MCP over its stdin and stdout. The process inherits SMG's environment plus `envs`, and its stderr goes to SMG's stderr. |
-| `streamable` | Static and dynamic | Streamable HTTP to `url`. `token` is sent as `Authorization: Bearer <token>`, `headers` are added to every request, and the TCP connect timeout is 10 seconds. Redirects are followed only inside the origin of `url` (see [Redirects](#redirects)). |
+| `streamable` | Static and dynamic | Streamable HTTP to `url`. `token` is sent as `Authorization: Bearer <token>`, `headers` are added to every request, and the TCP connect timeout is 10 seconds. Redirects are followed only inside the origin of `url` (see [Redirects](#redirects)), and responses must arrive uncompressed (see [Content Codings](#content-codings)). |
 | `sse` | None | The legacy HTTP+SSE transport is not supported. A server configured with it fails to connect with `the SSE client transport was removed in rmcp 1.7; use 'protocol: streamable' instead`. |
 
 !!! warning "Dynamic URLs that contain `/sse`"
@@ -93,6 +93,12 @@ On gRPC workers, a follow-up Responses request can send a previous response's MC
 A streamable connection, static or dynamic, follows an HTTP redirect only inside the origin of the server entry's URL: the same scheme, host, and port, where an omitted port counts as the scheme's default, so `http://host` and `http://host:80` are one origin. At most 10 hops are followed; a longer chain fails with `too many redirects`.
 
 A redirect to any other origin fails the connection with `a redirect outside the origin of the server entry is not followed`, and the entry's `token` and `headers` are never sent to the redirect's target.
+
+#### Content Codings
+
+Every request to a streamable server, static or dynamic, is sent with `Accept-Encoding: identity`: SMG asks for responses in the clear and does not decompress them. A server that honors the header answers uncompressed, and the connection works as usual. A server — or a proxy or CDN in front of it — that compresses responses regardless of what the request accepts breaks every exchange on the connection: a gzip (or otherwise coded) body cannot be parsed as a protocol message, so connecting, tool listings, and calls to that server fail. Configure the server and any intermediary to honor `Accept-Encoding`, or to send MCP responses uncompressed.
+
+The header is a default, so a server entry's own `headers` (or a dynamic request's `headers`) can replace it by naming `Accept-Encoding` themselves. That does not make compressed responses readable — SMG still cannot decode them — so leave `Accept-Encoding` out of `headers`.
 
 ### Static Servers
 

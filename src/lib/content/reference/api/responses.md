@@ -292,9 +292,9 @@ followed by the output text: `[tool_output agent.open_page]` here,
 `[tool_output open_page]` or `[tool_output agent]` when only the `name` or only the
 `namespace` is set, and bare `[tool_output]` with neither. An array output keeps all its
 parts, with the header carried in a text part at the front; the parts are then held to
-the message rules above, not the result rules, so a `refusal` part carries its text here
-instead of being refused. A result whose `call_id` is an empty string is rewritten the
-same way.
+the message rules above, not the result rules, so on a gRPC worker a `refusal` part
+carries its text here instead of being refused. A result whose `call_id` is an empty
+string is rewritten the same way.
 
 Storage keeps the item as it was sent, so a continuation replays the original
 `function_call_output`, rewritten again for the worker that serves it.

@@ -646,7 +646,7 @@ cargo run --release -p grand-central-perf -- base origin/main  # the base's
 cargo run --release -p grand-central-perf -- run               # every cell at every pool size
 ```
 
-A plain `run` is stricter than CI's: it fails on every gated metric, memory included, and on a missed speed bar (`bars.toml`, whose times want a quiet machine); CI's run reads no bar and fails on only the allocation-call and instruction gates of the metrics. The growth bounds apply to both. `crates/grand_central_perf/README.md` describes the cells, the metrics, the thresholds, and the run's switches.
+A plain `run` is stricter than CI's: it fails on every gated metric, memory included, and on a missed speed bar (`bars.toml`, whose times want a quiet machine); CI's run reads no bar and fails on only the allocation-call and instruction metric gates. The growth bounds apply to both. `crates/grand_central_perf/README.md` describes the cells, the metrics, the thresholds, and the run's switches.
 
 Gateway-perf is the one advisory `benchmark-*` workflow: instead of gating, it measures the gateway's per-request cost (allocations, RSS, CPU time) on the CPU mock bed of `crates/gateway_perf` (described below) and reports its table in the step summary, as a pull-request comment, and as an artifact; it never fails on a regression.
 

@@ -180,7 +180,7 @@ Issue every router a certificate from the same CA that carries the node's IP —
 
 The private key must be PKCS#8 PEM. Each of the three files must exist and be readable at startup, or the router fails to start with an error naming the flag whose file it cannot read. A file that is readable but holds no usable material — a certificate file with no certificate in it, a key file holding something other than the key, an empty CA file — also keeps the router from starting, rather than leaving it running outside the mesh.
 
-The mesh listener reads the certificate and key once at startup and does not reload them; to rotate certificates, restart the router.
+The router warns at startup when the key file is readable or writable by its group or by others — `0600` or `0400` is expected, with group read (`0640`) tolerated only when another user owns the file — and still starts. The mesh listener reads the certificate and key once at startup and does not reload them; to rotate certificates, restart the router.
 
 Configure every router in the cluster the same way: a router with the flags serves and dials only TLS, a router without them only plaintext, so a mixed cluster's routers cannot reach each other.
 

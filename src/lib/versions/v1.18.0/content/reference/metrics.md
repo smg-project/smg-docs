@@ -1875,7 +1875,7 @@ sum by (model) (smg_engine_waiting_requests >= 0)
 
 ## Layer 4: Discovery Metrics
 
-Metrics for worker service discovery, emitted when a discovery provider is selected (`--service-discovery` or `--discovery-provider`). The `source` label names the provider: `kubernetes`, `file`, `slurm`, or `consul`.
+Metrics for worker service discovery. A provider selected with `--service-discovery` or `--discovery-provider` emits them, as does the Kubernetes InferencePool provider of Gateway API mode (`--gateway-api`), which needs neither flag. The `source` label names the provider: `kubernetes`, `inference_pool`, `file`, `slurm`, or `consul`. See [Service Discovery](../concepts/architecture/service-discovery.md#monitoring).
 
 ### `smg_discovery_registrations_total`
 

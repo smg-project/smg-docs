@@ -1124,12 +1124,17 @@ load, so the saving is a steadier per-request cost as well as a lower one.
 **What it costs.** Fewer workers is less throughput headroom per instance: a
 burst above what the pinned workers drain queues behind the connection tasks
 instead of spreading over idle cores, so an instance sized this way is scaled
-out (more instances) rather than up when its rate grows. The saving is for
-ordinary prompts: inputs over 512 bytes are tokenized on the blocking pool, off
-the workers (one permit per CPU the process can see, independent of the worker
-count), and that hand-off (about 8 system calls and 2 context switches per
-request) remains with fewer workers. Keep the default for an instance that must
-absorb the whole load on its own, or whose traffic is bursty.
+out (more instances) rather than up when its rate grows. The saving covers
+ordinary prompts' tokenization too: an input under 16 KiB (about 3,000 tokens)
+is tokenized in place on the request's own thread, and only one of 16 KiB or
+more goes to the blocking pool, off the workers (one permit per CPU the process
+can see, independent of the worker count); that pool round trip (about 3.7
+context switches per request) remains with fewer workers. A call with several
+inputs (a multi-prompt completion or a tokenize call, for example) tokenizes
+them in place in shares of about that size, yielding the worker between shares;
+an input of 1 KiB or more that would overrun its call's share goes to the pool
+instead, and one under 1 KiB never does. Keep the default for an instance that
+must absorb the whole load on its own, or whose traffic is bursty.
 
 **The setting.** `--runtime-worker-threads <n>` pins the count; left unset (the
 default), the runtime sizes itself to `available_parallelism()` as described

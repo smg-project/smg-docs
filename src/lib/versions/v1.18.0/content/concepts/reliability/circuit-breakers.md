@@ -158,7 +158,7 @@ A worker whose connection failures open its circuit usually trips the [liveness 
 
 The worker is back in routing at once, with no open timeout and no half-open trial. The contact says the worker is reachable again: fresh failures must reach the failure threshold to reopen the circuit.
 
-If the outage also demoted the worker, [health checks](health-checks.md) still gate its return. A load record, KV-event batch, stream reconnect, or answered poll also runs the demoted worker's probe at once instead of at its next scheduled slot; a token or a response clears the veto without hurrying the probe.
+If the outage also demoted the worker, [health checks](health-checks.md) still gate its return. A load record, KV-event batch, stream reconnect, answered poll, token, or response also runs the demoted worker's probe at once instead of at its next scheduled slot.
 
 A circuit the outage left closed makes no transition, but the contact still zeroes its failure count, so the first failure after the return does not open it on the outage's account.
 

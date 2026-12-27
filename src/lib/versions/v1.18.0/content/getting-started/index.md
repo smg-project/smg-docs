@@ -699,6 +699,7 @@ The chart creates these resources (names assume the release is called `smg`):
 | `Secret` `smg-auth` holding the shared API key the inference routes require, mounted into the router pod as the file the gateway reads with `--api-key-file`; the key itself is never in the pod's arguments | `auth.apiKey` is set and no `auth.existingSecret` replaces it |
 | `Secret` `smg-control-plane` holding the control-plane API keys, mounted into the router pod as the file the gateway reads | `auth.controlPlane.apiKeys` is set and no `auth.controlPlane.existingSecret` replaces it |
 | `Role` and `RoleBinding` allowing `get`, `list`, and `watch` on pods, created in the namespace Kubernetes discovery watches (the release's unless its `namespace` setting names another) | `router.discovery.provider: kubernetes` (or the legacy `router.serviceDiscovery.enabled`), `router.mesh.enabled` without `peerUrls`, or `rbac.create`; a `ClusterRole` and `ClusterRoleBinding` when discovery is cluster-wide (`clusterWide`) |
+| `GatewayClass` `smg` (`controllerName: smg.ai/gateway-controller`; `router.gatewayApi.gatewayClassName` renames it) plus Gateway API RBAC named `<release namespace>.smg-gateway-api`: a `ClusterRole` and `ClusterRoleBinding` for reading `GatewayClass`es and writing the named class's status, and a `Role` and `RoleBinding` in the namespace the `Gateway` lives in (`router.gatewayApi.gatewayNamespace`, the release's by default) for the namespaced Gateway API resources, `InferencePool`s, `EndpointSlice`s, pods, `Service`s, `ConfigMap`s, and the status-writer election `Lease` — `Secret` reads only when `router.gatewayApi.secretResourceNames` lists them or `allowAllSecrets` opts in | `router.gatewayApi.enabled`; `router.gatewayApi.createGatewayClass: false` skips the `GatewayClass`; the render refuses the `default` ServiceAccount, so set `serviceAccount.create: true` or name a dedicated one. The chart renders only these manifests: Gateway API mode itself runs on a router image built with the `gateway-api` Cargo feature (the published image's launcher does not take the `--gateway-*` flags), configured through `router.extraArgs` |
 | `ServiceMonitor` | `router.metrics.serviceMonitor.enabled` (needs the Prometheus Operator CRDs) |
 | `PrometheusRule` `smg-router` with the chart's [alerting rules](monitoring.md#alerting-rules) | `prometheusRule.enabled` (needs the Prometheus Operator CRDs) |
 | `Ingress`, `HorizontalPodAutoscaler`, `PodDisruptionBudget`, Grafana dashboard `ConfigMap` | `router.ingress.enabled`, `router.autoscaling.enabled`, `router.podDisruptionBudget.enabled`, `grafana.dashboard.enabled` |
@@ -832,7 +833,7 @@ curl http://localhost:30000/workers
     **Solutions:**
 
     1. Check worker health: `curl http://localhost:30000/workers`
-    2. Raise the gateway's per-request timeout if long generations exceed it: `--request-timeout-secs` (default `1800`)
+    2. Raise the gateway's timeout if long generations exceed it. `--request-timeout-secs` (default `1800`) bounds each attempt at an HTTP worker and a ZMQ worker's link; a request to a gRPC worker is bounded by `--grpc-request-timeout-secs` instead, whose default of `0` arms no deadline
     3. Check worker logs for errors
 
 ??? question "Model not found error"

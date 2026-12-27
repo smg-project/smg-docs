@@ -1080,7 +1080,8 @@ whatever its other segments. The DeepSeek V4 rows cover the models listed under
 
 A model not named as OpenAI's own accepts both token limits at once:
 `max_completion_tokens` is the cap — the precedence the serving engines apply
-themselves — and both fields are forwarded as the client wrote them.
+themselves — and a proxied body reaches the worker with both fields as the
+client wrote them.
 
 The answers to one turn's calls may come as consecutive `tool` messages in any order,
 one per call. For models under neither contract, SMG passes the history through and the

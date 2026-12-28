@@ -1078,16 +1078,16 @@ any segment starting with `gpt-oss` (the open-weight models) is never OpenAI's o
 whatever its other segments. The DeepSeek V4 rows cover the models listed under
 [Profile Selection](#profile-selection).
 
-A model not named as OpenAI's own accepts both token limits at once:
-`max_completion_tokens` is the cap — the precedence the serving engines apply
-themselves — and a proxied body reaches the worker with both fields as the
-client wrote them.
-
 The answers to one turn's calls may come as consecutive `tool` messages in any order,
 one per call. For models under neither contract, SMG passes the history through and the
 engine decides what shape it accepts (MiniMax has its own pairing rows above). On
 gRPC workers, the Responses endpoint holds tool results to the same two contracts in
 its own input format (see [Input Formats](responses.md#input-formats)).
+
+A model not named as OpenAI's own accepts both token limits together:
+`max_completion_tokens` is the cap — the precedence the serving engines apply
+themselves — and a proxied body reaches the worker with both fields as the
+client wrote them.
 
 The z.ai (gRPC) context-window rule needs the selected worker's advertised window, so it
 is enforced in the gRPC pipeline rather than in request validation: alone in this table,

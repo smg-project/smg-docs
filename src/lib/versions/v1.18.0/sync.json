@@ -1,0 +1,11 @@
+{
+	"source_release": {
+		"id": 496483456,
+		"tag": "v1.18.0",
+		"sha": "f65f0ff1365c3b7c14bddaf4fe0607314a72da51",
+		"published_at": "2026-12-24T18:37:33Z",
+		"url": "https://github.com/smg-project/smg/releases/tag/v1.18.0"
+	},
+	"docs_base": "6c389db85e0e37c947ca240cee8a74245bde0cf1",
+	"audited_pages": 61
+}

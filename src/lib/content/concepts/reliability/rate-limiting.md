@@ -185,7 +185,7 @@ Some sheds are answered at once, with no read:
 
 A request shed after its queue wait leaves the queue before the rest of its body is read, so it holds no queue slot during the read and does not count toward `smg_admission_queue_depth`.
 
-When the priority scheduler is enabled, its refusals — including the request-rate check in front of it — answer a still-sending client the same way ([Priority Scheduling](priority-scheduling.md)).
+When the priority scheduler is enabled, its refusals — including those from the request-rate check in front of it — answer a still-sending client the same way ([Priority Scheduling](priority-scheduling.md)).
 
 ---
 

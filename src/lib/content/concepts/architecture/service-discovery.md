@@ -646,15 +646,17 @@ INFO Starting K8s service discovery | selector: 'app=sglang-worker'
 INFO Starting K8s worker watcher | selector: 'app=sglang-worker'
 INFO K8s worker store synced, reconciling on change and every 30s
 INFO Reconciling workers: 2 to add, 0 to remove (2 desired)
-INFO Registering worker 10.0.0.5:8000 (Regular) for pod sglang-worker-0
-INFO Registering worker 10.0.0.6:8000 (Regular) for pod sglang-worker-1
+INFO Registering worker 10.0.0.5:8000 (Regular) as <pod-uid>:8000
+INFO Registering worker 10.0.0.6:8000 (Regular) as <pod-uid>:8000
 ```
+
+The ID after `as` is the worker's discovery ID, the provider's stable identity for that worker instance — in Kubernetes, the owning pod's UID plus the worker port.
 
 When a pod is deleted or turns unready:
 
 ```text
 INFO Reconciling workers: 0 to add, 1 to remove (1 desired)
-INFO Removing worker 10.0.0.6:8000 (1 registration(s), pod <pod-uid>): pod unready, gone, terminating, or replaced
+INFO Removing worker 10.0.0.6:8000 (1 registration(s), <pod-uid>:8000): no longer published, a different instance now holds the address, or it is a stale registration beside the current one
 INFO Draining 1 worker(s) for 5s before removal
 ```
 

@@ -636,14 +636,14 @@ One gating `benchmark-*` workflow uses a harness of its own instead of `bench_ga
 
 The workflow fails when allocation calls per decision regress past their 1% gate on any cell, when valgrind-counted instructions per decision regress past their 1% gate on any cell but the nine unsteady clock and queue ones (`eviction`, `ticket`, `scheduler-pass`, `rate-limit-refused`, and the five `turn-` cells), when a gated cell disappears from the head, when a cell's instructions grow across pool sizes past its bound, or when the head build fails the layout check that planted strings move no count. The thresholds are `crates/grand_central_perf/gates.toml`'s and `growth.toml`'s, and a cell over an instruction gate or growth bound is re-counted in a second repeat before it fails. Memory and time are reported and never fail.
 
-Each run writes the failure, summary, scaling, numbers, and gate pages to the step summary and uploads those pages, the raw results (`cells.json`, `head-cells.json`, `results.json`, `results.txt`), and the run's log as a 30-day artifact; a run on a pull request from the repository's own branches also posts the failure and summary pages as a comment updated in place. A run that could not measure fails the job and says it is no verdict on the PR's cost.
+Each run writes the failure, summary, scaling, numbers, and gate pages to the step summary and uploads those pages, the raw results (`cells.json`, `head-cells.json`, `results.json`, `results.txt`), and the run's log as a 30-day artifact; a run on a pull request from the repository's own branches also posts the failure and summary pages, with the cell-by-cell numbers page collapsed beneath them where the comment limit allows, as a comment updated in place. A run that could not measure fails the job and says it is no verdict on the PR's cost.
 
 To reproduce it locally, build both sides and run the harness:
 
 ```bash
 cargo run --release -p grand-central-perf -- build             # the head's bench programs
 cargo run --release -p grand-central-perf -- base origin/main  # the base's
-cargo run --release -p grand-central-perf -- run               # every cell at every pool size
+cargo run --release -p grand-central-perf -- run               # the pull-request cells at every pool size
 ```
 
 A plain `run` is stricter than CI's: it fails on every gated metric, memory included, and on a missed speed bar (`bars.toml`, whose times want a quiet machine); CI's run reads no speed bar and fails only on the allocation-call and instruction gates. The growth bounds apply to both. `crates/grand_central_perf/README.md` describes the cells, the metrics, the thresholds, and the run's switches.

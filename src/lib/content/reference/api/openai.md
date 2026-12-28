@@ -95,7 +95,7 @@ POST /v1/chat/completions
 | `model` | string | Yes | Model identifier. A name configured with `--model-alias` is accepted and resolved to its canonical model |
 | `messages` | array | Yes | Array of message objects; must not be empty |
 | `max_completion_tokens` | integer | No | Upper bound on generated completion tokens (at least 1) |
-| `max_tokens` | integer | No | Deprecated — use `max_completion_tokens`. Still accepted: it is the cap when `max_completion_tokens` is unset, and a proxied body reaches the worker with the field as the client wrote it (not rewritten) |
+| `max_tokens` | integer | No | Deprecated — use `max_completion_tokens`. Still accepted: it is the cap when `max_completion_tokens` is unset. When both are set, `max_completion_tokens` wins, except on models named as OpenAI's own, where the request is refused with `400` `invalid_parameter_combination` (see [Validation Rules](#validation-rules)). A proxied body reaches the worker with the fields as the client wrote them (not rewritten) |
 | `temperature` | number | No | Sampling temperature (0-2) |
 | `top_p` | number | No | Nucleus sampling parameter, greater than 0 and at most 1 |
 | `n` | integer | No | Number of completions to generate (1-128) |
@@ -1060,6 +1060,7 @@ Profile rules judge the request as a whole, so `error.param` is null:
 | DeepSeek V4 | `chat_template_kwargs.thinking` or `enable_thinking` that is neither a boolean nor `null` | `invalid_thinking_override` |
 | DeepSeek V4 | `chat_template_kwargs.thinking` and `enable_thinking` that disagree | `conflicting_thinking_overrides` |
 | DeepSeek V4 | A forced `tool_choice` (`required`, a named function, or `allowed_tools` with mode `required`) while thinking is on | `tool_choice_not_supported` |
+| OpenAI | `max_tokens` together with `max_completion_tokens`, even when the two values agree | `invalid_parameter_combination` |
 | OpenAI, DeepSeek V4 | A `tool` message with no assistant `tool_calls` message before it, or cut off from the calls by another role's message or by an assistant message without calls | `tool_message_without_tool_calls` |
 | OpenAI, DeepSeek V4 | A `tool` message whose `tool_call_id` the `tool_calls` right before it did not issue, or a second `tool` message for a call already answered | `tool_call_id_not_found` |
 | OpenAI, DeepSeek V4 | An assistant message whose `tool_calls` are not each answered by a `tool` message before the next non-`tool` message or the end of `messages`; the error lists the unanswered IDs | `tool_calls_without_tool_messages` |
@@ -1067,20 +1068,26 @@ Profile rules judge the request as a whole, so `error.param` is null:
 z.ai and DeepSeek V4 check both effort spellings, even the one that `thinking.effort`
 shadows.
 
-The OpenAI pairing rows mirror OpenAI's public API, which refuses an unpaired tool
-history. In these rows, OpenAI means models named as OpenAI's own, not everything the
-OpenAI baseline catches: a `/`-separated segment of the model ID starts with `gpt-`,
-`chatgpt-`, `codex-`, `computer-use-preview`, `text-embedding-`, or `omni-moderation`;
-is `o1`, `o3`, or `o4` alone or followed by a dash (the reasoning series); or is exactly
-`openai`. An ID with any segment starting with `gpt-oss` (the open-weight models) is
-never OpenAI's own, whatever its other segments. The DeepSeek V4 rows cover the models
-listed under [Profile Selection](#profile-selection).
+The OpenAI rows mirror OpenAI's public API, which refuses an unpaired tool history and
+treats `max_tokens` and `max_completion_tokens` as one setting. In these rows, OpenAI
+means models named as OpenAI's own, not everything the OpenAI baseline catches: a
+`/`-separated segment of the model ID starts with `gpt-`, `chatgpt-`, `codex-`,
+`computer-use-preview`, `text-embedding-`, or `omni-moderation`; is `o1`, `o3`, or `o4`
+alone or followed by a dash (the reasoning series); or is exactly `openai`. An ID with
+any segment starting with `gpt-oss` (the open-weight models) is never OpenAI's own,
+whatever its other segments. The DeepSeek V4 rows cover the models listed under
+[Profile Selection](#profile-selection).
 
 The answers to one turn's calls may come as consecutive `tool` messages in any order,
 one per call. For models under neither contract, SMG passes the history through and the
 engine decides what shape it accepts (MiniMax has its own pairing rows above). On
 gRPC workers, the Responses endpoint holds tool results to the same two contracts in
 its own input format (see [Input Formats](responses.md#input-formats)).
+
+A model not named as OpenAI's own accepts both token limits together:
+`max_completion_tokens` is the cap (the same precedence the serving engines
+apply themselves), and a proxied body reaches the worker with both fields as
+the client wrote them.
 
 The z.ai (gRPC) context-window rule needs the selected worker's advertised window, so it
 is enforced in the gRPC pipeline rather than in request validation: alone in this table,

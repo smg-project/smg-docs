@@ -89,7 +89,7 @@ The processor configuration (`config.json`, `preprocessor_config.json`, and, whe
 
 A Mistral checkpoint that ships `tekken.json` and no `config.json` still serves images: SMG derives the `mistral3` model and image-preprocessor configuration from the file's `image` block — the vision tower's patch size from `image_patch_size`, the longest-edge size cap from `max_image_size`, and the spatial merge from `spatial_merge_size` (1 when the block omits it). A file versioned v11 or lower, or carrying no version, may hold the block under the deprecated `multimodal` key instead (preferred over `image` when both are present); from v12 the deprecated key is refused. A `tekken.json` with neither block is a text-only checkpoint, treated as a model without a processor.
 
-Without `config.json`, `tekken.json` owns the image configuration — a `preprocessor_config.json` beside it is ignored. The derivation applies wherever the configuration comes from: a worker's tokenizer bundle, a local directory or `tekken.json` file path, or a Hugging Face repository, where SMG falls back to fetching `tekken.json` at the repository's current commit when the Hub answers 404 for `config.json`.
+Without `config.json`, `tekken.json` owns the image configuration — a `preprocessor_config.json` beside it is ignored. The derivation applies wherever the configuration comes from: a worker's tokenizer bundle, a local directory or a `tekken.json` file path, or a Hugging Face repository, where SMG falls back to fetching `tekken.json` at the repository's current commit when the Hub answers 404 for `config.json`.
 
 ---
 

@@ -147,7 +147,7 @@ What `smg serve` sets up in ZMQ mode:
 | TokenSpeed defaults | Adds `--grammar-backend xgrammar` and `--enable-output-logprobs` unless you pass your own value for either flag |
 | Engine health wait | Skipped. The gateway starts at once, and `/readiness` returns 503 until a worker has completed its handshake and the tokenizer has loaded |
 | Gateway runtime | `--backend` is forwarded so the gateway speaks the engine's wire protocol |
-| Replicas | `--data-parallel-size N` starts `N` independent single-engine workers, each with its own socket path and GPU slice. The launch stops early if two replicas' paths derive the same handshake port (`ZMQ handshake port collision on ...`); change `--worker-base-port` |
+| Replicas | `--data-parallel-size N` starts `N` independent single-engine workers, each with its own socket path and GPU slice. Worker ports are picked starting near `--worker-base-port` (default 31000), skipping any whose derived handshake port or `ipc://` data-plane sockets are already in use, so replicas don't collide with each other or with servers already on the host |
 
 The launcher builds these engine commands. If you pass a flag the launcher sets, your copy is dropped, except for the two TokenSpeed defaults above, where your value is used:
 

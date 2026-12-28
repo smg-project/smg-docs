@@ -111,7 +111,7 @@ A request carries token IDs when:
 
 - it is routed to a gRPC or ZMQ worker, because the gateway tokenizes the prompt itself;
 - it is an HTTP `/generate` request with non-empty `input_ids`. The IDs win when `text` is also present, and a batch routes on its first sequence;
-- it is an HTTP request in regular (non-PD) mode with a valid `x-smg-routing-tokens` header: the prompt's leading token IDs as comma-separated decimals, at most 512 IDs and 4,096 bytes. The hint replaces body-derived tokens and text for worker selection; a malformed or oversized value is ignored.
+- it is an HTTP request with a valid `x-smg-routing-tokens` header: the prompt's leading token IDs as comma-separated decimals, at most 512 IDs and 4,096 bytes. The hint replaces body-derived tokens and text for worker selection, in regular mode and for both sides of an HTTP [prefill/decode](pd-disaggregation.md) pair alike; a malformed or oversized value is ignored.
 
 Every other HTTP request routes on its text. Text and token requests for the same model build separate trees and never match each other.
 

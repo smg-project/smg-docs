@@ -294,7 +294,7 @@ Set `"stream": true` to receive the response as Server-Sent Events. Each event h
 | `ping` | Keep-alive; relayed from upstream, never sent by the gRPC path |
 | `error` | A failure after the stream started; see [Errors](#errors) |
 
-On gRPC and ZMQ workers, a `thinking` block closes with a `signature_delta` just before its `content_block_stop`. SMG has no signature to give, so the delta carries the empty string — the same empty `signature` the block reports in a non-streaming answer. When the request's `thinking.display` is `omitted`, the reasoning text is withheld and the block carries exactly one empty `thinking_delta` before the `signature_delta` (see the `thinking` row under [gRPC and ZMQ Workers](#grpc-and-zmq-workers)).
+On gRPC and ZMQ workers, a `thinking` block's `signature` arrives as a `signature_delta` just before its `content_block_stop`. SMG has no signature to give, so the delta carries the empty string — the same empty `signature` the block reports in a non-streaming answer. When the request's `thinking.display` is `omitted`, the reasoning text is withheld and the block carries exactly one empty `thinking_delta` before the `signature_delta` (see the `thinking` row under [gRPC and ZMQ Workers](#grpc-and-zmq-workers)).
 
 HTTP workers and the Anthropic API produce their own events, which SMG relays; the Anthropic API can send block and delta types beyond this table. A gRPC worker's stream for a short text answer looks like this:
 

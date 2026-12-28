@@ -162,20 +162,6 @@ Every admission shed uses the gateway's standard error format: a JSON body, an `
 }
 ```
 
-### When a Shed Arrives
-
-An HTTP/1.1 server that abandons a request body mid-upload has to close the connection, and a client that is still sending would then see a connection reset before it could read the refusal. So when the gateway sheds an HTTP/1.1 request whose body is still arriving, it first reads the rest of the body and throws it away, then answers: the client receives the 429 or 503 once its upload ends, on a connection it keeps.
-
-The read runs under the request's body clocks. Each wait for the client's next bytes is bounded by `--stream-body-stall-timeout-secs` (default `300`; `0` removes that bound), and the whole read by `--request-timeout-secs`, capped at 30 seconds. When a bound fires, the gateway answers without reading further, and the connection is closed instead of kept.
-
-Some sheds are answered at once, with no read:
-
-- An **HTTP/2** request — the refusal ends its own stream without disturbing the connection.
-- A request sent with **`Expect: 100-continue`** — the client has not started its upload, and reads the refusal instead of sending the body.
-- A shed that finds **256** refused bodies already being read — the gateway caps those reads, and a shed past the cap answers immediately.
-
-A request shed after its queue wait leaves the queue before the rest of its body is read, so it holds no queue slot during the read and does not count toward `smg_admission_queue_depth`. When the priority scheduler is enabled, its refusals — including the request-rate check in front of it — answer a still-sending client the same way ([Priority Scheduling](priority-scheduling.md)).
-
 Other layers also answer 429 or 503. The error code tells them apart:
 
 | Error code | Status | Source |
@@ -184,6 +170,20 @@ Other layers also answer 429 or 503. The error code tells them apart:
 | `worker_overload_protection_shed` | 503 | [Overload protection](overload-protection.md) shed the request, for example because every candidate worker is overloaded; see that page for its `Retry-After` |
 | `tenant_rate_limit_exceeded` | 429 | [Tenant rate limiting](tenant-rate-limiting.md) |
 | `no_available_workers` | 503 | No worker for the model can take the request, for example because each one is unhealthy or has an open [circuit breaker](circuit-breakers.md); the response carries `Retry-After: 1` |
+
+### When a Shed Arrives
+
+An HTTP/1.1 server that abandons a request body mid-upload has to close the connection, and a client that is still sending would then see a connection reset, often before it reads the refusal. So when the gateway sheds an HTTP/1.1 request whose body is still arriving, it first reads the rest of the body and throws it away, then answers: the client receives the 429 or 503 once its upload ends, on a connection it keeps.
+
+The read runs under the request's body clocks. Each wait for the client's next bytes is bounded by `--stream-body-stall-timeout-secs` (default `300`; `0` removes that bound), and the whole read by `--request-timeout-secs`, capped at 30 seconds. On `/v1/audio/transcriptions`, where multipart uploads are read under the stall bound alone, `--request-timeout-secs` does not cut a refusal's read either; the stall bound and the fixed 30-second cap still end it. When a bound fires, the gateway answers without reading further, and the connection is closed instead of kept.
+
+Some sheds are answered at once, with no read:
+
+- An **HTTP/2** request — the refusal ends its own stream without disturbing the connection.
+- A request sent with **`Expect: 100-continue`** — the client has not started its upload, and reads the refusal instead of sending the body.
+- A shed that finds **256** refused bodies already being read — the gateway caps those reads, and a shed past the cap answers immediately.
+
+A request shed after its queue wait leaves the queue before the rest of its body is read, so it holds no queue slot during the read and does not count toward `smg_admission_queue_depth`. When the priority scheduler is enabled, its refusals — including the request-rate check in front of it — answer a still-sending client the same way ([Priority Scheduling](priority-scheduling.md)).
 
 ---
 

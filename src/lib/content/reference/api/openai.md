@@ -1060,7 +1060,7 @@ Profile rules judge the request as a whole, so `error.param` is null:
 | DeepSeek V4 | `chat_template_kwargs.thinking` or `enable_thinking` that is neither a boolean nor `null` | `invalid_thinking_override` |
 | DeepSeek V4 | `chat_template_kwargs.thinking` and `enable_thinking` that disagree | `conflicting_thinking_overrides` |
 | DeepSeek V4 | A forced `tool_choice` (`required`, a named function, or `allowed_tools` with mode `required`) while thinking is on | `tool_choice_not_supported` |
-| OpenAI | `max_tokens` together with `max_completion_tokens`, whatever the two values | `invalid_parameter_combination` |
+| OpenAI | `max_tokens` together with `max_completion_tokens`, even when the two values agree | `invalid_parameter_combination` |
 | OpenAI, DeepSeek V4 | A `tool` message with no assistant `tool_calls` message before it, or cut off from the calls by another role's message or by an assistant message without calls | `tool_message_without_tool_calls` |
 | OpenAI, DeepSeek V4 | A `tool` message whose `tool_call_id` the `tool_calls` right before it did not issue, or a second `tool` message for a call already answered | `tool_call_id_not_found` |
 | OpenAI, DeepSeek V4 | An assistant message whose `tool_calls` are not each answered by a `tool` message before the next non-`tool` message or the end of `messages`; the error lists the unanswered IDs | `tool_calls_without_tool_messages` |
@@ -1085,9 +1085,9 @@ gRPC workers, the Responses endpoint holds tool results to the same two contract
 its own input format (see [Input Formats](responses.md#input-formats)).
 
 A model not named as OpenAI's own accepts both token limits together:
-`max_completion_tokens` is the cap — the precedence the serving engines apply
-themselves — and a proxied body reaches the worker with both fields as the
-client wrote them.
+`max_completion_tokens` is the cap (the same precedence the serving engines
+apply themselves), and a proxied body reaches the worker with both fields as
+the client wrote them.
 
 The z.ai (gRPC) context-window rule needs the selected worker's advertised window, so it
 is enforced in the gRPC pipeline rather than in request validation: alone in this table,

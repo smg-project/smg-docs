@@ -650,7 +650,7 @@ INFO Registering worker 10.0.0.5:8000 (Regular) as <pod-0-uid>:8000
 INFO Registering worker 10.0.0.6:8000 (Regular) as <pod-1-uid>:8000
 ```
 
-The ID after `as` is the worker's discovery ID, the provider's stable identity for that worker instance — in Kubernetes, the owning pod's UID plus the worker port.
+The ID after `as` is the worker's discovery ID, the provider's stable identity for that worker instance — in Kubernetes, the owning pod's UID plus the worker port. The removal line repeats it after the count of registrations at the address.
 
 When a pod is deleted or turns unready:
 

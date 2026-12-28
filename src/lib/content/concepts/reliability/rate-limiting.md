@@ -65,8 +65,8 @@ Admission control covers the inference routes, such as `/v1/chat/completions`, `
 For each request:
 
 1. **Take a permit.** If a permit is free, the request is admitted at once.
-2. **Wait in the queue.** Otherwise, if a queue slot is free, the request waits there for a permit. Its body is not read until it is admitted, unless a WASM `OnRequest` module is attached, which reads the body first.
-3. **Shed.** If the queue is full, or queueing is disabled, the request is rejected at once with **429**. If it waits longer than `--queue-timeout-secs`, it is rejected with **503**.
+2. **Wait in the queue.** Otherwise, if a queue slot is free, the request waits there for a permit. Its body is not read while it waits, unless a WASM `OnRequest` module is attached, which reads the body first.
+3. **Shed.** If the queue is full, or queueing is disabled, the request is shed with **429** without waiting. If it waits longer than `--queue-timeout-secs`, it is shed with **503**. A client that is still sending its request body receives the shed after its upload, not a connection reset — see [When a Shed Arrives](#when-a-shed-arrives).
 
 ### Permit Lifetime
 
@@ -84,10 +84,10 @@ Because a stream keeps its permit for as long as it streams, `--max-concurrent-r
 
 ### Queue
 
-- **Hard bound.** A request that finds no free permit takes one of the `--queue-size` queue slots, or is shed with 429 at once. The queue never holds more than `--queue-size` requests.
+- **Hard bound.** A request that finds no free permit takes one of the `--queue-size` queue slots, or is shed with 429 without waiting. The queue never holds more than `--queue-size` requests.
 - **First in, first out.** A freed permit is handed directly to the oldest waiting request. A new arrival cannot take a permit while others are waiting.
-- **Timeout from queue entry.** `--queue-timeout-secs` counts from the moment the request starts waiting. A request that times out is shed with 503.
-- **No queue.** `--queue-size 0` disables queueing: a request that finds no free permit is shed with 429 at once.
+- **Timeout from queue entry.** `--queue-timeout-secs` counts from the moment the request starts waiting. A request that times out is shed with 503. It leaves the queue at that moment, before the rest of its body is read and discarded ([When a Shed Arrives](#when-a-shed-arrives)).
+- **No queue.** `--queue-size 0` disables queueing: a request that finds no free permit is shed with 429 without waiting.
 
 The FIFO handoff applies in both refill modes. A positive `--rate-limit-tokens-per-second` changes where tokens come from and what the cap bounds, as described next.
 
@@ -161,6 +161,20 @@ Every admission shed uses the gateway's standard error format: a JSON body, an `
   }
 }
 ```
+
+### When a Shed Arrives
+
+An HTTP/1.1 server that abandons a request body mid-upload has to close the connection, and a client that is still sending would then see a connection reset before it could read the refusal. So when the gateway sheds an HTTP/1.1 request whose body is still arriving, it first reads the rest of the body and throws it away, then answers: the client receives the 429 or 503 once its upload ends, on a connection it keeps.
+
+The read runs under the request's body clocks. Each wait for the client's next bytes is bounded by `--stream-body-stall-timeout-secs` (default `300`; `0` removes that bound), and the whole read by `--request-timeout-secs`, capped at 30 seconds. When a bound fires, the gateway answers without reading further, and the connection is closed instead of kept.
+
+Some sheds are answered at once, with no read:
+
+- An **HTTP/2** request — the refusal ends its own stream without disturbing the connection.
+- A request sent with **`Expect: 100-continue`** — the client has not started its upload, and reads the refusal instead of sending the body.
+- A shed that finds **256** refused bodies already being read — the gateway caps those reads, and a shed past the cap answers immediately.
+
+A request shed after its queue wait leaves the queue before the rest of its body is read, so it holds no queue slot during the read and does not count toward `smg_admission_queue_depth`. When the priority scheduler is enabled, its refusals — including the request-rate check in front of it — answer a still-sending client the same way ([Priority Scheduling](priority-scheduling.md)).
 
 Other layers also answer 429 or 503. The error code tells them apart:
 

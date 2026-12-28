@@ -118,9 +118,7 @@ The circuit **opens** when:
 consecutive_failures >= failure_threshold
 ```
 
-`consecutive_failures` counts failed requests, not attempts: however many of a request's retries fail on the same worker, that worker's breaker is charged one failure, so the threshold's meaning does not shift with `--retry-max-retries`. Per-request counting applies to HTTP workers in regular mode and to gRPC and ZMQ workers (regular, PD, and EPD dispatch). For HTTP workers in PD mode and for external provider workers, every failed attempt still counts individually.
-
-Per-request counting applies since v1.13.0. In v1.12.0 and earlier, every failed attempt increments the counter on every path: with the default five attempts per request, two failed requests on one worker can produce the ten failures the default threshold needs.
+`consecutive_failures` counts failed requests, not attempts: however many of a request's retries fail on the same worker, that worker's breaker is charged one failure, so the threshold's meaning does not shift with `--retry-max-retries`. Per-request counting applies to every local worker — HTTP, gRPC, and ZMQ — on every dispatch path: regular routing, prefill/decode (PD) pairs, and encode-prefill-decode (EPD) dispatch. For external provider workers, every failed attempt counts individually.
 
 A batched `/v1/embeddings` request on a gRPC worker also counts as one request to the breaker, even though the gateway dispatches it as one engine call per input: the breaker judges the whole batch once, on the worst answer among the calls. A worker failure outranks capacity pushback, which outranks a status that is the request's own fault (such as the rejection of one input), which outranks success — so a worker failure on any input reaches the breaker no matter where it sits in the batch. An answer that says nothing about the worker, such as a failed fetch of an input's media, is left out of the comparison. The worst answer is then classified as usual (see [What Counts as a Failure](#what-counts-as-a-failure)), so a batch whose worst answer is capacity pushback still records nothing.
 
@@ -134,7 +132,7 @@ After a failed head, the head's status is the breaker sample, and a cut of the b
 
 This cut accounting applies on three paths: the two HTTP relays whose sampling is described above — the regular router's relay, and the disaggregated (PD) router's decode relay, where the cut is the decode worker's failure — and gRPC and ZMQ streams, where it charges the worker whose stream ended with the error. On gRPC and ZMQ streams an engine failure mid-stream samples the status it maps to, exactly as a failed dispatch of the same status does (see [What Counts as a Failure](#what-counts-as-a-failure)): a connection the engine's server cut maps to `502` and a deadline to `504`, both failures. The one exemption, described below, is the engine's own report that the request failed, on a non-streamed answer. Capacity pushback mid-stream still records nothing, and a mid-stream rejection of the request, mapped to a plain `400`, is still a success for the breaker. A constraint answer mid-stream — the worker's refusal of a constraint its engine cannot enforce (a grammar it fails to compile only after taking the call) or the report that the engine could not continue the request under its constraint — records nothing either.
 
-A non-streamed gRPC or ZMQ answer's cut is charged under the per-request counting above, not outside it the way a streamed answer's cut is: however many of a request's attempts fail on the same worker, stream cuts included, that worker is charged one failure.
+A non-streamed gRPC or ZMQ answer's cut is charged under the per-request counting above, not outside it the way a streamed answer's cut is: however many of a request's attempts fail on the same worker, stream cuts included, that worker is charged one failure. A streamed audio transcription's cut on an HTTP worker is charged the same way: the transcription relay records it as a `502` under the per-request counting, so a worker the request already charged takes no second failure for the cut.
 
 On gRPC and ZMQ streams, the engine's own report that the request failed — the engine finished the request with an error, returned to the client as a `500` — charges the breaker only when the answer is streamed. A streamed answer samples that `500` like any other cut; a non-streamed answer records nothing on the breaker for it, on regular dispatch and on both sides of a disaggregated (PD) pair. The exemption is the engine's explicit report alone: a transport cut, a deadline, or any other mapped failure charges the worker whether or not the answer is streamed.
 
@@ -240,15 +238,13 @@ smg launch \
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `--cb-failure-threshold` | `10` | Consecutive failed requests before the circuit opens |
+| `--cb-failure-threshold` | `10` | Consecutive failed requests, not attempts, before the circuit opens (see [State Transitions](#state-transitions)) |
 | `--cb-success-threshold` | `3` | Consecutive successes in half-open state to close circuit |
 | `--cb-timeout-duration-secs` | `60` | Seconds before open circuit transitions to half-open |
 | `--cb-window-duration-secs` | `120` | Accepted and validated (must be `> 0`) but not consumed by the state machine; see *Closed → Open* |
 | `--disable-circuit-breaker` | `false` | Breakers never open: the failure threshold is raised to its maximum. Outcomes are still counted in the metrics |
 
 The thresholds must be at least `1`, and the durations must be greater than `0`.
-
-`--cb-failure-threshold` counts failed requests (since v1.13.0; earlier releases count failed attempts); see [State Transitions](#state-transitions).
 
 ### Configuration Examples
 
@@ -423,7 +419,7 @@ groups:
 ### Retries
 
 - For local workers, each retry attempt runs worker selection again, so a worker whose circuit is open is skipped.
-- A request's retries on the same worker charge its breaker once; a cut of a streamed body is one more sample on top (on the HTTP relays, only after a successful head; on a closed breaker that cut is the stream's only sample, since the head records nothing). A non-streamed gRPC or ZMQ answer's cut falls under the once-per-request charge instead. See [State Transitions](#state-transitions) for the paths this covers and the v1.12.0 behavior.
+- A request's retries on the same worker charge its breaker once; a cut of a streamed body is one more sample on top (on the HTTP relays, only after a successful head; on a closed breaker that cut is the stream's only sample, since the head records nothing). A non-streamed gRPC or ZMQ answer's cut falls under the once-per-request charge instead, as does a streamed audio transcription's cut on an HTTP worker. See [State Transitions](#state-transitions) for the cut sampling on each path and the external-provider exception.
 - If every worker is unavailable, the attempt gets 503 `no_available_workers`.
 - A half-open worker is selected like any other; its outcomes decide whether the circuit closes or reopens.
 - A 429 from a worker is retried when retries are enabled, but leaves that worker's breaker untouched.

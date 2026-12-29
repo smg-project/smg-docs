@@ -276,7 +276,7 @@ Recorded only on the `sglang` wire. Nothing is registered up front: an outcome's
 
 Native realtime sessions: the bidirectional `smg.grpc.realtime.v1.RealtimeService` audio stream a servicer serves beside its ordinary request RPCs. The families are registered only on a servicer started with a realtime session backend mounted. Only the vLLM and SGLang servicers take a backend, and only when embedded in Rust through their `start_with_realtime` constructors: the launchers and the Rust servicer's Python classes never mount one, and the TokenSpeed and TensorRT-LLM servicers take none at all. A servicer without a backend answers `RealtimeService` as unsupported and exports none of these series. These are the worker's own series for the sessions it hosts; the gateway's Realtime API traffic appears in the gateway's families (see the [Metrics Reference](metrics.md)).
 
-When the families are registered, every series below — each reason's and each outcome's — is registered with them, so the counters are on the first scrape at zero. None carries `rank`: sessions are accounted worker-wide. The six gauges are set at each scrape from the driver's lock-free session accounting.
+When the families are registered, every series below — each reason's and each outcome's — is registered with them, so the counters are on the first scrape at zero. None carries `rank`: sessions are accounted worker-wide. The six gauges are set at each scrape from the servicer's lock-free session accounting.
 
 ### `smg_servicer_realtime_max_sessions`
 

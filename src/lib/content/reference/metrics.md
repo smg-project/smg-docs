@@ -416,7 +416,9 @@ Time to first token, recorded for streamed answers on the gRPC router (`router_t
 
 A collected (non-streaming) answer records no first token, on either router.
 
-The gRPC router takes the worker's first response chunk as the first token. The regular HTTP router times answers on `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, and `/generate`, and takes the first SSE event that shows text or reasoning, looking at the stream's first 16 events at most. If the connection breaks before the worker's response head arrives and the gateway resends the attempt, the HTTP clock keeps running across the resend; a worker that holds output back — to scan it for a stop marker, for example — delays the first token it shows the gateway.
+The gRPC router takes the worker's first response chunk as the first token. The regular HTTP router times answers on `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, and `/generate`, and takes the first SSE event that shows text or reasoning, looking at the stream's first 16 events at most.
+
+Two things can stretch an HTTP sample beyond the worker's own time to first token: if the connection breaks before the worker's response head arrives and the gateway resends the attempt, the clock keeps running across the resend; and a worker that holds output back — to scan it for a stop marker, for example — delays the first token it shows the gateway.
 
 Some HTTP answers record a total generation time in [`smg_router_generation_duration_seconds`](#smg_router_generation_duration_seconds) but no first token:
 
@@ -475,7 +477,9 @@ The dispatch wait without the upload of the request body: the observation of [`s
 
 Time per output token (the mean inter-token latency of a request): the time from the first token to the answer's end, divided by the output tokens less one. Recorded for streamed answers that record a first token in [`smg_router_ttft_seconds`](#smg_router_ttft_seconds) and produce more than one token — on the gRPC router, and on the regular HTTP router where the gateway read the stream's usage.
 
-The regular HTTP router learns an answer's token count only from the usage its stream reports, and it reads that usage when the [per-tenant token metrics](tenant-rate-limiting.md#observability) record the request, or when a policy document (`--policy-spec`) with a token-counting admission rate limit is in force. Under such a document the gateway asks chat and completions workers for the stream's usage itself; otherwise most workers report a stream's usage only when the request asks for it (`stream_options: {"include_usage": true}`). An HTTP answer without readable usage records a total generation time but no time per token, as does one without a first token — every `/v1/messages` answer, for example. The usage read feeds this division, not [`smg_router_tokens_total`](#smg_router_tokens_total): HTTP answers join no token series.
+The regular HTTP router learns an answer's token count only from the usage its stream reports, and it reads that usage when the [per-tenant token metrics](tenant-rate-limiting.md#observability) record the request, or when a policy document (`--policy-spec`) with a token-counting admission rate limit is in force. Under such a document the gateway asks chat and completions workers for the stream's usage itself; otherwise most workers report a stream's usage only when the request asks for it (`stream_options: {"include_usage": true}`).
+
+An HTTP answer without readable usage records a total generation time but no time per token, as does one without a first token — every `/v1/messages` answer, for example. The usage read feeds this division, not [`smg_router_tokens_total`](#smg_router_tokens_total): HTTP answers join no token series.
 
 | Type | Labels |
 |------|--------|

@@ -274,7 +274,7 @@ Recorded only on the `sglang` wire. Nothing is registered up front: an outcome's
 
 ## Realtime Session Families
 
-Native realtime sessions: the bidirectional `smg.grpc.realtime.v1.RealtimeService` audio stream a servicer serves beside its unary request RPCs. The families are registered only on a servicer started with a realtime session backend mounted, which the vLLM and SGLang servicers take when embedded in Rust (their `start_with_realtime` constructors); neither the launchers nor the Rust servicer's Python classes mount one, and the TokenSpeed and TensorRT-LLM servicers take none at all. A servicer without a backend answers `RealtimeService` as unsupported and exports none of these series. These are the worker's own series for the sessions it hosts; the gateway's Realtime API traffic appears in the gateway's families (see the [Metrics Reference](metrics.md)).
+Native realtime sessions: the bidirectional `smg.grpc.realtime.v1.RealtimeService` audio stream a servicer serves beside its ordinary request RPCs. The families are registered only on a servicer started with a realtime session backend mounted, which the vLLM and SGLang servicers take when embedded in Rust (their `start_with_realtime` constructors); neither the launchers nor the Rust servicer's Python classes mount one, and the TokenSpeed and TensorRT-LLM servicers take none at all. A servicer without a backend answers `RealtimeService` as unsupported and exports none of these series. These are the worker's own series for the sessions it hosts; the gateway's Realtime API traffic appears in the gateway's families (see the [Metrics Reference](metrics.md)).
 
 When the families are registered, every series below — each reason's and each outcome's — is registered with them, so the counters are on the first scrape at zero. None carries `rank`: sessions are accounted worker-wide. The six gauges are set at each scrape from the driver's lock-free session accounting.
 
@@ -354,7 +354,7 @@ sum by (reason) (rate(smg_servicer_realtime_sessions_rejected_total[5m]))
 
 ### `smg_servicer_realtime_sessions_closed_total`
 
-Sessions that ended, by close reason — counted whether or not admission completed, so with the pre-open ends (a setup timeout, a disconnect) the family can outnumber `smg_servicer_realtime_sessions_opened_total`; a rejected open counts only in the rejected family. Reasons: `client_requested` (the client's `Close` frame), `client_half_close` (the client ended its sending side), `client_disconnected` (the transport dropped or the inbound stream failed), `idle_timeout`, `setup_timeout` (setup ran out of time: no `OpenSession` within the setup window, or the backend did not finish opening the session), `draining`, `server_shutdown`, `protocol_error` (a fatal protocol violation), `session_limit_exceeded` (a worker bound was exceeded: the aggregate audio-buffer budget, or an outbound queue stalled beyond its limit), `engine_error` (the backend failed the session), `cancelled`, `unspecified`.
+Sessions that ended, by close reason — counted whether or not admission completed, so with the pre-open ends (a setup timeout, a disconnect) the family can outnumber `smg_servicer_realtime_sessions_opened_total`; a rejected open counts only in the rejected family. Reasons: `client_requested` (the client's `CloseSession` frame), `client_half_close` (the client ended its sending side), `client_disconnected` (the transport dropped or the inbound stream failed), `idle_timeout`, `setup_timeout` (setup ran out of time: no `OpenSession` within the setup window, or the backend did not finish opening the session), `draining`, `server_shutdown`, `protocol_error` (a fatal protocol violation), `session_limit_exceeded` (a worker bound was exceeded: the aggregate audio-buffer budget, or an outbound queue stalled beyond its limit), `engine_error` (the backend failed the session), `cancelled`, `unspecified`.
 
 | Type | Labels |
 |------|--------|
@@ -362,7 +362,7 @@ Sessions that ended, by close reason — counted whether or not admission comple
 
 ### `smg_servicer_realtime_utterances_total`
 
-Utterances settled, by outcome: `completed` (the backend delivered the final result), `cleared` (discarded by the client's `clear_utterance`), `cancelled` (ended by the client's `cancel_utterance`), `empty_commit` (a commit with no audio appended, settled without reaching the backend), `error` (the backend failed it), `aborted` (outstanding work cancelled by the session's end).
+Utterances settled, by outcome: `completed` (the backend delivered the final result), `cleared` (discarded by the client's `ClearUtterance`), `cancelled` (ended by the client's `CancelUtterance`), `empty_commit` (a `CommitUtterance` with no audio appended, settled without reaching the backend), `error` (the backend failed it, or a fatal session error ended it unfinished), `aborted` (outstanding work cancelled when the session ended without a fatal error).
 
 | Type | Labels |
 |------|--------|

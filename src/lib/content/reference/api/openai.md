@@ -179,7 +179,7 @@ is forwarded unchanged to HTTP workers. gRPC workers reject it with `400`
 `unsupported_content_part`. Which workers accept which media is covered in
 [Multimodal](../../concepts/architecture/multimodal.md).
 
-`tool_reference` is the exception on gRPC workers, for models under the z.ai
+On gRPC workers, `tool_reference` is the exception for models under the z.ai
 GLM-5.3-Flash or GLM-5.4 rules (see [Provider Profiles](#provider-profiles)): a `tool`
 message may answer its call with `tool_reference` parts, each naming a function from the
 request's `tools` (under an `allowed_tools` `tool_choice`, one that choice allows), and
@@ -1028,16 +1028,16 @@ canonical model's profile, so the profile is the same before and after the alias
 resolves. The series rules (Kimi K3, GLM-5.3, GLM-5.3-Flash, GLM-5.4) read an opaque
 alias as the model it resolves to — an alias of a GLM-5.4 model is under the GLM-5.4
 rules — and an opaque served ID through the vendor-named aliases it serves under, when
-they agree on one version. An alias that itself names a GLM version is validated under
-its own version's rules.
+those aliases agree on one version. An alias that itself names a GLM version is
+validated under its own version's rules.
 
 Once routing resolves the request's name, through `--model-alias` or a worker card's
 `aliases` entry, the routers recheck the series rules against the live target. A target
 that names a version — by its own ID, or by the vendor-named aliases it serves under —
 imposes its rules: a request under a `glm-5.4` alias of a GLM-5.2 model gets the GLM-5.2
-contract, with the sampling values the client sent restored. An opaque target keeps the
-decision made for the name the client sent, including whether `tool_reference` parts are
-accepted.
+contract, and the sampling values the client sent are restored. An opaque target keeps
+the decision made for the name the client sent, including whether `tool_reference` parts
+are accepted.
 
 Message-level extension fields that belong to another profile (such as Kimi's message
 `tools` sent to a non-Kimi model) are dropped before dispatch, with one warning logged

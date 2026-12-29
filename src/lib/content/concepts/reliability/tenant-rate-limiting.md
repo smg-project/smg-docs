@@ -148,7 +148,7 @@ There are no dedicated Prometheus metrics for tenant rate-limit decisions — ad
 
 Every serving router records the denial's `smg_router_request_errors_total` sample under the route's `endpoint` label; `/v1/embeddings` and `/v1/classify` denials count under `endpoint="embeddings"` and `endpoint="classify"` on the regular HTTP router and the gRPC router alike.
 
-The gRPC router's Responses endpoint reserves once per tool-loop iteration, but every denial counts under `endpoint="responses"`, whichever iteration runs out of budget, streaming or not. A denial that answers the request records both its `429` in `smg_http_responses_total` and an `endpoint="responses"` error sample.
+The gRPC router's Responses endpoint reserves once per tool-loop iteration, but a denial's error sample always carries `endpoint="responses"`, whichever iteration runs out of budget, streaming or not. A denial that answers the request records both its `429` in `smg_http_responses_total` and an `endpoint="responses"` error sample.
 
 A denial partway through a streaming tool loop, after the stream's `200` has gone out, reaches the client as an error event inside the stream; `smg_http_responses_total` keeps the `200`, and the `endpoint="responses"` error sample is the denial's only count.
 

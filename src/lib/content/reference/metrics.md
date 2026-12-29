@@ -410,9 +410,19 @@ sum by (reason) (rate(smg_router_request_errors_total{error_type="backend_error"
 
 ### `smg_router_ttft_seconds`
 
-Time to first token, recorded for streaming responses on the gRPC router. The clock starts at the answering attempt's RPC dispatch; for `backend_type="pd"` that is the prefill dispatch of the pair, so the value includes the prefill and KV-transfer time. For an encode-prefill-decode request whose encode worker pushes its embeddings, the clock starts after the encode call, at the prefill dispatch. [`smg_pd_ttft_seconds`](#smg_pd_ttft_seconds) measures the same span with the pair's `runtime` label, and the [PD disaggregation metrics](#pd-disaggregation-metrics) break the span into phases. The gateway's wait ahead of that dispatch, from the request's entry at the edge, is [`smg_router_dispatch_wait_seconds`](#smg_router_dispatch_wait_seconds).
+Time to first token, recorded for streamed answers on the gRPC router (`router_type="grpc"`) and on the regular HTTP router (`router_type="http"`). The clock starts when the answering attempt goes to the worker: at the RPC dispatch on the gRPC router, at the HTTP send on the HTTP router. On the gRPC router, for `backend_type="pd"` that dispatch is the prefill dispatch of the pair, so the value includes the prefill and KV-transfer time; for an encode-prefill-decode request whose encode worker pushes its embeddings, the clock starts after the encode call, at the prefill dispatch. [`smg_pd_ttft_seconds`](#smg_pd_ttft_seconds) measures the same span with the pair's `runtime` label, and the [PD disaggregation metrics](#pd-disaggregation-metrics) break the span into phases; the HTTP PD router records `smg_pd_ttft_seconds` only, never this family. The gateway's wait ahead of the dispatch, from the request's entry at the edge, is [`smg_router_dispatch_wait_seconds`](#smg_router_dispatch_wait_seconds), recorded on the gRPC router alone.
 
-A collected (non-streaming) answer records no first token.
+A collected (non-streaming) answer records no first token, on either router.
+
+The gRPC router takes the worker's first response chunk as the first token. The regular HTTP router times answers on `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, and `/generate`, and takes the first SSE event that shows text or reasoning, looking at the stream's first 16 events at most. If the connection breaks before the worker's response head arrives and the gateway resends the attempt, the HTTP clock keeps running across the resend; a worker that holds output back — to scan it for a stop marker, for example — delays the first token it shows the gateway.
+
+Some HTTP answers record a whole time in [`smg_router_generation_duration_seconds`](#smg_router_generation_duration_seconds) but no first token:
+
+- The stream's first 16 events show no text, an event cannot be read (malformed, or over 1 MiB), or a tool call arrives before any text (a worker may write a tool call only once it is whole, well after the answer's first token).
+- The answer is on `/v1/messages`, or the chat request set `stream_reasoning` or `include_reasoning` to `false`: thinking can be held back, so the first text the stream shows may not be the answer's first token.
+- The completion request set `echo: true`: the stream can open with the prompt.
+
+An HTTP answer that reports failure records no time at all; see [`smg_router_generation_duration_seconds`](#smg_router_generation_duration_seconds).
 
 | Type | Labels |
 |------|--------|
@@ -427,7 +437,7 @@ histogram_quantile(0.5, sum by (model, le) (rate(smg_router_ttft_seconds_bucket[
 
 ### `smg_router_dispatch_wait_seconds`
 
-The gateway's wait ahead of dispatch: from the request's entry at the edge to the answering attempt's RPC dispatch, the instant the [`smg_router_ttft_seconds`](#smg_router_ttft_seconds) clock starts. For `backend_type="pd"` that dispatch is the prefill dispatch of the pair; for an encode-prefill-decode request whose encode worker pushes its embeddings, it is the prefill dispatch after the encode call, so the encode call is inside the wait. Everything the gateway does before the dispatch is inside the sample: the read of the request body, authentication, the wait for an admission permit, the run of the WASM modules, parsing, tokenizing, templating, worker selection, and a refused attempt's wait and its retry backoff.
+The gateway's wait ahead of dispatch: from the request's entry at the edge to the answering attempt's RPC dispatch, the instant the [`smg_router_ttft_seconds`](#smg_router_ttft_seconds) clock starts on the gRPC router. For `backend_type="pd"` that dispatch is the prefill dispatch of the pair; for an encode-prefill-decode request whose encode worker pushes its embeddings, it is the prefill dispatch after the encode call, so the encode call is inside the wait. Everything the gateway does before the dispatch is inside the sample: the read of the request body, authentication, the wait for an admission permit, the run of the WASM modules, parsing, tokenizing, templating, worker selection, and a refused attempt's wait and its retry backoff.
 
 Recorded once per answer on the gRPC router, streamed or collected, under the same labels as `smg_router_ttft_seconds`. For a streamed answer the two add up to the time to first token from the request's receipt. A collected (non-streaming) answer records a dispatch wait but no first token, so this family's count includes the collected answers and is not the count of `smg_router_ttft_seconds`. A background Responses request that is not streamed records no dispatch wait: its generations run in a background task, detached from the request that created them.
 
@@ -461,7 +471,9 @@ The dispatch wait without the upload of the request body: the observation of [`s
 
 ### `smg_router_tpot_seconds`
 
-Time per output token (the mean inter-token latency of a request), recorded for streaming responses on the gRPC router that produce more than one token.
+Time per output token (the mean inter-token latency of a request): the time from the first token to the answer's end, divided by the output tokens less one. Recorded for streamed answers that record a first token in [`smg_router_ttft_seconds`](#smg_router_ttft_seconds) and produce more than one token — on the gRPC router, and on the regular HTTP router where the gateway read the stream's usage.
+
+The regular HTTP router learns an answer's token count only from the usage its stream reports, and it reads that usage when the [per-tenant token metrics](tenant-rate-limiting.md#observability) record the request, or when a policy document (`--policy-spec`) with a token-counting admission rate limit is in force. Under such a document the gateway asks chat and completions workers for the stream's usage itself; otherwise most workers report a stream's usage only when the request asks for it (`stream_options: {"include_usage": true}`). An HTTP answer without readable usage records a whole time and no time per token, as does one without a first token — every `/v1/messages` answer, for example. The usage read feeds this division alone: HTTP answers still join no [`smg_router_tokens_total`](#smg_router_tokens_total) series.
 
 | Type | Labels |
 |------|--------|
@@ -476,7 +488,7 @@ sum(rate(smg_router_tpot_seconds_sum[5m])) / sum(rate(smg_router_tpot_seconds_co
 
 ### `smg_router_time_to_first_token_seconds`
 
-Time to first token on edges that resolve it: the same observation as `smg_router_ttft_seconds`, which keeps the request-duration buckets (and so the `le` values existing recording rules were written against). gRPC pipeline only. The buckets are its own, six per decade (1, 1.5, 2, 3, 5, 7.5) from 10 ms to 10 s, then 20 s, 30 s, 60 s and 120 s; a later first token lands in `+Inf`. `--prometheus-duration-buckets` does not apply to it.
+Time to first token on edges that resolve it: the same observation as [`smg_router_ttft_seconds`](#smg_router_ttft_seconds), which keeps the request-duration buckets (and so the `le` values existing recording rules were written against), recorded wherever that family is — the gRPC router, and the regular HTTP router. The buckets are its own, six per decade (1, 1.5, 2, 3, 5, 7.5) from 10 ms to 10 s, then 20 s, 30 s, 60 s and 120 s; a later first token lands in `+Inf`. `--prometheus-duration-buckets` does not apply to it.
 
 | Type | Labels |
 |------|--------|
@@ -491,7 +503,7 @@ histogram_quantile(0.99, sum by (model, le) (rate(smg_router_time_to_first_token
 
 ### `smg_router_request_time_per_output_token_seconds`
 
-Per-request mean time per output token on edges that resolve it: the same observation as `smg_router_tpot_seconds`, which keeps the request-duration buckets. A per-request mean, as the servicer's `request_time_per_output_token` family, not the per-interval gap. gRPC pipeline only. The buckets are its own, six per decade from 1 ms to 1 s, then 2.5 s and 10 s for stalled decodes. `--prometheus-duration-buckets` does not apply to it.
+Per-request mean time per output token on edges that resolve it: the same observation as [`smg_router_tpot_seconds`](#smg_router_tpot_seconds), which keeps the request-duration buckets, recorded wherever that family is — the gRPC router, and the regular HTTP router where the gateway read the stream's usage. A per-request mean, as the servicer's `request_time_per_output_token` family, not the per-interval gap. The buckets are its own, six per decade from 1 ms to 1 s, then 2.5 s and 10 s for stalled decodes. `--prometheus-duration-buckets` does not apply to it.
 
 | Type | Labels |
 |------|--------|
@@ -501,7 +513,7 @@ Per-request mean time per output token on edges that resolve it: the same observ
 
 ### `smg_router_tokens_total`
 
-Token counts by type. On the gRPC router, recorded at the end of a streamed answer and when a collected (non-streaming) answer is built. Also recorded for non-streaming responses from the Anthropic Messages provider.
+Token counts by type. On the gRPC router, recorded at the end of a streamed answer and when a collected (non-streaming) answer is built. Also recorded for non-streaming responses from the Anthropic Messages provider. The regular HTTP router records no token series, even for an answer whose usage it reads for [`smg_router_tpot_seconds`](#smg_router_tpot_seconds): it knows the counts of some answers only.
 
 | Type | Labels |
 |------|--------|
@@ -521,7 +533,14 @@ sum(rate(smg_router_tokens_total{token_type="output"}[5m])) / sum(rate(smg_route
 
 ### `smg_router_generation_duration_seconds`
 
-Total generation time of a gRPC-routed answer, streamed or collected. The clock runs from the answering attempt's RPC dispatch to the answer's end; the dispatch anchor is the same as [`smg_router_ttft_seconds`](#smg_router_ttft_seconds), so for `backend_type="pd"` it is the prefill dispatch of the pair.
+Total generation time of an answer, streamed or collected, on the gRPC router and on the regular HTTP router. The clock runs from the answering attempt's RPC dispatch or HTTP send to the answer's end; the dispatch anchor is the same as [`smg_router_ttft_seconds`](#smg_router_ttft_seconds), so for `backend_type="pd"` on the gRPC router it is the prefill dispatch of the pair.
+
+The regular HTTP router times answers on `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, and `/generate` — `/v1/responses` is not timed — and records only answers that ended well, with a 2xx status. An HTTP answer records no time at all when:
+
+- It reports failure: an SSE `error` event, an `error` object, or a finish reason of `error`, `abort`, or `failed`. The failure is looked for in the same window as the first token — a stream's events up to the first output and 16 at most, or the whole collected body — so a failure later in a stream goes unseen and that answer's times are recorded. The gRPC router, by contrast, does record an answer that ended in `abort`.
+- Its stream was cut before the end, by the worker or by the client disconnecting.
+- It answers a `stream: true` request with something other than an event stream.
+- Its request body was [streamed to the worker unread](#smg_router_request_body_path_total): the gateway never parses such an answer, so it records none of the timing families for it.
 
 | Type | Labels |
 |------|--------|

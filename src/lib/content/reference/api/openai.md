@@ -1043,9 +1043,7 @@ request. GLM-5.3 and GLM-5.4 map the `minimal`, `medium`, and `xhigh` tiers to `
 A violation is rejected with `400` in the validation envelope (see
 [Error Format](#error-format)): `error.type` is `invalid_request_error`, `error.code` is
 the rule code from the last column, and `error.message` carries the rule's message.
-Profile rules judge the request as a whole, so `error.param` is null, except for the
-GLM-5.4 sampling rules, whose `error.param` names the offending `do_sample` or
-`temperature` field:
+Profile rules judge the request as a whole, so `error.param` is null:
 
 ```json
 {
@@ -1057,6 +1055,9 @@ GLM-5.4 sampling rules, whose `error.param` names the offending `do_sample` or
   }
 }
 ```
+
+The GLM-5.4 sampling rules are the exception: their `error.param` names the offending
+`do_sample` or `temperature` field.
 
 | Profile | Rejected | Rule code |
 |---------|----------|-----------|

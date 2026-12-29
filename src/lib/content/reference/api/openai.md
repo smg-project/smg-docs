@@ -1013,18 +1013,34 @@ Kimi.
 |---------|-------------|
 | Kimi | `kimi*`, `moonshot*`; the K3 rules apply to `kimi-k3*` and `kimi_k3*` |
 | MiniMax | `minimax*`, `abab*` |
-| z.ai (GLM) | `glm*`, `zai*`, `z-ai*`; the GLM-5.3 rules apply to `glm-5.3*`, `glm5.3*`, `glm_5.3*`, `glm-5-3*`, `glm5-3*`, and the GLM-5.4 rules to `glm-5.4*`, `glm5.4*`, `glm_5.4*`, `glm-5-4*`, `glm5-4*`, and `glm_loop*` |
+| z.ai (GLM) | `glm*`, `zai*`, `z-ai*`; the GLM-5.3 rules apply to `glm-5.3*`, `glm5.3*`, `glm_5.3*`, `glm-5-3*`, `glm5-3*`, the GLM-5.3-Flash rules to each of those markers with `-flash` appended, and the GLM-5.4 rules to `glm-5.4*`, `glm5.4*`, `glm_5.4*`, `glm-5-4*`, `glm5-4*`, and `glm_loop*` |
 | DeepSeek V4 | A segment equal to `deepseek-flash`, `deepseek-v4-flash`, `deepseek-v4-pro`, `deepseek-v4.1-flash`, or `deepseek-v4.1-flash-1017` |
 | OpenAI baseline | Everything else, including older DeepSeek models and `THUDM/chatglm3-6b` |
 
-A GLM version marker does not count when another digit continues it, nor `glm_loop` when
-a letter or digit continues it: `glm-5.40` and `glm_looping` select the z.ai profile, but
-neither the GLM-5.3 nor the GLM-5.4 rules.
+A GLM version marker does not count when a digit continues it, and the word-ending
+`-flash` and `glm_loop` markers also do not count when a letter continues them:
+`glm-5.40` and `glm_looping` select the z.ai profile but neither the GLM-5.3 nor the
+GLM-5.4 rules, and `glm-5.3-flashlight` is under the GLM-5.3 rules but not the Flash
+ones.
 
-Selection reads the model name as sent, before `--model-alias` resolution: an alias that
-doesn't match a marker itself gets the OpenAI baseline. Message-level extension fields
-that belong to another profile (such as Kimi's message `tools` sent to a non-Kimi model)
-are dropped before dispatch, with one warning logged per request.
+Selection sees through the aliases configured with `--model-alias`: an alias selects its
+canonical model's profile, so the profile is the same before and after the alias
+resolves. The series rules (Kimi K3, GLM-5.3, GLM-5.3-Flash, GLM-5.4) read an opaque
+alias as the model it resolves to — an alias of a GLM-5.4 model is under the GLM-5.4
+rules — and an opaque served ID through the vendor-named aliases it serves under, when
+they agree on one version. An alias that itself names a GLM version is validated under
+its own version's rules.
+
+Once routing resolves the request's name, through `--model-alias` or a worker card's
+`aliases` entry, the routers recheck the series rules against the live target. A target
+that names a version — by its own ID, or by the vendor-named aliases it serves under —
+imposes its rules: a request under a `glm-5.4` alias of a GLM-5.2 model gets the GLM-5.2
+contract, its sampling restored. An opaque target keeps the decision made for the name
+the client sent, the `tool_reference` permission included.
+
+Message-level extension fields that belong to another profile (such as Kimi's message
+`tools` sent to a non-Kimi model) are dropped before dispatch, with one warning logged
+per request.
 
 Profile defaults and validation apply to `/v1/chat/completions` requests that pass
 through SMG's request validation; a request the HTTP router streams to the worker
@@ -1056,8 +1072,8 @@ Profile rules judge the request as a whole, so `error.param` is null:
 }
 ```
 
-The GLM-5.4 sampling rules are the exception: their `error.param` names the offending
-`do_sample` or `temperature` field.
+The GLM-5.3-Flash and GLM-5.4 sampling rules are the exception: their `error.param`
+names the offending `do_sample` or `temperature` field.
 
 | Profile | Rejected | Rule code |
 |---------|----------|-----------|
@@ -1077,8 +1093,8 @@ The GLM-5.4 sampling rules are the exception: their `error.param` names the offe
 | MiniMax | A tool call with no `tool` message answering it | `tool_call_unanswered` |
 | z.ai | `thinking.effort` or `reasoning_effort` outside `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (GLM-5.3 and GLM-5.4 also reject `none`: those series cannot switch thinking off) | `reasoning_effort_not_allowed` |
 | z.ai GLM-5.3, GLM-5.4 | `thinking.type: disabled` | `thinking_disabled_not_supported` |
-| z.ai GLM-5.4 | `temperature` outside 0 to 1 | `temperature_out_of_range` |
-| z.ai GLM-5.4 | A `do_sample` value that is neither a boolean nor `null` | `invalid_flash_boolean` |
+| z.ai GLM-5.3-Flash, GLM-5.4 | `temperature` outside 0 to 1 | `temperature_out_of_range` |
+| z.ai GLM-5.3-Flash, GLM-5.4 | A `do_sample` value that is neither a boolean nor `null` | `invalid_flash_boolean` |
 | z.ai | A tool whose `type` is not `function` | `tool_type_not_supported` |
 | z.ai | A `file_url` content part (SMG does not fetch files for the model) | `content_part_not_supported` |
 | z.ai (gRPC) | `max_completion_tokens` (or `max_tokens`) larger than the context window the selected worker advertises | `context_length_exceeded` |
@@ -1128,7 +1144,7 @@ its `400` carries the `X-SMG-Error-Code` header.
 | MiniMax | Streaming requests get `stream_options.include_usage: true` unless set. `root` messages are hoisted above all other messages and merged into one leading message that keeps the `root` role: texts are joined by a blank line in their original order, a parts list keeps its parts, and the merged message carries the first one's `name`. On gRPC workers, responses are scanned for tool calls even when the request declares no tools |
 | z.ai | `thinking.clear_thinking` becomes the `clear_thinking` chat-template variable unless `chat_template_kwargs` sets it. `tool_stream` is accepted and dropped (SMG streams tool-call deltas anyway). GLM-5.x (`glm_loop` included), GLM-4.7, and GLM-4.6 get `temperature` 1.0 and `top_p` 0.95 when omitted |
 | z.ai GLM-5.3, GLM-5.4 | Effort `minimal` → `low`, `medium` → `high`, and `xhigh` → `max` in both `reasoning_effort` and `thinking.effort`, matching z.ai's own API; workers and external providers see only the level |
-| z.ai GLM-5.4 | `do_sample: false` selects greedy decoding — `temperature` 0, `top_p` 1, and `top_k` 1, overriding explicit values. Otherwise an explicit `top_p` of 0 is encoded as `top_p` 1 with `top_k` 1, because the gRPC backends read a zero `top_p` as unset |
+| z.ai GLM-5.3-Flash, GLM-5.4 | `do_sample: false` selects greedy decoding — `temperature` 0, `top_p` 1, and `top_k` 1, overriding explicit values. Otherwise an explicit `top_p` of 0 is encoded as `top_p` 1 with `top_k` 1, because the gRPC backends read a zero `top_p` as unset |
 | DeepSeek V4 | Effort `minimal` → `low`; on V4, `medium` and `xhigh` → `high` (V4.1 keeps both as native levels, though a request forwarded to an HTTP worker or external provider still sends `medium` as `high`, matching DeepSeek's own API). `thinking.type: adaptive` → `enabled`, as DeepSeek's own API reads it: thinking turns on, winning over an effort of `none`, and workers and external providers see `enabled`. Otherwise thinking is on unless turned off (`thinking.type: disabled`, effort `none`, or a template override). The decision is written to `chat_template_kwargs.thinking` when that is unset. Streams use DeepSeek's usage format (see [Stream Usage](#stream-usage)) |
 
 ---

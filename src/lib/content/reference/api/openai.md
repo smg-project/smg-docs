@@ -182,11 +182,11 @@ is forwarded unchanged to HTTP workers. gRPC workers reject it with `400`
 `tool_reference` is the exception on gRPC workers, for models under the z.ai
 GLM-5.3-Flash or GLM-5.4 rules (see [Provider Profiles](#provider-profiles)): a `tool`
 message may answer its call with `tool_reference` parts, each naming a function from the
-request's `tools` (under an `allowed_tools` `tool_choice`, one it allows), and the chat
-template renders the referenced declarations as that message's tool response. Such a
-message holds tool references only: a reference mixed with other parts, naming an unknown
-function, placed in another role's message, or sent to any other model is rejected with
-`400` `unsupported_content_part`.
+request's `tools` (under an `allowed_tools` `tool_choice`, one that choice allows), and
+the chat template renders the referenced declarations as that message's tool response.
+Such a message holds tool references only: a reference mixed with other parts, naming an
+unknown function, placed in another role's message, or sent to any other model is rejected
+with `400` `unsupported_content_part`.
 
 #### Thinking and Reasoning Effort
 
@@ -1035,8 +1035,9 @@ Once routing resolves the request's name, through `--model-alias` or a worker ca
 `aliases` entry, the routers recheck the series rules against the live target. A target
 that names a version — by its own ID, or by the vendor-named aliases it serves under —
 imposes its rules: a request under a `glm-5.4` alias of a GLM-5.2 model gets the GLM-5.2
-contract, its sampling restored. An opaque target keeps the decision made for the name
-the client sent, the `tool_reference` permission included.
+contract, with the sampling values the client sent restored. An opaque target keeps the
+decision made for the name the client sent, including whether `tool_reference` parts are
+accepted.
 
 Message-level extension fields that belong to another profile (such as Kimi's message
 `tools` sent to a non-Kimi model) are dropped before dispatch, with one warning logged

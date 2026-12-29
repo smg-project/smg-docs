@@ -471,7 +471,9 @@ bash scripts/ci_rust_tests.sh run tokenizer
 SMG_CI_NEXTEST=1 bash scripts/ci_rust_tests.sh run tokenizer
 ```
 
-`run` follows the same rule as CI: it switches to cargo-nextest only when `SMG_CI_NEXTEST=1` is set and the shard's setup column lists `nextest`, and otherwise everything runs under `cargo test` — set the variable only where cargo-nextest is installed, as CI sets it only after a successful install. The setup column also names the tools and fixtures CI installs before a shard runs; without them the tests they gate skip or fail, and the sections below describe the local setup for the [Postgres database](#postgres-storage-tests) and the [WASM fixtures](#wasm-fixtures).
+`run` follows the same rule as CI: it switches to cargo-nextest only when `SMG_CI_NEXTEST=1` is set and the shard's setup column lists `nextest`, and otherwise everything runs under `cargo test`. Set the variable only where cargo-nextest is installed; CI sets it only after a successful install.
+
+The setup column also names the tools and fixtures CI installs before a shard runs; without them the tests they gate skip or fail. The sections below describe the local setup for the [Postgres database](#postgres-storage-tests) and the [WASM fixtures](#wasm-fixtures).
 
 ### Postgres Storage Tests
 

@@ -381,7 +381,8 @@ The gateway's unit tests compile into the `smg` library and are moving from inli
 Integration tests are the `smg-gateway-tests` package in `model_gateway/integration/`: each top-level `.rs` file in `model_gateway/integration/tests/` is a separate test binary, and a binary named for a subdirectory — `routing_tests.rs` for `tests/routing/`, `api_tests.rs` for `tests/api/`, and so on — pulls that subdirectory's test files in. The helpers the test binaries share — mock workers, app builders, launch helpers — are the `smg-test-harness` crate in `model_gateway/test_harness/`, which test binaries import as `common`.
 
 ```bash
-# Everything (what `make test` and CI run)
+# Everything (what `make test` runs; CI splits the same suite into
+# shards -- see CI Test Shards below)
 cargo test
 
 # The gateway's unit tests only
@@ -447,6 +448,30 @@ async fn test_round_robin_distribution() {
 ```
 
 These tests bind fixed local ports for their mock workers (this one uses 19001 to 19003; the router itself runs in-process through `app`), so run one test process at a time on a machine.
+
+### CI Test Shards
+
+CI's `rust-tests` job runs the Rust tests as shards: one job per shard, each testing a group of workspace crates with a common dependency closure. The shard table and each shard's exact `cargo` invocations live in `scripts/ci_rust_tests.sh`, and CI calls that script, so running it locally reproduces a shard exactly. The `detect-changes` job computes the shard matrix per pull request: a shard runs only when the pull request touches a path that can change what it tests, while scheduled runs, pushes to release branches, and manual dispatches run every shard.
+
+Shards whose setup column lists `nextest` run their multi-binary test invocations with [cargo-nextest](https://nexte.st/) instead of `cargo test`: nextest schedules the tests of all the invocation's binaries together under one thread limit, and `.config/nextest.toml` makes the tests that pick local ports run alone and the ones that share tokenizer cache files run one at a time. nextest runs no doctests, so a shard's doctests always run under `cargo test`, and an invocation that runs a single test binary or passes arguments to the test binary stays on `cargo test` as well. When a runner cannot download the pinned nextest binary — or none exists for its architecture — the shard falls back to `cargo test` and still runs the same tests.
+
+```bash
+# The shard table: shard, path filter, extra setup, test step timeout
+bash scripts/ci_rust_tests.sh list
+
+# One shard's cargo invocations, one per line
+bash scripts/ci_rust_tests.sh commands tokenizer
+
+# Compile a shard's tests, then run them (with cargo test)
+bash scripts/ci_rust_tests.sh build tokenizer
+bash scripts/ci_rust_tests.sh run tokenizer
+
+# Run a shard as CI runs it when nextest is available: SMG_CI_NEXTEST=1
+# switches the multi-binary invocations to cargo-nextest
+SMG_CI_NEXTEST=1 bash scripts/ci_rust_tests.sh run tokenizer
+```
+
+`run` follows the same rule as CI: it switches to cargo-nextest only when `SMG_CI_NEXTEST=1` is set and the shard's setup column lists `nextest`, and otherwise everything runs under `cargo test` — set the variable only where cargo-nextest is installed, as CI sets it only after a successful install. The setup column also names the tools and fixtures CI installs before a shard runs; without them the tests they gate skip or fail, and the sections below describe the local setup for the [Postgres database](#postgres-storage-tests) and the [WASM fixtures](#wasm-fixtures).
 
 ### Postgres Storage Tests
 
@@ -802,7 +827,7 @@ On `main` between releases, every crate and package changed since the last relea
 | `pre-commit` | The pre-commit hooks on all files, minus rustfmt, clippy, and the branch and commit-message hooks | `pre-commit run --all-files` |
 | `python-lint` | ruff and mypy | [Python](#python) |
 | `rust-lint` | Clippy (all features, self-hosted-only, and Anthropic-only builds), the workspace rustdoc with warnings as errors, and `cargo +nightly fmt -- --check` | [Linting and Formatting](#linting-and-formatting) |
-| `rust-tests` | `cargo test` and the Postgres tests, split into shards that each group crates | [Rust tests](#rust-unit-and-integration-tests) |
+| `rust-tests` | The Rust tests and the Postgres tests, split into shards that each group crates; a pull request runs only the shards it can affect, and the shards marked `nextest` run their test binaries under cargo-nextest, falling back to `cargo test` when nextest is unavailable | [CI Test Shards](#ci-test-shards) |
 | `cargo-audit` | `Cargo.lock` against the [RustSec advisory database](https://rustsec.org/), when the dependency graph changes (`Cargo.lock`, any `Cargo.toml`, `.cargo/audit.toml`, the audit script, or the workflow) | `bash scripts/ci_cargo_audit.sh` |
 | `rust-aarch64` | Clippy and `cargo test` for the crates with AArch64-only code (`llm-multimodal`, `kv-index`) on a GitHub-hosted arm64 runner, on the same pull requests `rust-lint` runs for; libjpeg-turbo is installed so the TurboJPEG decode tests run instead of skipping, and `SMG_REQUIRE_TURBOJPEG=1` turns any remaining skip into a failure | On an arm64 machine with libjpeg-turbo installed: `cargo clippy -p llm-multimodal -p kv-index --all-targets -- -D warnings`, then `SMG_REQUIRE_TURBOJPEG=1 cargo test -p llm-multimodal -p kv-index` |
 | `build-wheel`, `python-unit-tests` | The Python wheel; binding, servicer, and e2e-harness unit tests | [Python Bindings](#python-bindings) |

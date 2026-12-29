@@ -382,7 +382,7 @@ Integration tests are the `smg-gateway-tests` package in `model_gateway/integrat
 
 ```bash
 # Everything (what `make test` runs; CI splits the same suite into
-# shards -- see CI Test Shards below)
+# shards — see CI Test Shards below)
 cargo test
 
 # The gateway's unit tests only
@@ -454,7 +454,7 @@ These tests bind fixed local ports for their mock workers (this one uses 19001 t
 CI's `rust-tests` job runs the Rust tests as shards: one job per shard, each testing a group of workspace crates with a common dependency closure. The shard table and each shard's exact `cargo` invocations live in `scripts/ci_rust_tests.sh`, and CI calls that script, so running it locally runs the same commands as the CI job. The `detect-changes` job computes the shard matrix per pull request: a shard runs only when the pull request touches a path that can change what it tests, while scheduled runs, pushes to release branches, and manual dispatches run every shard.
 
 ```bash
-# The shard table: shard, path filter, extra setup, test step timeout
+# The shard table: shard, path filter, extra setup, test step timeout (minutes)
 bash scripts/ci_rust_tests.sh list
 
 # One shard's cargo invocations, one per line

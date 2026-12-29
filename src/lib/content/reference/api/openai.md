@@ -1051,8 +1051,8 @@ unparsed skips them (see
 Profiles are not applied to `/v1/responses`, with one exception: the GLM effort rules
 follow `reasoning.effort` into the chat prompt the gRPC pipeline renders from a Responses
 request. GLM-5.3 and GLM-5.4 map the `minimal`, `medium`, and `xhigh` tiers to `low`,
-`high`, and `max` in that prompt, and GLM-5.4, which cannot switch thinking off, rejects
-`none` with `400` `reasoning_effort_not_allowed` (see
+`high`, and `max` in that prompt, and reject `none` with `400`
+`reasoning_effort_not_allowed`, as neither series can switch thinking off (see
 [Reasoning Configuration](responses.md#reasoning-configuration)).
 
 ### Validation Rules

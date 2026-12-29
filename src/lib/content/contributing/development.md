@@ -453,8 +453,6 @@ These tests bind fixed local ports for their mock workers (this one uses 19001 t
 
 CI's `rust-tests` job runs the Rust tests as shards: one job per shard, each testing a group of workspace crates with a common dependency closure. The shard table and each shard's exact `cargo` invocations live in `scripts/ci_rust_tests.sh`, and CI calls that script, so running it locally reproduces a shard exactly. The `detect-changes` job computes the shard matrix per pull request: a shard runs only when the pull request touches a path that can change what it tests, while scheduled runs, pushes to release branches, and manual dispatches run every shard.
 
-Shards whose setup column lists `nextest` run their multi-binary test invocations with [cargo-nextest](https://nexte.st/) instead of `cargo test`: nextest schedules the tests of all the invocation's binaries together under one thread limit, and `.config/nextest.toml` makes the tests that pick local ports run alone and the ones that share tokenizer cache files run one at a time. nextest runs no doctests, so a shard's doctests always run under `cargo test`, and an invocation that runs a single test binary or passes arguments to the test binary stays on `cargo test` as well. When a runner cannot download the pinned nextest binary — or none exists for its architecture — the shard falls back to `cargo test` and still runs the same tests.
-
 ```bash
 # The shard table: shard, path filter, extra setup, test step timeout
 bash scripts/ci_rust_tests.sh list
@@ -471,9 +469,9 @@ bash scripts/ci_rust_tests.sh run tokenizer
 SMG_CI_NEXTEST=1 bash scripts/ci_rust_tests.sh run tokenizer
 ```
 
-`run` follows the same rule as CI: it switches to cargo-nextest only when `SMG_CI_NEXTEST=1` is set and the shard's setup column lists `nextest`, and otherwise everything runs under `cargo test`. Set the variable only where cargo-nextest is installed; CI sets it only after a successful install.
+Shards whose setup column lists `nextest` run their multi-binary test invocations with [cargo-nextest](https://nexte.st/) instead of `cargo test`: nextest schedules the tests of all the invocation's binaries together under one thread limit, and `.config/nextest.toml` makes the tests that pick local ports run alone and the ones that share tokenizer cache files run one at a time. Not everything moves to nextest: doctests always run under `cargo test` (nextest does not run them), as does an invocation that runs a single test binary or passes arguments to the test binary. CI sets `SMG_CI_NEXTEST=1` only after it installs cargo-nextest, so a runner that cannot download the pinned binary — or has none for its architecture — falls back to `cargo test` and still runs the same tests; locally the variable is the same switch, so set it only where cargo-nextest is installed.
 
-The setup column also names the tools and fixtures CI installs before a shard runs; without them the tests they gate skip or fail. The sections below describe the local setup for the [Postgres database](#postgres-storage-tests) and the [WASM fixtures](#wasm-fixtures).
+The setup column also names the tools and fixtures CI installs before a shard runs; without them, the tests that need them skip or fail. The sections below describe the local setup for the [Postgres database](#postgres-storage-tests) and the [WASM fixtures](#wasm-fixtures).
 
 ### Postgres Storage Tests
 

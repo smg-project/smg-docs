@@ -288,7 +288,7 @@ The cap on concurrently admitted sessions, from the mounted backend's declared c
 
 ### `smg_servicer_realtime_open_slots`
 
-Admitted sessions currently holding one of the `max_sessions` slots. A slot is taken when an `OpenSession` is admitted and held until the session ends.
+Sessions holding one of the `max_sessions` slots. A slot is claimed during `OpenSession` admission, before the `OpenAck` — so a stream can briefly count both here and in `smg_servicer_realtime_pending_opens` — and held until the session ends; a rejected open releases its slot at once.
 
 | Type | Labels |
 |------|--------|

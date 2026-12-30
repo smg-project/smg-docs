@@ -104,7 +104,7 @@ Multiple users with same instructions. Amortized prefill cost across sessions.
 |-------|----------|---------|----------|
 | **KV-event index** | Requests with token IDs, once the model's KV-event index has data | Full blocks of token IDs | Blocks each engine reports it has stored or evicted |
 | **Token tree** | Requests with token IDs when the model has no KV-event data | Token IDs, in whole pages of `--block-size` tokens; a gRPC prefill/decode deployment's prefill key tells gateway-processed images apart by their content (see below) | Where the gateway sent earlier requests |
-| **String tree** | Requests without token IDs | Request text; a Chat Completions or Messages request carries a marker in place of each media or file part, and a Responses request's text starts with its instructions (see below) | Where the gateway sent earlier requests |
+| **String tree** | Requests without token IDs | Request text; a Chat Completions, Messages or Decisions request carries a marker in place of each media or file part, and a Responses request's text starts with its instructions (see below) | Where the gateway sent earlier requests |
 | **Hash index** | Requests with token IDs, when `--cache-index hash` replaces the other three | Token-ID heads cut at `--cache-boundaries` | Where the gateway sent each head within `--cache-ttl-secs` |
 
 A request carries token IDs when:
@@ -118,6 +118,8 @@ Every other HTTP request routes on its text. Text and token requests for the sam
 For a Chat Completions request, the text is the messages' text in order, with a 256-character marker in place of each part that is not text: an image, an audio or video part, or a part of an unknown kind such as a file.
 
 For a Messages request — `/v1/messages` and `/v1/messages/count_tokens` alike — the text is the system prompt and the messages' text in order, with the same 256-character marker in place of each image, document and `container_upload` block. A `tool_result` or `mcp_tool_result` block contributes no text to the key, but the images and documents nested in it are marked, as is the document a `web_fetch_tool_result` block carries. Every other block — a tool call, a thinking block, a search or code-execution result — adds neither text nor a marker.
+
+For a Decisions request, the text is the input string, or a message-list input's text in order, with the same 256-character marker in place of each `input_image` part. Images are a Decisions input's only non-text parts, so a plain-string input, or a message list carrying only text, is keyed on its text alone.
 
 Each marker is a digest of the part's reference as the request carries it — the URL, file ID or inline data, a document's title, context and content, or an unknown part's fields, reading at most 1,024 bytes — never of the media behind it. Requests that differ only in one such part therefore stop sharing the key at that part's place, while requests carrying identical parts keep sharing it. The same image under two different URLs is keyed as two different images, and kinds never mix: an image, a document and a container upload naming the same file ID are keyed as three different blocks.
 

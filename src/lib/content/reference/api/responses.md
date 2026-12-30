@@ -569,12 +569,18 @@ Effort tiers, lowest to highest: `none`, `minimal`, `low`, `medium`, `high`, `xh
 `max`. A `reasoning` object without `effort` defaults to `medium`. Any other value is
 rejected with `400` `invalid_value`. `summary` accepts `auto`, `concise`, or `detailed`.
 
-On gRPC workers the tier reaches the chat pipeline as the same `reasoning_effort` string,
+On gRPC workers the tier reaches the chat pipeline as the `reasoning_effort` string,
 where `none` and `minimal` turn thinking off on most models (for the DeepSeek-V4 and
 MiniMax exceptions, see
-[Thinking and Reasoning Effort](openai.md#thinking-and-reasoning-effort)). gpt-oss
-(Harmony) models know only `low`, `medium`, and `high`, so SMG clamps the outer tiers:
-`none` and `minimal` become `low`, and `xhigh` and `max` become `high`.
+[Thinking and Reasoning Effort](openai.md#thinking-and-reasoning-effort)).
+
+Two model families change the tier on its way to the prompt. gpt-oss (Harmony) models
+know only `low`, `medium`, and `high`, so SMG clamps the outer tiers: `none` and
+`minimal` become `low`, and `xhigh` and `max` become `high`. GLM-5.3 and GLM-5.4 models
+(z.ai; `glm_loop` is a GLM-5.4 name) map `minimal` to `low`, `medium` to `high`, and
+`xhigh` to `max`, as on Chat Completions (see
+[Provider Profiles](openai.md#provider-profiles)); neither series can switch thinking
+off, so both refuse `none` with `400` `reasoning_effort_not_allowed`.
 
 With `include: ["reasoning.encrypted_content"]`, reasoning items also carry an
 `encrypted_content` blob that a `store: false` client can send back on its next turn. SMG

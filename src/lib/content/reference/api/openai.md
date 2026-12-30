@@ -171,12 +171,22 @@ array of parts).
 | `video_url` | `video_url.url` | MiniMax-M3 also takes `video_url.fps` and `video_url.max_long_side_pixel` |
 | `input_audio` | `input_audio.data` (base64), `input_audio.format` | |
 | `audio_url` | `audio_url.url` | |
+| `tool_reference` | `name` | `tool` messages on GLM-5.3-Flash and GLM-5.4 models over gRPC; see below |
 | Anything else | Forwarded as sent | HTTP workers only |
 
 A content part whose `type` SMG does not model, or a known type with a malformed payload,
 is forwarded unchanged to HTTP workers. gRPC workers reject it with `400`
 `unsupported_content_part`. Which workers accept which media is covered in
 [Multimodal](../../concepts/architecture/multimodal.md).
+
+On gRPC workers, `tool_reference` is the exception for models under the z.ai
+GLM-5.3-Flash or GLM-5.4 rules (see [Provider Profiles](#provider-profiles)): a `tool`
+message may answer its call with `tool_reference` parts, and the chat template renders
+the referenced declarations as that message's tool response. Each reference must name a
+function from the request's `tools` (under an `allowed_tools` `tool_choice`, one the
+choice allows), and the message must hold tool references only. A reference mixed with
+other parts, naming an unknown function, placed in another role's message, or sent to
+any other model is rejected with `400` `unsupported_content_part`.
 
 #### Thinking and Reasoning Effort
 
@@ -1003,26 +1013,56 @@ Kimi.
 |---------|-------------|
 | Kimi | `kimi*`, `moonshot*`; the K3 rules apply to `kimi-k3*` and `kimi_k3*` |
 | MiniMax | `minimax*`, `abab*` |
-| z.ai (GLM) | `glm*`, `zai*`, `z-ai*`; the GLM-5.3 rules apply to `glm-5.3*`, `glm5.3*`, `glm_5.3*`, `glm-5-3*`, `glm5-3*` |
+| z.ai (GLM) | `glm*`, `zai*`, `z-ai*`; the GLM-5.3 rules apply to `glm-5.3*`, `glm5.3*`, `glm_5.3*`, `glm-5-3*`, `glm5-3*`, the GLM-5.3-Flash rules to each of those markers with `-flash` appended, and the GLM-5.4 rules to `glm-5.4*`, `glm5.4*`, `glm_5.4*`, `glm-5-4*`, `glm5-4*`, and `glm_loop*` |
 | DeepSeek V4 | A segment equal to `deepseek-flash`, `deepseek-v4-flash`, `deepseek-v4-pro`, `deepseek-v4.1-flash`, or `deepseek-v4.1-flash-1017` |
 | OpenAI baseline | Everything else, including older DeepSeek models and `THUDM/chatglm3-6b` |
 
-Selection reads the model name as sent, before `--model-alias` resolution: an alias that
-doesn't match a marker itself gets the OpenAI baseline. Message-level extension fields
-that belong to another profile (such as Kimi's message `tools` sent to a non-Kimi model)
-are dropped before dispatch, with one warning logged per request.
+A GLM version marker does not count when a digit continues it, and the `-flash` and
+`glm_loop` markers, which end in a letter, also do not count when a letter continues them:
+`glm-5.40` and `glm_looping` select the z.ai profile but neither the GLM-5.3 nor the
+GLM-5.4 rules, and `glm-5.3-flashlight` is under the GLM-5.3 rules but not the Flash
+ones.
+
+Selection sees through the aliases configured with `--model-alias`: an alias selects its
+canonical model's profile, so the profile is the same before and after the alias
+resolves. The series rules (Kimi K3, GLM-5.3, GLM-5.3-Flash, GLM-5.4) read an opaque
+alias as the model it resolves to: an alias of a GLM-5.4 model is under the GLM-5.4
+rules. An alias that itself names a GLM version is validated under its own version's
+rules. An opaque served ID is read through the vendor-named aliases it is served under,
+when those aliases agree on one version.
+
+Once routing resolves the request's name, through `--model-alias` or a worker card's
+`aliases` entry, the routers recheck the series rules against the live target. A target
+that names a version — by its own ID, or by the vendor-named aliases it is served under —
+imposes its rules: a request under a `glm-5.4` alias of a GLM-5.2 model gets the GLM-5.2
+contract, and the sampling and effort values the client sent are restored. An opaque
+target keeps the decision made for the name the client sent, including whether
+`tool_reference` parts are accepted.
+
+Message-level extension fields that belong to another profile (such as Kimi's message
+`tools` sent to a non-Kimi model) are dropped before dispatch, with one warning logged
+per request.
 
 Profile defaults and validation apply to `/v1/chat/completions` requests that pass
-through SMG's request validation. They are not applied to `/v1/responses`, and a request
-the HTTP router streams to the worker unparsed skips them (see
+through SMG's request validation; a request the HTTP router streams to the worker
+unparsed skips them (see
 [Request Streaming](../../concepts/performance/request-streaming.md)).
+
+Profiles are not applied to `/v1/responses`, with two exceptions: on gRPC workers, tool
+results in the Responses input are held to the OpenAI and DeepSeek V4 pairing contracts
+(see [Input Formats](responses.md#input-formats)), and the GLM effort rules follow
+`reasoning.effort` into the chat prompt the gRPC pipeline renders from a Responses
+request. GLM-5.3 and GLM-5.4 map the `minimal`, `medium`, and `xhigh` tiers to `low`,
+`high`, and `max` in that prompt, and reject `none` with `400`
+`reasoning_effort_not_allowed`, as neither series can switch thinking off (see
+[Reasoning Configuration](responses.md#reasoning-configuration)).
 
 ### Validation Rules
 
 A violation is rejected with `400` in the validation envelope (see
 [Error Format](#error-format)): `error.type` is `invalid_request_error`, `error.code` is
 the rule code from the last column, and `error.message` carries the rule's message.
-Profile rules judge the request as a whole, so `error.param` is null:
+Most profile rules judge the request as a whole, so `error.param` is null:
 
 ```json
 {
@@ -1034,6 +1074,9 @@ Profile rules judge the request as a whole, so `error.param` is null:
   }
 }
 ```
+
+In the table below, the GLM-5.3-Flash and GLM-5.4 sampling rules are the exception:
+their `error.param` names the offending `do_sample` or `temperature` field.
 
 | Profile | Rejected | Rule code |
 |---------|----------|-----------|
@@ -1051,8 +1094,10 @@ Profile rules judge the request as a whole, so `error.param` is null:
 | MiniMax | A `tool` message whose `tool_call_id` answers no pending call | `tool_call_id_mismatch` |
 | MiniMax | Historical tool-call `arguments` that are non-empty but not a JSON object | `tool_call_arguments_invalid_json` |
 | MiniMax | A tool call with no `tool` message answering it | `tool_call_unanswered` |
-| z.ai | `thinking.effort` or `reasoning_effort` outside `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (GLM-5.3 also rejects `none`: the series cannot switch thinking off) | `reasoning_effort_not_allowed` |
-| z.ai GLM-5.3 | `thinking.type: disabled` | `thinking_disabled_not_supported` |
+| z.ai | `thinking.effort` or `reasoning_effort` outside `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (GLM-5.3 and GLM-5.4 also reject `none`: those series cannot switch thinking off) | `reasoning_effort_not_allowed` |
+| z.ai GLM-5.3, GLM-5.4 | `thinking.type: disabled` | `thinking_disabled_not_supported` |
+| z.ai GLM-5.3-Flash, GLM-5.4 | `temperature` outside 0 to 1 | `temperature_out_of_range` |
+| z.ai GLM-5.3-Flash, GLM-5.4 | A `do_sample` value that is neither a boolean nor `null` | `invalid_flash_boolean` |
 | z.ai | A tool whose `type` is not `function` | `tool_type_not_supported` |
 | z.ai | A `file_url` content part (SMG does not fetch files for the model) | `content_part_not_supported` |
 | z.ai (gRPC) | `max_completion_tokens` (or `max_tokens`) larger than the context window the selected worker advertises | `context_length_exceeded` |
@@ -1100,8 +1145,9 @@ its `400` carries the `X-SMG-Error-Code` header.
 | Kimi | Streaming requests get `stream_options.include_usage: true` unless set. Tools declared on `system` and `developer` messages join the request's `tools` for `tool_choice`, the tool-choice constraint, and tool-call parsing; a `system` message that only declares tools may omit `content` |
 | Kimi K3 | Omitted fields get the contract values: `temperature` 1.0, `top_p` 0.95, `presence_penalty` 0, `frequency_penalty` 0, `n` 1 |
 | MiniMax | Streaming requests get `stream_options.include_usage: true` unless set. `root` messages are hoisted above all other messages and merged into one leading message that keeps the `root` role: texts are joined by a blank line in their original order, a parts list keeps its parts, and the merged message carries the first one's `name`. On gRPC workers, responses are scanned for tool calls even when the request declares no tools |
-| z.ai | `thinking.clear_thinking` becomes the `clear_thinking` chat-template variable unless `chat_template_kwargs` sets it. `tool_stream` is accepted and dropped (SMG streams tool-call deltas anyway). GLM-5.x, GLM-4.7, and GLM-4.6 get `temperature` 1.0 and `top_p` 0.95 when omitted |
-| z.ai GLM-5.3 | Effort `minimal` → `low`, `medium` → `high`, and `xhigh` → `max` in both `reasoning_effort` and `thinking.effort`, matching z.ai's own API; workers and external providers see only the level |
+| z.ai | `thinking.clear_thinking` becomes the `clear_thinking` chat-template variable unless `chat_template_kwargs` sets it. `tool_stream` is accepted and dropped (SMG streams tool-call deltas anyway). GLM-5.x (`glm_loop` included), GLM-4.7, and GLM-4.6 get `temperature` 1.0 and `top_p` 0.95 when omitted |
+| z.ai GLM-5.3, GLM-5.4 | Effort `minimal` → `low`, `medium` → `high`, and `xhigh` → `max` in both `reasoning_effort` and `thinking.effort`, matching z.ai's own API; workers and external providers see only the level |
+| z.ai GLM-5.3-Flash, GLM-5.4 | `do_sample: false` selects greedy decoding — `temperature` 0, `top_p` 1, and `top_k` 1, overriding explicit values. Otherwise an explicit `top_p` of 0 is encoded as `top_p` 1 with `top_k` 1, because the gRPC backends read a zero `top_p` as unset |
 | DeepSeek V4 | Effort `minimal` → `low`; on V4, `medium` and `xhigh` → `high` (V4.1 keeps both as native levels, though a request forwarded to an HTTP worker or external provider still sends `medium` as `high`, matching DeepSeek's own API). `thinking.type: adaptive` → `enabled`, as DeepSeek's own API reads it: thinking turns on, winning over an effort of `none`, and workers and external providers see `enabled`. Otherwise thinking is on unless turned off (`thinking.type: disabled`, effort `none`, or a template override). The decision is written to `chat_template_kwargs.thinking` when that is unset. Streams use DeepSeek's usage format (see [Stream Usage](#stream-usage)) |
 
 ---

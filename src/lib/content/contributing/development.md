@@ -473,7 +473,7 @@ Shards whose setup column lists `nextest` run their multi-binary test invocation
 
 CI sets `SMG_CI_NEXTEST=1` only after it installs cargo-nextest, so a runner that cannot download the pinned binary — or has none for its architecture — falls back to `cargo test` and still runs the same tests. Locally the variable is the same switch: set it only where cargo-nextest is installed.
 
-The setup column also names the tools and fixtures CI installs before a shard runs; without them, the tests that need them skip or fail. The sections below describe the local setup for the [Postgres database](#postgres-storage-tests) and the [WASM fixtures](#wasm-fixtures).
+The setup column also names the tools and fixtures CI sets up before a shard runs; without them, the tests that need them skip or fail. The exception is `policy-import`, which marks a CI-only check and needs no local setup. The sections below describe the local setup for the [Postgres database](#postgres-storage-tests) and the [WASM fixtures](#wasm-fixtures).
 
 ### Postgres Storage Tests
 

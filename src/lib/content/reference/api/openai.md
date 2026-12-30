@@ -1035,9 +1035,9 @@ Once routing resolves the request's name, through `--model-alias` or a worker ca
 `aliases` entry, the routers recheck the series rules against the live target. A target
 that names a version — by its own ID, or by the vendor-named aliases it is served under —
 imposes its rules: a request under a `glm-5.4` alias of a GLM-5.2 model gets the GLM-5.2
-contract, and the sampling and effort values the client sent are restored. An opaque target keeps
-the decision made for the name the client sent, including whether `tool_reference` parts
-are accepted.
+contract, and the sampling and effort values the client sent are restored. An opaque
+target keeps the decision made for the name the client sent, including whether
+`tool_reference` parts are accepted.
 
 Message-level extension fields that belong to another profile (such as Kimi's message
 `tools` sent to a non-Kimi model) are dropped before dispatch, with one warning logged

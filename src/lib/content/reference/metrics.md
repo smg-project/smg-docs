@@ -416,7 +416,7 @@ Time to first token, recorded for streamed answers on the gRPC router (`router_t
 
 A collected (non-streaming) answer records no first token, on either router.
 
-The gRPC router takes the worker's first response chunk as the first token. The regular HTTP router times answers on `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, and `/generate`, and takes as the first token the first SSE event that shows text, reasoning, or (on `/generate`) token IDs, looking at the stream's first 16 events at most.
+The gRPC router takes as the first token the worker's first response that carries output tokens. The regular HTTP router times answers on `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, and `/generate`, and takes as the first token the first SSE event that shows text, reasoning, or (on `/generate`) token IDs, looking at the stream's first 16 events at most.
 
 Two things can stretch an HTTP sample beyond the worker's own time to first token: the clock keeps running across a [resend of the attempt](#smg_router_upstream_send_retries_total) when the connection broke before the worker's response head arrived, and a worker that holds output back — to scan it for a stop marker, for example — delays the first token it shows the gateway.
 

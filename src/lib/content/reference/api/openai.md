@@ -1073,8 +1073,8 @@ Most profile rules judge the request as a whole, so `error.param` is null:
 }
 ```
 
-The GLM-5.3-Flash and GLM-5.4 sampling rules are the exception: their `error.param`
-names the offending `do_sample` or `temperature` field.
+In the table below, the GLM-5.3-Flash and GLM-5.4 sampling rules are the exception:
+their `error.param` names the offending `do_sample` or `temperature` field.
 
 | Profile | Rejected | Rule code |
 |---------|----------|-----------|

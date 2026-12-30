@@ -243,7 +243,7 @@ smg --history-backend redis \
 
 ### Unstored Background Responses
 
-A [background](../../reference/api/responses.md#background-mode) response created with `store: false` survives only for polling: once it reaches a terminal status, its result stays retrievable for roughly ten minutes and is then deleted, on every backend. On Redis, that window is part of the write that closes the record: the closing write asks Redis to drop the response record and its output items about ten minutes later, so the window is in place even if the gateway loses the write's answer or exits during the window.
+A [background](../../reference/api/responses.md#background-mode) response created with `store: false` survives only for polling, on every backend: once it reaches a terminal status, its result stays retrievable for roughly ten minutes and is then deleted. On Redis, that window is part of the write that closes the record: the closing write asks Redis to drop the response record and its output items about ten minutes later, so the window is in place even if the gateway loses the write's answer or exits during the window.
 
 The window applies whatever `--redis-retention-days` is set to: `-1` keeps ordinary stored history for good, but not the record of a closed `store: false` background response. Treat the ten minutes as the window Redis is asked for rather than an exact timing guarantee: the closing write never extends a deadline already set to expire sooner, and the gateway also deletes such records with a timer and a periodic sweep of its own.
 

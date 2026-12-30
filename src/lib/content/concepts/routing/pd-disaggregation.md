@@ -471,7 +471,7 @@ A request that finds every eligible prefill worker at the limit waits in one FIF
 
 An admitted request holds its slot for its whole prefill phase; releasing it — or cancelling the request — wakes the queue head, as do worker registrations, removals, and health changes. On the gRPC path, the sub-requests of an [`n>1` fan-out](#parallel-sampling-n1) share one slot.
 
-The gate refuses with its own 429s, both carrying `Retry-After: 2` — the same fixed backoff as the gateway's [admission-queue sheds](../reliability/rate-limiting.md), not an estimate of the queue's drain time:
+The gate refuses with its own 429s, both carrying `Retry-After: 2` — the same fixed backoff as the gateway's [admission sheds](../reliability/rate-limiting.md#what-the-client-sees), not an estimate of the queue's drain time:
 
 - **429 `pd_prefill_queue_full`** — the queue already holds `--prefill-queue-size` waiters (default `100`). With `--prefill-queue-size 0` nothing queues: a request that cannot be admitted at once gets this refusal.
 - **429 `pd_prefill_queue_timeout`** — the request waited `--prefill-queue-timeout-secs` (default `60`) without getting a slot.

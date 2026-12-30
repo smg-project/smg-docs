@@ -32,7 +32,7 @@ Store complete conversation history including messages, tool calls, and reasonin
 
 ### :material-tune: Configurable Retention
 
-Redis entries expire after `--redis-retention-days` (default 30 days). The in-memory backend keeps a record for `--history-memory-retention-secs` (default 86400, one day) and at most `--history-memory-max-responses` stored responses and `--history-memory-max-items` conversation items, the oldest dropped first; it loses everything on restart. PostgreSQL and Oracle keep data until it's deleted.
+Redis entries expire after `--redis-retention-days` (default 30 days); whatever the retention, a closed `store: false` background response is kept only for its roughly ten-minute [polling window](#unstored-background-responses). The in-memory backend keeps a record for `--history-memory-retention-secs` (default 86400, one day) and at most `--history-memory-max-responses` stored responses and `--history-memory-max-items` conversation items, the oldest dropped first; it loses everything on restart. PostgreSQL and Oracle keep data until it's deleted.
 
 The in-memory backend's response count and retention also bound the [Messages thread store](../../reference/api/messages.md#storage-and-lifetime) under every history backend.
 
@@ -187,7 +187,7 @@ High-performance caching with optional persistence and TTL-based retention.
 | `--redis-url` | - | Redis connection URL |
 | `--redis-url-file` | - | File holding the connection URL alone, such as a mounted secret; surrounding whitespace is dropped |
 | `--redis-pool-max-size` | `16` | Maximum connection pool size |
-| `--redis-retention-days` | `30` | Data retention in days (-1 for persistent) |
+| `--redis-retention-days` | `30` | Data retention in days (-1 for persistent). Whatever the retention, a closed `store: false` background response is dropped after its roughly ten-minute [polling window](#unstored-background-responses) |
 | `--redis-op-timeout-secs` | `5` | Bound in seconds on each call to the store (the pool wait, the connect, and the command); must be greater than 0. A call past it is answered `503 storage_unavailable` (see [Store Failures While Serving](#store-failures-while-serving)) |
 
 When `--redis-url` is unset, the URL is read from the environment variable `SMG_REDIS_URL`, or from the file named by `--redis-url-file` or `SMG_REDIS_URL_FILE`; the flag beats the environment, and a URL together with a URL file is refused at startup. See [Store URLs from the environment or a file](../../getting-started/data-connections.md#store-urls-from-the-environment-or-a-file) to keep the password off the command line.
@@ -240,6 +240,12 @@ smg --history-backend redis \
 </div>
 
 </div>
+
+### Unstored Background Responses
+
+A [background](../../reference/api/responses.md#background-mode) response created with `store: false` survives only for polling: once it reaches a terminal status, its result stays retrievable for roughly ten minutes and is then deleted, on every backend. On Redis, that window is part of the write that closes the record: the closing write asks Redis to drop the response record and its output items about ten minutes later, so the window is in place even if the gateway loses the write's answer or exits during the window.
+
+The window applies whatever `--redis-retention-days` is set to: `-1` keeps ordinary stored history for good, but not the record of a closed `store: false` background response. Treat the ten minutes as the window Redis is asked for rather than an exact timing guarantee: the closing write never extends a deadline already set to expire sooner, and the gateway also deletes such records with a timer and a periodic sweep of its own.
 
 ### Retention and Item Listing
 
@@ -509,7 +515,7 @@ A failure the store itself answered — a refused statement, a record that canno
 | Requests answered `503` with code `storage_unavailable` | History store down, or store calls running past the per-call bound | Restore the store; for a healthy but slow store, raise `--postgres-op-timeout-secs` / `--redis-op-timeout-secs` / `--oracle-op-timeout-secs` (see [Store Failures While Serving](#store-failures-while-serving)) |
 | Pool exhaustion | High concurrency | Increase pool size |
 | Data not persisting | Wrong backend | Verify `--history-backend` setting |
-| Redis data expiring | TTL too short | Increase `--redis-retention-days` |
+| Redis data expiring | TTL too short | Increase `--redis-retention-days` (a closed `store: false` background response keeps only its [polling window](#unstored-background-responses), whatever the retention) |
 
 ### Pool Configuration
 

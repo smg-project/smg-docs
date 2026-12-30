@@ -74,7 +74,7 @@ smg \
   --redis-retention-days 30
 ```
 
-Set `--redis-retention-days -1` for persistent retention.
+Set `--redis-retention-days -1` for persistent retention. Even then, a [background](../reference/api/responses.md#background-mode) response created with `store: false` is dropped roughly ten minutes after it ends; see [Unstored Background Responses](../concepts/data/chat-history.md#unstored-background-responses).
 
 To keep a password off the command line, set `SMG_REDIS_URL` or pass `--redis-url-file` with a file holding the URL instead; see [Store URLs from the environment or a file](#store-urls-from-the-environment-or-a-file).
 

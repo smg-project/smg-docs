@@ -422,7 +422,7 @@ Two things can stretch an HTTP sample beyond the worker's own time to first toke
 
 Some HTTP answers record a total generation time in [`smg_router_generation_duration_seconds`](#smg_router_generation_duration_seconds) but no first token:
 
-- The stream's first 16 events show no text, an event cannot be read (malformed, or over 1 MiB), or a tool call arrives before any text (a worker may write a tool call only once it is whole, well after the answer's first token).
+- The stream's first 16 events show no text or reasoning, an event cannot be read (malformed, or over 1 MiB), or a tool call arrives first (a worker may write a tool call only once it is whole, well after the answer's first token).
 - The answer is on `/v1/messages`, or the chat request set `stream_reasoning` or `include_reasoning` to `false`: thinking can be held back, so the first text the stream shows may not be the answer's first token.
 - The completion request set `echo: true`: the stream can open with the prompt.
 

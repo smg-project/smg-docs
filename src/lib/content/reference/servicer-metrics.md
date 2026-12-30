@@ -10,7 +10,7 @@ The listener serves `GET /metrics` when the servicer is given a metrics address.
 
 In the Helm chart, a gRPC `workers[]` entry with `metrics.enabled: true` enables the listener through the launcher's variables: the engine pod gets `SMG_<ENGINE>_SERVICER_METRICS_PORT` set to `metrics.port` (default `29100`), and the port goes on the worker's Service, which the chart's worker ServiceMonitor scrapes under `router.metrics.serviceMonitor.enabled`; see [Monitoring](../getting-started/monitoring.md#kubernetes-servicemonitor). A gRPC worker's `servicerImpl` value names an implementation explicitly and is exported as `SMG_<ENGINE>_SERVICER_IMPL`; when `servicerImpl` is unset, `metrics.enabled` exports `SMG_<ENGINE>_SERVICER_IMPL=rust`, naming the servicer that serves the endpoint. `servicerImpl: "python"` together with `metrics.enabled` is refused by the launcher before the engine starts.
 
-Every family carries `model` (the served model) and `wire` (the engine family the servicer serves: `vllm`, `sglang`, `tokenspeed` or `trtllm`). The request families carry `rank`, the data-parallel rank the request ran on (`other` for a rank beyond the configured width, built on first use). Most series are registered when the servicer starts, per rank and per label value, so they are on the first scrape at zero; the exceptions are named in their entries: a gRPC code's error series at its first error, the cached-by-source family only on the vLLM wire with the engine's scheduler stats on, the string-stop family only on a servicer that matches stop strings itself, the media-processing families only on the vLLM wire, and the media-identity family only on the SGLang wire, its outcome series at their first count. The request path never builds a key, hashes a label or takes a lock: one clock read at arrival, one clock read plus one histogram push and two atomic adds at the first output, one atomic add (and, with the inter-token histogram on, one clock read and one push) per output chunk, and one clock read plus a handful of pushes when the stream ends.
+Every family carries `model` (the served model) and `wire` (the engine family the servicer serves: `vllm`, `sglang`, `tokenspeed` or `trtllm`). The request families carry `rank`, the data-parallel rank the request ran on (`other` for a rank beyond the configured width, built on first use). Most series are registered when the servicer starts, per rank and per label value, so they are on the first scrape at zero; the exceptions are named in their entries: a gRPC code's error series at its first error, the cached-by-source family only on the vLLM wire with the engine's scheduler stats on, the string-stop family only on a servicer that matches stop strings itself, the media-processing families only on the vLLM wire, the media-identity family only on the SGLang wire, its outcome series at their first count, and the realtime families only on a servicer started with a native realtime session backend. The request path never builds a key, hashes a label or takes a lock: one clock read at arrival, one clock read plus one histogram push and two atomic adds at the first output, one atomic add (and, with the inter-token histogram on, one clock read and one push) per output chunk, and one clock read plus a handful of pushes when the stream ends.
 
 ---
 
@@ -269,3 +269,141 @@ Recorded only on the `sglang` wire. Nothing is registered up front: an outcome's
 | Type | Labels |
 |------|--------|
 | Counter | `outcome` |
+
+---
+
+## Realtime Session Families
+
+Native realtime sessions: the bidirectional `smg.grpc.realtime.v1.RealtimeService` audio stream a servicer serves beside its ordinary request RPCs. The families are registered only on a servicer started with a realtime session backend mounted. Only the vLLM and SGLang servicers take a backend, and only when embedded in Rust through their `start_with_realtime` constructors: the launchers and the Rust servicer's Python classes never mount one, and the TokenSpeed and TensorRT-LLM servicers take none at all. A servicer without a backend answers `RealtimeService` as unsupported and exports none of these series. These are the worker's own series for the sessions it hosts; the gateway's Realtime API traffic appears in the gateway's families (see the [Metrics Reference](metrics.md)).
+
+When the families are registered, every series below — each reason's and each outcome's — is registered with them, so the counters are on the first scrape at zero. None carries `rank`: sessions are accounted worker-wide. The six gauges are set at each scrape from the servicer's lock-free session accounting.
+
+### `smg_servicer_realtime_max_sessions`
+
+The cap on concurrently admitted sessions, from the mounted backend's declared capabilities. Constant while the servicer runs.
+
+| Type | Labels |
+|------|--------|
+| Gauge | None |
+
+### `smg_servicer_realtime_open_slots`
+
+Sessions holding one of the `max_sessions` slots. A slot is claimed during `OpenSession` admission, before the `OpenAck` — so a stream can briefly count both here and in `smg_servicer_realtime_pending_opens` — and held until the session ends; a rejected open releases its slot at once.
+
+| Type | Labels |
+|------|--------|
+| Gauge | None |
+
+```promql
+# Session slots in use, against the cap
+smg_servicer_realtime_open_slots / smg_servicer_realtime_max_sessions
+```
+
+### `smg_servicer_realtime_pending_opens`
+
+Accepted session streams whose `OpenSession` admission has not finished.
+
+| Type | Labels |
+|------|--------|
+| Gauge | None |
+
+### `smg_servicer_realtime_processing_utterances`
+
+Committed utterances currently executing in the engine backend.
+
+| Type | Labels |
+|------|--------|
+| Gauge | None |
+
+### `smg_servicer_realtime_backlog_seconds`
+
+Seconds of audio queued or in flight across the open sessions.
+
+| Type | Labels |
+|------|--------|
+| Gauge | None |
+
+### `smg_servicer_realtime_buffered_bytes`
+
+Bytes reserved for queued PCM audio across the open sessions, bounded by a worker-wide reservation cap: by default, each session's buffered-byte limit times `max_sessions`.
+
+| Type | Labels |
+|------|--------|
+| Gauge | None |
+
+### `smg_servicer_realtime_sessions_opened_total`
+
+Sessions that completed admission, counted at the `OpenAck`.
+
+| Type | Labels |
+|------|--------|
+| Counter | None |
+
+### `smg_servicer_realtime_sessions_rejected_total`
+
+Session opens rejected before an `OpenAck`, by reason: `capacity_exhausted` (no session slot free), `draining`, `warming_up`, `not_ready` (the servicer or its backend is not serving yet), `unsupported_version` (the protocol version), `unsupported_model` (the model is not served by this worker), `unsupported_operation` (the operation or turn-detection mode), `unsupported_audio_format`, `rank_unavailable` (the requested data-parallel rank), `duplicate_open` (the session id is already active), `invalid_frame` (a malformed opening exchange: a bad or oversized frame, a wrong first frame, a sequence violation), `engine_paused`, `engine_failure` (the backend refused the open; a context-length overflow counts here), `internal`.
+
+| Type | Labels |
+|------|--------|
+| Counter | `reason` |
+
+```promql
+# Session rejections per second, by reason
+sum by (reason) (rate(smg_servicer_realtime_sessions_rejected_total[5m]))
+```
+
+### `smg_servicer_realtime_sessions_closed_total`
+
+Sessions that ended, by close reason — counted whether or not admission completed, so with the pre-open ends (a setup timeout, a disconnect) the family can outnumber `smg_servicer_realtime_sessions_opened_total`; a rejected open counts only in the rejected family. Reasons: `client_requested` (the client's `CloseSession` frame), `client_half_close` (the client ended its sending side), `client_disconnected` (the transport dropped or the inbound stream failed), `idle_timeout`, `setup_timeout` (setup ran out of time: no `OpenSession` within the setup window, or the backend did not finish opening the session), `draining`, `server_shutdown`, `protocol_error` (a fatal protocol violation), `session_limit_exceeded` (a worker bound was exceeded: the aggregate audio-buffer budget, or an outbound queue stalled beyond its limit), `engine_error` (the backend failed the session), `cancelled`, `unspecified`.
+
+| Type | Labels |
+|------|--------|
+| Counter | `reason` |
+
+### `smg_servicer_realtime_utterances_total`
+
+Utterances settled, by outcome: `completed` (the backend delivered the final result), `cleared` (discarded by the client's `ClearUtterance`), `cancelled` (ended by the client's `CancelUtterance`), `empty_commit` (a `CommitUtterance` with no audio appended, settled without reaching the backend), `error` (the backend failed it, or a fatal session error ended it unfinished), `aborted` (outstanding work cancelled when the session ended without a fatal error).
+
+| Type | Labels |
+|------|--------|
+| Counter | `outcome` |
+
+### `smg_servicer_realtime_audio_bytes_total`
+
+Inbound raw PCM audio bytes accepted into session buffers; a refused append adds nothing.
+
+| Type | Labels |
+|------|--------|
+| Counter | None |
+
+### `smg_servicer_realtime_stale_events_dropped_total`
+
+Late backend events dropped because the utterance they belong to had already settled, been cleared, or been cancelled when they arrived.
+
+| Type | Labels |
+|------|--------|
+| Counter | None |
+
+### `smg_servicer_realtime_utterance_duration_seconds`
+
+Seconds from an utterance's commit to its settling — completion, error, clearance, cancellation, or the session's end. An outcome without a committed utterance behind it (an `empty_commit`, a cancel of audio not yet committed) counts in the outcome family but records no sample here. Buckets from 0.3 s to 7680 s.
+
+| Type | Labels |
+|------|--------|
+| Histogram | None |
+
+### `smg_servicer_realtime_session_duration_seconds`
+
+Seconds from a session's `OpenAck` to its end. A stream that ends before admission counts its close reason but records no sample. Buckets from 0.3 s to 7680 s.
+
+| Type | Labels |
+|------|--------|
+| Histogram | None |
+
+### `smg_servicer_realtime_preprocess_duration_seconds`
+
+Seconds the backend's blocking PCM preprocessing tasks spent executing on the servicer's offload pool. The buckets are the time-to-first-token edges (1 ms to 2560 s).
+
+| Type | Labels |
+|------|--------|
+| Histogram | None |

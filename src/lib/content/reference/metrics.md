@@ -479,7 +479,7 @@ Time per output token (the mean inter-token latency of a request): the time from
 
 The regular HTTP router learns an answer's token count only from the usage its stream reports, and it reads that usage when the [per-tenant token metrics](tenant-rate-limiting.md#observability) record the request, or when a policy document (`--policy-spec`) with a token-counting admission rate limit is in force. Under such a document the gateway asks chat and completions workers for the stream's usage itself; otherwise most workers report a stream's usage only when the request asks for it (`stream_options: {"include_usage": true}`).
 
-An HTTP answer without readable usage records a total generation time but no time per token, as does one without a first token — every `/v1/messages` answer, for example. The usage read feeds this family alone, never [`smg_router_tokens_total`](#smg_router_tokens_total): the regular HTTP router records no token counts.
+An HTTP answer without readable usage records a total generation time but no time per token, as does one without a first token — every `/v1/messages` answer, for example. The usage read feeds the time-per-token observation alone, never [`smg_router_tokens_total`](#smg_router_tokens_total): the regular HTTP router records no token counts.
 
 | Type | Labels |
 |------|--------|

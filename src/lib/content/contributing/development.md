@@ -451,7 +451,7 @@ These tests bind fixed local ports for their mock workers (this one uses 19001 t
 
 ### CI Test Shards
 
-CI's `rust-tests` job runs the Rust tests as shards: one job per shard, each testing a group of workspace crates with a common dependency closure. The shard table and each shard's exact `cargo` invocations live in `scripts/ci_rust_tests.sh`, and CI calls that script, so running it locally runs the same commands as the CI job. The `detect-changes` job computes the shard matrix per pull request: a shard runs only when the pull request touches a path that can change what it tests, while scheduled runs, pushes to release branches, and manual dispatches run every shard.
+CI's `rust-tests` job runs the Rust tests as shards: one job per shard, each testing a group of workspace crates with a common dependency closure. The shard table and each shard's exact `cargo` invocations live in `scripts/ci_rust_tests.sh`, and CI calls that script, so running it locally runs the same commands as the CI job. The `detect-changes` job computes the shard matrix per pull request: a shard runs only when the pull request touches a path that can change what it tests, while scheduled runs, pushes to `main` or a release branch, and manual dispatches run every shard.
 
 ```bash
 # The shard table: shard, path filter, extra setup, test step timeout (minutes)

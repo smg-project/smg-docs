@@ -1017,8 +1017,8 @@ Kimi.
 | DeepSeek V4 | A segment equal to `deepseek-flash`, `deepseek-v4-flash`, `deepseek-v4-pro`, `deepseek-v4.1-flash`, or `deepseek-v4.1-flash-1017` |
 | OpenAI baseline | Everything else, including older DeepSeek models and `THUDM/chatglm3-6b` |
 
-A GLM version marker does not count when a digit continues it, and the word-ending
-`-flash` and `glm_loop` markers also do not count when a letter continues them:
+A GLM version marker does not count when a digit continues it, and the `-flash` and
+`glm_loop` markers, which end in a letter, also do not count when a letter continues them:
 `glm-5.40` and `glm_looping` select the z.ai profile but neither the GLM-5.3 nor the
 GLM-5.4 rules, and `glm-5.3-flashlight` is under the GLM-5.3 rules but not the Flash
 ones.

@@ -181,12 +181,12 @@ is forwarded unchanged to HTTP workers. gRPC workers reject it with `400`
 
 On gRPC workers, `tool_reference` is the exception for models under the z.ai
 GLM-5.3-Flash or GLM-5.4 rules (see [Provider Profiles](#provider-profiles)): a `tool`
-message may answer its call with `tool_reference` parts, each naming a function from the
-request's `tools` (under an `allowed_tools` `tool_choice`, one that choice allows), and
-the chat template renders the referenced declarations as that message's tool response.
-Such a message holds tool references only; a reference mixed with other parts, naming an
-unknown function, placed in another role's message, or sent to any other model is rejected
-with `400` `unsupported_content_part`.
+message may answer its call with `tool_reference` parts, and the chat template renders
+the referenced declarations as that message's tool response. Each reference must name a
+function from the request's `tools` (under an `allowed_tools` `tool_choice`, one that
+choice allows), and the message must hold tool references only. A reference mixed with
+other parts, naming an unknown function, placed in another role's message, or sent to
+any other model is rejected with `400` `unsupported_content_part`.
 
 #### Thinking and Reasoning Effort
 
@@ -1026,9 +1026,9 @@ ones.
 Selection sees through the aliases configured with `--model-alias`: an alias selects its
 canonical model's profile, so the profile is the same before and after the alias
 resolves. The series rules (Kimi K3, GLM-5.3, GLM-5.3-Flash, GLM-5.4) read an opaque
-alias as the model it resolves to — an alias of a GLM-5.4 model is under the GLM-5.4
-rules — and an opaque served ID through the vendor-named aliases it serves under, when
-those aliases agree on one version. An alias that itself names a GLM version is
+alias as the model it resolves to: an alias of a GLM-5.4 model is under the GLM-5.4
+rules. An opaque served ID is read through the vendor-named aliases it serves under,
+when those aliases agree on one version. An alias that itself names a GLM version is
 validated under its own version's rules.
 
 Once routing resolves the request's name, through `--model-alias` or a worker card's

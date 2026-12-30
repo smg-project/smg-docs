@@ -416,13 +416,13 @@ Time to first token, recorded for streamed answers on the gRPC router (`router_t
 
 A collected (non-streaming) answer records no first token, on either router.
 
-The gRPC router takes the worker's first response chunk as the first token. The regular HTTP router times answers on `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, and `/generate`, and takes the first SSE event that shows text or reasoning, looking at the stream's first 16 events at most.
+The gRPC router takes the worker's first response chunk as the first token. The regular HTTP router times answers on `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, and `/generate`, and takes the first SSE event that shows text, reasoning, or (on `/generate`) token IDs, looking at the stream's first 16 events at most.
 
 Two things can stretch an HTTP sample beyond the worker's own time to first token: if the connection breaks before the worker's response head arrives and the gateway [resends the attempt](#smg_router_upstream_send_retries_total), the clock keeps running across the resend; and a worker that holds output back — to scan it for a stop marker, for example — delays the first token it shows the gateway.
 
 Some HTTP answers record a total generation time in [`smg_router_generation_duration_seconds`](#smg_router_generation_duration_seconds) but no first token:
 
-- The stream's first 16 events show no text or reasoning, an event cannot be read (malformed, or over 1 MiB), or a tool call arrives first (a worker may write a tool call only once it is whole, well after the answer's first token).
+- The stream's first 16 events show no text, reasoning, or token IDs; an event cannot be read (malformed, or over 1 MiB); or a tool call arrives first (a worker may write a tool call only once it is whole, well after the answer's first token).
 - The answer is on `/v1/messages`, or the chat request set `stream_reasoning` or `include_reasoning` to `false`: thinking can be held back, so the first text the stream shows may not be the answer's first token.
 - The completion request set `echo: true`: the stream can open with the prompt.
 
@@ -475,7 +475,7 @@ The dispatch wait without the upload of the request body: the observation of [`s
 
 ### `smg_router_tpot_seconds`
 
-Time per output token (the mean inter-token latency of a request): the time from the first token to the answer's end, divided by the output tokens less one. Recorded for streamed answers that record a first token in [`smg_router_ttft_seconds`](#smg_router_ttft_seconds) and produce more than one token — on the gRPC router, and on the regular HTTP router where the gateway read the stream's usage.
+Time per output token (the mean inter-token latency of a request): the time from the first token to the answer's end, divided by the output tokens less one. Recorded for streamed answers that record a first token in [`smg_router_ttft_seconds`](#smg_router_ttft_seconds) and produce more than one token — on the gRPC router, and on the regular HTTP router when the gateway read the stream's usage.
 
 The regular HTTP router learns an answer's token count only from the usage its stream reports, and it reads that usage when the [per-tenant token metrics](tenant-rate-limiting.md#observability) record the request, or when a policy document (`--policy-spec`) with a token-counting admission rate limit is in force. Under such a document the gateway asks chat and completions workers for the stream's usage itself; otherwise most workers report a stream's usage only when the request asks for it (`stream_options: {"include_usage": true}`).
 
@@ -509,7 +509,7 @@ histogram_quantile(0.99, sum by (model, le) (rate(smg_router_time_to_first_token
 
 ### `smg_router_request_time_per_output_token_seconds`
 
-Per-request mean time per output token on edges that resolve it: the same observation as [`smg_router_tpot_seconds`](#smg_router_tpot_seconds), which keeps the request-duration buckets, recorded wherever that family is — the gRPC router, and the regular HTTP router where the gateway read the stream's usage. A per-request mean, as the servicer's `request_time_per_output_token` family, not the per-interval gap. The buckets are its own, six per decade from 1 ms to 1 s, then 2.5 s and 10 s for stalled decodes. `--prometheus-duration-buckets` does not apply to it.
+Per-request mean time per output token on edges that resolve it: the same observation as [`smg_router_tpot_seconds`](#smg_router_tpot_seconds), which keeps the request-duration buckets, recorded wherever that family is — the gRPC router, and the regular HTTP router when the gateway read the stream's usage. A per-request mean, as the servicer's `request_time_per_output_token` family, not the per-interval gap. The buckets are its own, six per decade from 1 ms to 1 s, then 2.5 s and 10 s for stalled decodes. `--prometheus-duration-buckets` does not apply to it.
 
 | Type | Labels |
 |------|--------|
@@ -546,7 +546,7 @@ The regular HTTP router times answers on `/v1/chat/completions`, `/v1/completion
 - It reports failure: an SSE `error` event, an `error` object, or a finish reason of `error`, `abort`, or `failed`. The failure is looked for in the same window as the first token — a stream's events up to the first output and 16 at most, or the whole collected body — so a failure later in a stream goes unseen and that answer's times are recorded. The gRPC router, by contrast, does record an answer that ended in `abort`.
 - Its stream was cut before the end, by the worker or by the client disconnecting.
 - It answers a `stream: true` request with something other than an event stream.
-- Its request body was [streamed to the worker unread](#smg_router_request_body_path_total): the gateway never parses such an answer, so it records none of the timing families for it.
+- Its request body was [streamed to the worker unread](#smg_router_request_body_path_total): the gateway starts no timing clock at that send, so it records none of the timing families for the answer.
 
 | Type | Labels |
 |------|--------|

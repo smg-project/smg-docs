@@ -182,8 +182,8 @@ Under the same `router.metrics.serviceMonitor.enabled` flag, when at least one w
 | Metric | Type | Description |
 |--------|------|-------------|
 | `smg_router_requests_total` | Counter | Requests by router_type, model, endpoint |
-| `smg_router_ttft_seconds` | Histogram | Time to first token of streamed answers (gRPC and regular HTTP routers; some HTTP answers record no first token) |
-| `smg_router_tpot_seconds` | Histogram | Time per output token of streamed answers (gRPC router, and the regular HTTP router where the gateway read the stream's usage) |
+| `smg_router_ttft_seconds` | Histogram | Time to first token of streamed answers (gRPC and regular HTTP routers) |
+| `smg_router_tpot_seconds` | Histogram | Time per output token of streamed answers (gRPC router, and the regular HTTP router when the gateway read the stream's usage) |
 | `smg_router_tokens_total` | Counter | Tokens by type (input/output) |
 | `smg_pd_ttft_seconds` | Histogram | End-to-end time to first token of PD requests |
 | `smg_pd_admission_sheds_total` | Counter | PD dispatches shed because the decode engine had no room |

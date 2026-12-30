@@ -471,14 +471,14 @@ A request that finds every eligible prefill worker at the limit waits in one FIF
 
 An admitted request holds its slot for its whole prefill phase; releasing it — or cancelling the request — wakes the queue head, as do worker registrations, removals, and health changes. On the gRPC path, the sub-requests of an [`n>1` fan-out](#parallel-sampling-n1) share one slot.
 
-The gate refuses with its own 429s, neither of which carries a `Retry-After` header:
+The gate refuses with its own 429s, both carrying `Retry-After: 2` — the same fixed backoff as the gateway's [admission sheds](../reliability/rate-limiting.md#what-the-client-sees), not an estimate of the queue's drain time:
 
 - **429 `pd_prefill_queue_full`** — the queue already holds `--prefill-queue-size` waiters (default `100`). With `--prefill-queue-size 0` nothing queues: a request that cannot be admitted at once gets this refusal.
 - **429 `pd_prefill_queue_timeout`** — the request waited `--prefill-queue-timeout-secs` (default `60`) without getting a slot.
 
 Both refusals are this gateway's own backpressure, so the [retry](../reliability/retries.md) layer never replays them: a replay would only line the request up behind the same limit again. A worker's own 429 or 503, arriving under any other error code, is retried as usual — the error code decides, not the status. A request with no healthy prefill worker to wait for is refused with the role's own error (for example 503 `no_available_workers`), not a queue code.
 
-On the gRPC path the wait also counts against `--queue-timeout-secs` (default `60`), which bounds how long a request may be held inside the gateway ahead of worker selection, counted from its admission into the gateway. A wait that outlives that bound is refused with 503 `selection_queue_timeout` and a `Retry-After` header instead of the queue's own 429; see [Rate Limiting](../reliability/rate-limiting.md) for the gateway's admission queue. HTTP PD requests are bounded by the prefill queue's own timeout alone.
+On the gRPC path the wait also counts against `--queue-timeout-secs` (default `60`), which bounds how long a request may be held inside the gateway ahead of worker selection, counted from its admission into the gateway. A wait that outlives that bound is refused with 503 `selection_queue_timeout` instead of the queue's own 429; either refusal carries `Retry-After: 2`. See [Rate Limiting](../reliability/rate-limiting.md) for the gateway's admission queue. HTTP PD requests are bounded by the prefill queue's own timeout alone.
 
 Monitor the gate with the `smg_pd_prefill_admission_*` series (see [Monitoring](#pd-metrics)); the flags are detailed in the [configuration reference](../../reference/configuration.md#prefill-admission).
 
@@ -493,8 +493,8 @@ On the gRPC path, SMG counts the prompt tokens itself and rejects a prompt longe
 | 503 | `no_available_workers` | A leg has no available worker: all of its workers are unhealthy or circuit-open, or no worker is registered on it at all while the other leg has workers (the pair is incomplete). Sent with `Retry-After`. Same code as the regular HTTP and gRPC routers |
 | 503 | `no_compatible_pd_pair` | No prefill shares a KV transfer protocol with any decode |
 | 503 | `worker_overload_protection_shed` | The decode admission window stayed full, or [overload protection](../reliability/overload-protection.md) vetoed a leg. Sent with `Retry-After` |
-| 429 | `pd_prefill_queue_full` | The [prefill admission queue](#prefill-admission-queue) is full, or the gate is on with the queue off (`--prefill-queue-size 0`). No `Retry-After`; never retried by the gateway |
-| 429 | `pd_prefill_queue_timeout` | A queued request waited `--prefill-queue-timeout-secs` for prefill admission without getting a slot. No `Retry-After`; never retried by the gateway |
+| 429 | `pd_prefill_queue_full` | The [prefill admission queue](#prefill-admission-queue) is full, or the gate is on with the queue off (`--prefill-queue-size 0`). Sent with `Retry-After: 2`; never retried by the gateway |
+| 429 | `pd_prefill_queue_timeout` | A queued request waited `--prefill-queue-timeout-secs` for prefill admission without getting a slot. Sent with `Retry-After: 2`; never retried by the gateway |
 | 503 | `selection_queue_timeout` | gRPC: the request was still ahead of worker selection — a prefill admission wait included — `--queue-timeout-secs` after its admission into the gateway (see [Rate Limiting](../reliability/rate-limiting.md)). Sent with `Retry-After` |
 | 400 | `context_length_exceeded` | gRPC: the prompt exceeds the smaller context window of the two legs |
 | 400 | `runtime_pd_not_supported` | gRPC: the selected runtime has no PD protocol |

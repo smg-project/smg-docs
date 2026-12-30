@@ -184,7 +184,7 @@ GLM-5.3-Flash or GLM-5.4 rules (see [Provider Profiles](#provider-profiles)): a 
 message may answer its call with `tool_reference` parts, each naming a function from the
 request's `tools` (under an `allowed_tools` `tool_choice`, one that choice allows), and
 the chat template renders the referenced declarations as that message's tool response.
-Such a message holds tool references only: a reference mixed with other parts, naming an
+Such a message holds tool references only; a reference mixed with other parts, naming an
 unknown function, placed in another role's message, or sent to any other model is rejected
 with `400` `unsupported_content_part`.
 
@@ -1060,7 +1060,7 @@ request. GLM-5.3 and GLM-5.4 map the `minimal`, `medium`, and `xhigh` tiers to `
 A violation is rejected with `400` in the validation envelope (see
 [Error Format](#error-format)): `error.type` is `invalid_request_error`, `error.code` is
 the rule code from the last column, and `error.message` carries the rule's message.
-Profile rules judge the request as a whole, so `error.param` is null:
+Most profile rules judge the request as a whole, so `error.param` is null:
 
 ```json
 {

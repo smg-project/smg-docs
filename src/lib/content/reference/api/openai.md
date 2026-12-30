@@ -183,7 +183,7 @@ On gRPC workers, `tool_reference` is the exception for models under the z.ai
 GLM-5.3-Flash or GLM-5.4 rules (see [Provider Profiles](#provider-profiles)): a `tool`
 message may answer its call with `tool_reference` parts, and the chat template renders
 the referenced declarations as that message's tool response. Each reference must name a
-function from the request's `tools` (under an `allowed_tools` `tool_choice`, one that
+function from the request's `tools` (under an `allowed_tools` `tool_choice`, one the
 choice allows), and the message must hold tool references only. A reference mixed with
 other parts, naming an unknown function, placed in another role's message, or sent to
 any other model is rejected with `400` `unsupported_content_part`.

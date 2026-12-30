@@ -1035,7 +1035,7 @@ Once routing resolves the request's name, through `--model-alias` or a worker ca
 `aliases` entry, the routers recheck the series rules against the live target. A target
 that names a version — by its own ID, or by the vendor-named aliases it is served under —
 imposes its rules: a request under a `glm-5.4` alias of a GLM-5.2 model gets the GLM-5.2
-contract, and the sampling values the client sent are restored. An opaque target keeps
+contract, and the sampling and effort values the client sent are restored. An opaque target keeps
 the decision made for the name the client sent, including whether `tool_reference` parts
 are accepted.
 
@@ -1048,8 +1048,10 @@ through SMG's request validation; a request the HTTP router streams to the worke
 unparsed skips them (see
 [Request Streaming](../../concepts/performance/request-streaming.md)).
 
-Profiles are not applied to `/v1/responses`, with one exception: the GLM effort rules
-follow `reasoning.effort` into the chat prompt the gRPC pipeline renders from a Responses
+Profiles are not applied to `/v1/responses`, with two exceptions: on gRPC workers, tool
+results in the Responses input are held to the OpenAI and DeepSeek V4 pairing contracts
+(see [Input Formats](responses.md#input-formats)), and the GLM effort rules follow
+`reasoning.effort` into the chat prompt the gRPC pipeline renders from a Responses
 request. GLM-5.3 and GLM-5.4 map the `minimal`, `medium`, and `xhigh` tiers to `low`,
 `high`, and `max` in that prompt, and reject `none` with `400`
 `reasoning_effort_not_allowed`, as neither series can switch thinking off (see

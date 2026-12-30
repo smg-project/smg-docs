@@ -532,7 +532,7 @@ curl -s http://localhost:30000/loads | jq '.aggregate'
 
     2. Some groups need their feature enabled: admission metrics are present unless `--max-concurrent-requests` is `0`, the `smg_workers_overloaded` gauge needs worker overload protection, and PD, discovery, RL, and mesh metrics need their modes. Allocator metrics are absent on musl and MSVC builds.
 
-    3. Some metrics only appear for specific paths (for example, TTFT is recorded for streamed answers on the gRPC and regular HTTP routers, never for collected ones, and the HTTP PD router records `smg_pd_ttft_seconds` instead).
+    3. Some metrics only appear for specific paths (for example, TTFT is recorded for streamed answers on the gRPC and regular HTTP routers, never for collected answers, and the HTTP PD router records `smg_pd_ttft_seconds` instead).
 
     4. Verify metric names against the [Metrics Reference](../reference/metrics.md). Names found on older dashboards, such as `smg_router_stage_duration_seconds` and the `smg_db_*` metrics, do not exist in SMG and are never emitted.
 

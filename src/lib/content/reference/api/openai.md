@@ -1027,13 +1027,13 @@ Selection sees through the aliases configured with `--model-alias`: an alias sel
 canonical model's profile, so the profile is the same before and after the alias
 resolves. The series rules (Kimi K3, GLM-5.3, GLM-5.3-Flash, GLM-5.4) read an opaque
 alias as the model it resolves to: an alias of a GLM-5.4 model is under the GLM-5.4
-rules. An opaque served ID is read through the vendor-named aliases it serves under,
+rules. An opaque served ID is read through the vendor-named aliases it is served under,
 when those aliases agree on one version. An alias that itself names a GLM version is
 validated under its own version's rules.
 
 Once routing resolves the request's name, through `--model-alias` or a worker card's
 `aliases` entry, the routers recheck the series rules against the live target. A target
-that names a version — by its own ID, or by the vendor-named aliases it serves under —
+that names a version — by its own ID, or by the vendor-named aliases it is served under —
 imposes its rules: a request under a `glm-5.4` alias of a GLM-5.2 model gets the GLM-5.2
 contract, and the sampling values the client sent are restored. An opaque target keeps
 the decision made for the name the client sent, including whether `tool_reference` parts

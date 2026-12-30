@@ -175,7 +175,7 @@ The rule follows the file, whether the gateway loads the `tekken.json` itself or
 
 Some checkpoints ship a Python prompt encoder instead of a Jinja template. For these, SMG uses a native Rust port of that encoder, tested against the reference output. The tokenizer picks the renderer from the `config.json` next to the tokenizer files. The DeepSeek, Kimi-K3, Kimi-K3.1 and Inkling2 renderers replace the Jinja template entirely, so `--chat-template` has no effect on those checkpoints.
 
-The GLM-5.3 family works the other way around: those checkpoints ship Jinja templates, and SMG carries a native port of the family's official ones. The port stands in only while every active template — the one a plain request renders through and the one a request that declares tools does, a named `tool_use` or processor template included — is the checkpoint's official one; any other template, a `--chat-template` replacement included, renders through minijinja.
+The GLM-5.3 family works the other way around: those checkpoints ship Jinja templates, and SMG carries a native port of the family's official ones. The port stands in only while every active template is the checkpoint's official one — the template a plain request renders through and the one a request that declares tools does, a named `tool_use` or processor template included; any other template, a `--chat-template` replacement included, renders through minijinja.
 
 | Renderer | Selected when `config.json` has | Thinking key (renderer default) | Native `reasoning_effort` values | Notes |
 |----------|----------------------------------|--------------|----------------------------------|-------|

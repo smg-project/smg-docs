@@ -479,7 +479,7 @@ Time per output token (the mean inter-token latency of a request): the time from
 
 The regular HTTP router learns an answer's token count only from the usage its stream reports, and it reads that usage when the [per-tenant token metrics](tenant-rate-limiting.md#observability) record the request, or when a policy document (`--policy-spec`) with a token-counting admission rate limit is in force. Under such a document the gateway itself asks chat and completions workers for the stream's usage; otherwise most workers report a stream's usage only when the request asks for it (`stream_options: {"include_usage": true}`).
 
-An HTTP answer without readable usage records a total generation time but no time per token, as does one without a first token — every `/v1/messages` answer, for example. The usage read feeds the time-per-token observation alone, never [`smg_router_tokens_total`](#smg_router_tokens_total): the regular HTTP router records no token counts.
+An HTTP answer without readable usage records a total generation time but no time per token, as does one without a first token — every `/v1/messages` answer, for example. The usage read never feeds [`smg_router_tokens_total`](#smg_router_tokens_total): the regular HTTP router records no token counts in that family.
 
 | Type | Labels |
 |------|--------|
@@ -519,7 +519,7 @@ Per-request mean time per output token on edges that resolve it: the same observ
 
 ### `smg_router_tokens_total`
 
-Token counts by type. On the gRPC router, recorded at the end of a streamed answer and when a collected (non-streaming) answer is built. Also recorded for non-streaming responses from the Anthropic Messages provider. The regular HTTP router records no token series, even for an answer whose usage it reads for [`smg_router_tpot_seconds`](#smg_router_tpot_seconds): it knows the counts of some answers only.
+Token counts by type. On the gRPC router, recorded at the end of a streamed answer and when a collected (non-streaming) answer is built. Also recorded for non-streaming responses from the Anthropic Messages provider. The regular HTTP router never records this family, even for an answer whose usage it reads for [`smg_router_tpot_seconds`](#smg_router_tpot_seconds): it knows the counts of some answers only.
 
 | Type | Labels |
 |------|--------|

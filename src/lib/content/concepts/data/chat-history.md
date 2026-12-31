@@ -116,7 +116,7 @@ Disables history storage entirely. Use for stateless deployments where persisten
 smg --history-backend none
 ```
 
-The `none` backend also turns off the [Messages thread store](../../reference/api/messages.md#storage-and-lifetime), which runs in gateway memory under every other backend: a thread's create turn is answered normally but no turn is kept, and every continue is refused with `404` (`thread_not_found`).
+The `none` backend also turns off the [Messages thread store](../../reference/api/messages.md#storage-and-lifetime), which runs in gateway memory under every other backend. A thread's create turn is answered normally but no turn is kept, and every continue is refused with `404` (`thread_not_found`).
 
 **Use when**: Privacy requirements prohibit storing conversations, or external systems handle logging.
 

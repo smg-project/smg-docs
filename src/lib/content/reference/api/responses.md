@@ -639,7 +639,7 @@ On gRPC workers, a non-streamed request whose `include` carries
 
 Each `output_text` part of the response's message items then carries a `logprobs`
 array with one entry per generated token of the part's text, in order. An entry holds
-the token's `token`, `logprob`, and `bytes` (its UTF-8 bytes), plus `top_logprobs`:
+`token`, `logprob`, and `bytes` (the token's UTF-8 bytes), plus `top_logprobs`:
 the most likely tokens at that position, highest logprob first, each with the same
 three fields. The request's `top_logprobs` (0-20) caps how many candidates each
 position lists; when it is omitted or `0`, the entries carry empty `top_logprobs` lists.

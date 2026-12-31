@@ -296,7 +296,7 @@ Where SMG's own pipeline decodes images — on the gateway, and on a worker runn
 
 A format outside that list has no decoder in this pipeline: an AVIF, OpenEXR, Radiance HDR, or farbfeld payload is refused with 400 `invalid_multimodal_request`, and so is a payload whose format cannot be recognized at all — TGA, whose files carry no signature, is refused this way (see [Errors](#errors)).
 
-JPEGs decode through libjpeg-turbo and still WebP images through libwebp, each when the process can load that library; both are loaded at runtime, and nothing links against them. Without them the pure-Rust decoders take the file, and a JPEG's pixels then differ from libjpeg-turbo's by a few levels; a process whose TurboJPEG policy is `require` refuses to start without libjpeg-turbo rather than fall back (see [JPEG decoding](#performance)). An animated WebP decodes with the pure-Rust decoder either way.
+JPEGs decode through libjpeg-turbo and still WebP images through libwebp, each when the process can load that library at runtime; without it, a pure-Rust decoder takes the file, and a JPEG's pixels then differ from libjpeg-turbo's by a few levels. A process whose TurboJPEG policy is `require` refuses to start without libjpeg-turbo rather than fall back (see [JPEG decoding](#performance)). An animated WebP decodes with the pure-Rust decoder either way.
 
 The list binds only SMG's own pipeline: workers running the `inprocess` or `redis` processor fetch and decode with vLLM's own processor instead (see [Worker-Side Processing on vLLM](#worker-side-processing-on-vllm)).
 

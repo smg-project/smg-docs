@@ -219,7 +219,9 @@ On every checkpoint of the family, the renderer splits an assistant history mess
 
 The Mistral v15 renderer writes the request's settings into one `[MODEL_SETTINGS]` JSON block just before the first user turn (after the `[AVAILABLE_TOOLS]` list when the request declares tools). `reasoning_effort` renders there, validated against the list the checkpoint's `tekken.json` declares — NemoChonk declares `low`, `high` and `max` — and a request that sets no effort renders the checkpoint's declared default; a value outside the list fails the request, on NemoChonk `none` and `minimal` included. A JSON response format renders there too: `json_schema` writes the request's schema, and `json_object` a schema that accepts any object or array; `text` and `structural_tag` write nothing, and a checkpoint whose `tekken.json` declares no JSON-schema support refuses a JSON response format.
 
-The Mistral v15 renderer has no thinking switch: a generation prompt never ends inside a think block, and an assistant history message's reasoning — its `reasoning_content` or `reasoning` field, or `thinking` content parts — renders between `[THINK]` and `[/THINK]`. A v15 checkpoint that renders natively fails to load unless its `tekken.json` carries a `model_settings_builder` block, and fails to render unless the file names every control token the renderer writes.
+The Mistral v15 renderer has no thinking switch: a generation prompt never ends inside a think block, and an assistant history message's reasoning — its `reasoning_content` or `reasoning` field, or `thinking` content parts — renders between `[THINK]` and `[/THINK]`.
+
+A v15 checkpoint that renders natively fails to load unless its `tekken.json` carries a `model_settings_builder` block, and fails to render unless the file names every control token the renderer writes.
 
 ### Thinking and Reasoning Effort
 

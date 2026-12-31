@@ -294,7 +294,7 @@ vLLM and TokenSpeed take several modalities in one request, such as images and v
 
 Where SMG's own pipeline decodes images — on the gateway, and on a worker running [`--mm-processor smg`](#smgs-pipeline-on-the-rust-servicer) (vLLM) or [`SMG_SGLANG_MM_PROCESSOR=smg`](#smgs-pipeline-on-the-sglang-servicer) (SGLang) — it decodes PNG, JPEG, GIF, BMP, ICO, TIFF, WebP, PNM, QOI, and DDS. The format is read from the payload's own bytes, never from the URL's extension or a `data:` URL's media type.
 
-A format outside that list has no decoder here: an AVIF, OpenEXR, Radiance HDR, or farbfeld payload is refused with 400 `invalid_multimodal_request`, and so is a payload whose format cannot be recognized at all — TGA, whose files carry no signature, is refused this way (see [Errors](#errors)).
+A format outside that list has no decoder in this pipeline: an AVIF, OpenEXR, Radiance HDR, or farbfeld payload is refused with 400 `invalid_multimodal_request`, and so is a payload whose format cannot be recognized at all — TGA, whose files carry no signature, is refused this way (see [Errors](#errors)).
 
 JPEGs decode through libjpeg-turbo and still WebP images through libwebp, each when the process can load that library; both are loaded at runtime, and nothing links against them. Without them the pure-Rust decoders take the file, and a JPEG's pixels then differ from libjpeg-turbo's by a few levels; a process whose TurboJPEG policy is `require` refuses to start without libjpeg-turbo rather than fall back (see [JPEG decoding](#performance)). An animated WebP decodes with the pure-Rust decoder either way.
 

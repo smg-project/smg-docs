@@ -337,9 +337,10 @@ no refusals, so `refusal` is `null`, and it attaches no annotations of its own, 
 `annotations` is the empty list.
 
 Every choice SMG builds — in a buffered response and in each chunk of a stream — also
-carries a `logprobs` key. It is `null` when log probabilities were not requested, and
-on a chunk with no entries to carry, such as the chunk bearing the `finish_reason`.
-When the key does carry an object, that object holds both of the public API's keys:
+carries a `logprobs` key. When log probabilities were not requested the key is `null`
+on every choice; when they were, a stream chunk with no entries to carry, such as the
+chunk bearing the `finish_reason`, still shows `null`. When the key does carry an
+object, that object holds both of the public API's keys:
 `content` with the per-token entries (see
 [Token Logprobs](../../concepts/architecture/grpc-pipeline.md#token-logprobs)) and
 `refusal`, which is `null` like the message's. On HTTP workers the response body,

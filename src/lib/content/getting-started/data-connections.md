@@ -22,7 +22,7 @@ This guide helps you quickly enable conversation history storage with a backend 
 SMG supports these history backends via `--history-backend`:
 
 - `memory` (default): in-process, non-persistent, with bounded retention
-- `none`: disable history storage
+- `none`: disable history storage; the Messages route keeps no message threads either
 - `postgres`: durable relational storage
 - `redis`: fast key-value storage with optional retention
 - `oracle`: enterprise Oracle backend
@@ -48,6 +48,8 @@ smg \
   --worker-urls http://worker:8000 \
   --history-backend none
 ```
+
+`none` stores nothing: no responses or conversations, and no [Messages threads](../reference/api/messages.md#storage-and-lifetime). A thread's create turn is answered and not kept, and a continue is refused with `404` (`thread_not_found`).
 
 ### PostgreSQL
 

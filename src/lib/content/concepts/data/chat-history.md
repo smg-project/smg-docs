@@ -34,7 +34,7 @@ Store complete conversation history including messages, tool calls, and reasonin
 
 Redis entries expire after `--redis-retention-days` (default 30 days). The in-memory backend keeps a record for `--history-memory-retention-secs` (default 86400, one day) and at most `--history-memory-max-responses` stored responses and `--history-memory-max-items` conversation items, the oldest dropped first; it loses everything on restart. PostgreSQL and Oracle keep data until it's deleted. On every backend, a closed `store: false` background response is kept only for its roughly ten-minute [polling window](#unstored-background-responses), whatever the retention.
 
-The in-memory backend's response count and retention also bound the [Messages thread store](../../reference/api/messages.md#storage-and-lifetime) under every history backend but `none`, which keeps no message threads.
+The in-memory backend's response count and retention also bound the [Messages thread store](../../reference/api/messages.md#storage-and-lifetime) under every history backend but [`none`](#none-backend), which keeps no message threads.
 
 </div>
 

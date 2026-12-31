@@ -648,7 +648,7 @@ Both `documents` and `run` take case or cell names to run a subset, print the lo
 
 ### Benchmarks
 
-The gateway's Criterion benchmarks live in the bench-only `smg-gateway-benches` package in `model_gateway/benches/`; a few crates, such as `crates/kv_index` and `crates/multimodal`, have benches of their own. Run a gateway bench by name, with `-p smg-gateway-benches`:
+The gateway's Criterion benchmarks live in the bench-only `smg-gateway-benches` package in `model_gateway/benches/`; several crates, such as `crates/kv_index` and `crates/multimodal`, have benches of their own. Run a gateway bench by name, with `-p smg-gateway-benches`:
 
 ```bash
 cargo bench --locked -p smg-gateway-benches --bench manual_policy_benchmark

@@ -292,6 +292,7 @@ Gateway-side token counting on gRPC PD applies since v1.13.0: v1.12.0 and earlie
 | `--decode-policy` | `--policy` | Routing policy for the decode leg |
 | `--pd-pairing-mode` | `lenient` | `off`, `lenient`, or `strict`: how strictly the legs must share a KV transfer protocol. See [Pairing](#prefilldecode-pairing) |
 | `--pd-admission-wait-secs` | `30` | gRPC only: how long a dispatch waits for a free decode slot before it is shed |
+| `--disable-pd-admission` | off | Turn the [decode admission window](#decode-admission-window-grpc) off: the decode engine admits requests itself |
 | `--prefill-max-inflight-requests-per-worker` | `-1` (off) | Cap on this gateway's in-flight prefill requests per prefill worker. A positive value turns on the [prefill admission queue](#prefill-admission-queue); incompatible with `--priority-scheduler-enabled` |
 | `--prefill-queue-size` | `100` with the gate on | Requests that may wait for prefill admission; `0` refuses at once instead of queueing. Requires the gate |
 | `--prefill-queue-timeout-secs` | `60` with the gate on | Longest a request waits for prefill admission before it is refused. Requires the gate |
@@ -459,7 +460,9 @@ A worker whose labels name no window takes it from its newest complete load repo
 
 The decode pick prefers a partner with a free room — a room in its window that no claim holds and no waiting request is in line for. When some of the pick's candidates have one and others are full, the full ones are skipped for that pick; a candidate whose window is not yet known always counts as having a room. When every candidate is full, the policy chooses as usual and the dispatch waits at its pick's gate.
 
-The `smg_pd_admission_window` gauge publishes each decode worker's window as the gate reads it, following each move a load report makes; it reads `0` while no window is known and the gate is off for that worker. `smg_pd_admission_waits_total` counts dispatches admitted after a wait, and `smg_pd_admission_sheds_total` counts the sheds. See [Overload Protection](../reliability/overload-protection.md).
+`--disable-pd-admission` turns the gate off: every decode worker is ungated, labelled or not, and its engine admits requests itself. No dispatch claims a room, waits, or is shed at a window, the decode pick counts every candidate as having a free room, and the no-window warning is not logged. This differs from `--pd-admission-wait-secs 0`, which keeps the gate and sheds as soon as a window is full.
+
+The `smg_pd_admission_window` gauge publishes each decode worker's window as the gate reads it, following each move a load report makes; it reads `0` while no window is known and the gate is off for that worker, and for every decode worker under `--disable-pd-admission`. `smg_pd_admission_waits_total` counts dispatches admitted after a wait, and `smg_pd_admission_sheds_total` counts the sheds. See [Overload Protection](../reliability/overload-protection.md).
 
 ### Prefill Admission Queue
 
@@ -672,7 +675,7 @@ Long prompts with short outputs need relatively more prefill capacity. Short pro
 | `smg_pd_rendezvous_failures_total` | Counter | `leg` (the worker type of the leg whose rendezvous failed), `phase` | A rendezvous failed: a bootstrap port did not accept the registration probe (`probe`); or, on the gRPC path, the same probe — re-run when a decode engine failed a request before its first token without a reason — found the prefill leg's port dead (`request`, counted on the prefill leg), or an engine reported that the legs never met (`bootstrap`) or that the KV handoff after they met failed (`transfer`) |
 | `smg_pd_admission_waits_total` | Counter | — | gRPC dispatches admitted after waiting for a decode slot |
 | `smg_pd_admission_sheds_total` | Counter | — | gRPC dispatches shed at the decode admission window |
-| `smg_pd_admission_window` | Gauge | `worker` | Each decode worker's running window as the admission gate reads it, set when the worker registers and moved with each load report that changes it; `0` while no label or load report has stated a window and the gate is off for that worker |
+| `smg_pd_admission_window` | Gauge | `worker` | Each decode worker's running window as the admission gate reads it, set when the worker registers and moved with each load report that changes it; `0` while no label or load report has stated a window and the gate is off for that worker, and for every decode worker under `--disable-pd-admission` |
 | `smg_pd_prefill_admission_inflight` | Gauge | `worker` | Prefill requests this gateway has admitted to the worker under the [prefill admission queue](#prefill-admission-queue) and that still hold their slot |
 | `smg_pd_prefill_admission_queued` | Gauge | — | Requests waiting in the prefill admission queue |
 | `smg_pd_prefill_admission_wait_seconds` | Summary | — | Time a request waited in the prefill admission queue, recorded when it leaves the queue |

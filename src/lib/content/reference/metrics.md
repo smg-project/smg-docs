@@ -705,7 +705,7 @@ gRPC prefill-decode dispatches shed with `503 worker_overload_protection_shed`, 
 
 #### `smg_pd_admission_window`
 
-The running window the PD admission gate bounds a decode worker by: the window its `max_num_seqs` / `max_running_requests` label names, else the one its newest complete load report states. Set when the worker registers and moved with each load report that changes the window (a labelled window never moves). `0` while no window is known and the gate abstains for that worker.
+The running window the PD admission gate bounds a decode worker by: the window its `max_num_seqs` / `max_running_requests` label names, else the one its newest complete load report states. Set when the worker registers and moved with each load report that changes the window (a labelled window never moves). `0` while no window is known and the gate abstains for that worker. With `--disable-pd-admission` the gate is off and the gauge reads `0` for every decode worker, no load report moving it.
 
 | Type | Labels |
 |------|--------|

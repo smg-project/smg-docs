@@ -215,7 +215,7 @@ smg/
 │   ├── test_harness/           # smg-test-harness: mock workers, app builders, and launch helpers for the integration tests
 │   ├── tests/unit/             # Unit tests moved out of src/; a source file declares its moved tests with a #[cfg(test)] #[path] pointer
 │   ├── integration/            # smg-gateway-tests: the gateway's integration tests
-│   └── benches/                # Criterion benchmarks
+│   └── benches/                # smg-gateway-benches: the gateway's Criterion benchmarks
 ├── crates/                     # Library crates (directory: package name)
 │   ├── auth/                   # smg-auth: control-plane authentication and authorization
 │   ├── data_connector/         # data-connector: conversation and response storage backends
@@ -648,14 +648,16 @@ Both `documents` and `run` take case or cell names to run a subset, print the lo
 
 ### Benchmarks
 
-Criterion benchmarks live in `model_gateway/benches/` and in a few crates, such as `crates/kv_index` and `crates/multimodal`. Run one by name:
+The gateway's Criterion benchmarks live in the bench-only `smg-gateway-benches` package in `model_gateway/benches/`; a few crates, such as `crates/kv_index` and `crates/multimodal`, have benches of their own. Run a gateway bench by name, with `-p smg-gateway-benches`:
 
 ```bash
-cargo bench --locked --bench manual_policy_benchmark
+cargo bench --locked -p smg-gateway-benches --bench manual_policy_benchmark
 
-# Benches built on the gateway's test seams require its test-util feature
-cargo bench --locked -p smg --features test-util --bench stream_state_machines
+# Benches built on the gateway's test seams require the package's test-util feature
+cargo bench --locked -p smg-gateway-benches --features test-util --bench stream_state_machines
 ```
+
+Two heavier benches take an opt-in feature of their own instead of `test-util`: `kv_index_decision` needs `--features kv-index-bench`, and `decision_paths` needs `--features decision-paths-bench`.
 
 When a PR touches benchmarked code, the matching `benchmark-*` workflow gates it: it builds the benchmark from the PR and from its base branch, runs the two binaries interleaved on the same runner, compares their results id by id through `scripts/bench_gate.py` against the thresholds in `.github/bench-gates/`, and fails when a benchmark regresses past its threshold. There is no separate tool-parser benchmark; a change under `crates/tool_parser/src/` triggers the stream-state-machines workflow, whose benchmarks exercise the gateway's per-token stream paths, parsers included.
 

@@ -286,8 +286,8 @@ decompressed bytes pass the bound, rather than expanding past it.
 A bundle containing a symlink entry is refused, as is one with an entry
 whose path does not stay inside the extraction directory — an absolute
 path, a `..` component, or any other name that cannot be a safe relative
-path. A refused bundle fails the tokenizer load, with an error naming the
-offending entry or the exceeded bound.
+path. A refused bundle fails the tokenizer load from that worker, with an
+error naming the offending entry or the exceeded bound.
 
 A path to a single `.json` file loads as a tekken vocabulary when its file
 name contains `tekken`, and as a HuggingFace tokenizer otherwise.

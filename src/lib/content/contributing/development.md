@@ -161,7 +161,7 @@ Features of the `smg` package (`model_gateway/Cargo.toml`):
 | `jemalloc-profiling` | no | Builds jemalloc with heap-profiling support |
 | `vendored-openssl` | no | Builds OpenSSL from source instead of linking the system library; `make python-build` uses it for wheels |
 | `tokenizers-v1` | no | Encode acceleration only: supported BPE tokenizers encode through the `tokenizers` 1.0 release candidate's pipeline; decoding and streaming are identical in every build. A tokenizer the pipeline declines falls back to the tokenizer crate's direct byte-level encoder, then to `tokenizers` 0.23 — the only encode paths in a build without this feature. CI covers the feature in the tokenizer shard of the `rust-tests` job, which runs the tokenizer crate's tests with it |
-| `test-util` | no | Test and benchmark seams for the gateway's out-of-package tests: exposes the library's test-gated helpers and turns on the worker, service-discovery, and Grand Central crates' test support. `smg-gateway-tests` and `smg-test-harness` enable it, and `smg-gateway-benches` forwards it for the benches that require it; production builds never do |
+| `test-util` | no | Test and benchmark seams for the gateway's out-of-package tests and benches: exposes the library's test-gated helpers and turns on the worker, service-discovery, and Grand Central crates' test support. `smg-gateway-tests` and `smg-test-harness` enable it, and `smg-gateway-benches` forwards it for the benches that require it; production builds never do |
 
 The provider routers live in `crates/external_router` and are compiled per provider (smg-project/smg#2449). IGW mode registers every router the build contains. To build a gateway for self-hosted engines only:
 
@@ -659,7 +659,7 @@ cargo bench --locked -p smg-gateway-benches --bench manual_policy_benchmark
 cargo bench --locked -p smg-gateway-benches --features test-util --bench stream_state_machines
 ```
 
-Two heavier benches take an opt-in feature of their own instead of `test-util`: `kv_index_decision` needs `--features kv-index-bench`, and `decision_paths` needs `--features decision-paths-bench`.
+Two heavier benches take an opt-in feature of their own instead of `test-util`: `kv_index_decision` needs `--features kv-index-bench`, and `decision_paths` needs `--features decision-paths-bench`; each already includes `test-util`.
 
 When a PR touches benchmarked code, the matching `benchmark-*` workflow gates it: it builds the benchmark from the PR and from its base branch, runs the two binaries interleaved on the same runner, compares their results id by id through `scripts/bench_gate.py` against the thresholds in `.github/bench-gates/`, and fails when a benchmark regresses past its threshold. There is no separate tool-parser benchmark; a change under `crates/tool_parser/src/` triggers the stream-state-machines workflow, whose benchmarks exercise the gateway's per-token stream paths, parsers included.
 

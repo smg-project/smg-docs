@@ -663,8 +663,8 @@ position lists; when it is omitted or `0`, the entries carry empty `top_logprobs
 }
 ```
 
-Only `include` asks for the scores: `top_logprobs` without the `include` entry is
-accepted, as in the public API, and attaches no logprobs.
+Only `include` asks for the scores: as in the public API, `top_logprobs` without the
+`include` entry is accepted but attaches no logprobs.
 
 Streamed events do not carry logprobs — on a `stream: true` request the `include`
 entry is accepted but has no effect, and the message items of the terminal event

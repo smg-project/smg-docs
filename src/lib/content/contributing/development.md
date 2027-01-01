@@ -659,7 +659,7 @@ cargo bench --locked -p smg-gateway-benches --bench manual_policy_benchmark
 cargo bench --locked -p smg-gateway-benches --features test-util --bench stream_state_machines
 ```
 
-Two heavier benches require an opt-in feature of their own: `kv_index_decision` needs `--features kv-index-bench` and `decision_paths` needs `--features decision-paths-bench`. Each includes `test-util`, so it is the only feature to pass.
+Two heavier benches require an opt-in feature of their own: `kv_index_decision` needs `--features kv-index-bench` and `decision_paths` needs `--features decision-paths-bench`. Each opt-in feature includes `test-util`, so no other feature is needed.
 
 When a PR touches benchmarked code, the matching `benchmark-*` workflow gates it: it builds the benchmark from the PR and from its base branch, runs the two binaries interleaved on the same runner, compares their results id by id through `scripts/bench_gate.py` against the thresholds in `.github/bench-gates/`, and fails when a benchmark regresses past its threshold. There is no separate tool-parser benchmark; a change under `crates/tool_parser/src/` triggers the stream-state-machines workflow, whose benchmarks exercise the gateway's per-token stream paths, parsers included.
 

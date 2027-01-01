@@ -296,7 +296,9 @@ Where SMG's own pipeline decodes images — on the gateway, and on a worker runn
 
 A format outside that list has no decoder in this pipeline: an AVIF, OpenEXR, Radiance HDR, or farbfeld payload is refused with 400 `invalid_multimodal_request`, and so is a payload whose format cannot be recognized at all — TGA, whose files carry no signature, is refused this way (see [Errors](#errors)).
 
-JPEGs decode through libjpeg-turbo and still WebP images through libwebp, each when the process can load that library at runtime; without the library, a pure-Rust decoder takes the file. The JPEG fallback's pixels can differ from libjpeg-turbo's by a few levels, and a process whose TurboJPEG policy is `require` refuses to start without libjpeg-turbo rather than fall back (see [JPEG decoding](#performance)). The WebP fallback produces the same pixels at a higher decode cost; on the gateway, the [`smg_mm_webp_available`](../../reference/metrics.md#smg_mm_webp_available) gauge reads `0` when still WebP images decode with the fallback. An animated WebP decodes with the pure-Rust decoder either way.
+JPEGs decode through libjpeg-turbo and still WebP images through libwebp, each when the process can load that library at runtime; without the library, a pure-Rust decoder takes the file. The JPEG fallback's pixels can differ from libjpeg-turbo's by a few levels, and a process whose TurboJPEG policy is `require` refuses to start without libjpeg-turbo rather than fall back (see [JPEG decoding](#performance)).
+
+The WebP fallback produces the same pixels at a higher decode cost; on the gateway, the [`smg_mm_webp_available`](../../reference/metrics.md#smg_mm_webp_available) gauge reads `0` when still WebP images decode with the fallback. An animated WebP decodes with the pure-Rust decoder either way.
 
 The format list governs only SMG's own pipeline: workers running the `inprocess` or `redis` processor fetch and decode with vLLM's own processor instead (see [Worker-Side Processing on vLLM](#worker-side-processing-on-vllm)).
 

@@ -316,17 +316,19 @@ After clippy, the same CI job, `rust-lint (all-features)`, builds the workspace'
 RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --all-features
 ```
 
-CI also lints two reduced builds, so code that only one provider router uses cannot hide behind the default feature set. Each leg lints the `smg-gateway-tests` integration-test package too; its features mirror the gateway's, so the `smg-gateway-tests/*` spellings select the same reduced set for the test code:
+CI also lints two reduced builds, so code that only one provider router uses cannot hide behind the default feature set. Each leg lints the `smg-gateway-tests` integration-test package and the `smg-gateway-benches` benchmark package too; their features mirror the gateway's, so the `smg-gateway-tests/*` and `smg-gateway-benches/*` spellings select the same reduced set for the test and benchmark code:
 
 ```bash
 # Self-hosted-only build (no provider routers)
-cargo clippy -p smg -p smg-gateway-tests -p smg-external-router --no-default-features \
-  --features smg/grpc-client,smg/jemalloc-stats,smg-gateway-tests/grpc-client,smg-gateway-tests/jemalloc-stats \
+cargo clippy -p smg -p smg-gateway-tests -p smg-gateway-benches -p smg-external-router \
+  --no-default-features \
+  --features smg/grpc-client,smg/jemalloc-stats,smg-gateway-tests/grpc-client,smg-gateway-tests/jemalloc-stats,smg-gateway-benches/grpc-client,smg-gateway-benches/jemalloc-stats \
   --all-targets -- -D warnings
 
 # Anthropic-only build
-cargo clippy -p smg -p smg-gateway-tests -p smg-external-router --no-default-features \
-  --features smg/grpc-client,smg/jemalloc-stats,smg/provider-anthropic,smg-gateway-tests/grpc-client,smg-gateway-tests/jemalloc-stats,smg-gateway-tests/provider-anthropic \
+cargo clippy -p smg -p smg-gateway-tests -p smg-gateway-benches -p smg-external-router \
+  --no-default-features \
+  --features smg/grpc-client,smg/jemalloc-stats,smg/provider-anthropic,smg-gateway-tests/grpc-client,smg-gateway-tests/jemalloc-stats,smg-gateway-tests/provider-anthropic,smg-gateway-benches/grpc-client,smg-gateway-benches/jemalloc-stats,smg-gateway-benches/provider-anthropic \
   --all-targets -- -D warnings
 ```
 

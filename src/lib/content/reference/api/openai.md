@@ -332,7 +332,7 @@ curl http://localhost:30000/v1/chat/completions \
 ```
 
 On gRPC and ZMQ workers SMG builds the response itself, and the assistant `message`
-always carries `refusal` and `annotations`, as the public API sends them: SMG produces
+always carries `refusal` and `annotations`, as the public API sends them. SMG produces
 no refusals and attaches no annotations, so `refusal` is `null` and `annotations` is
 the empty list.
 
@@ -340,10 +340,10 @@ Every choice SMG builds — in a buffered response and in each chunk of a stream
 carries a `logprobs` key. When log probabilities were not requested the key is `null`
 on every choice. When they were, a stream chunk with no entries to carry, such as the
 chunk bearing the `finish_reason`, still shows `null`. When the key does carry an
-object, that object holds the two keys the public API defines, each `null` when it has
-no entries: `content` with the per-token entries (see
-[Token Logprobs](../../concepts/architecture/grpc-pipeline.md#token-logprobs)) and
-`refusal`, which is `null` like the message's.
+object, that object always holds both `content` and `refusal`: `content` carries the
+per-token entries (see
+[Token Logprobs](../../concepts/architecture/grpc-pipeline.md#token-logprobs)) and is
+`null` when there are none; `refusal` is `null` like the message's.
 
 On HTTP workers the response body, buffered or streamed, is relayed as the engine
 wrote it.

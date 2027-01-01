@@ -343,8 +343,10 @@ chunk bearing the `finish_reason`, still shows `null`. When the key does carry a
 object, that object holds both of the public API's keys:
 `content` with the per-token entries (see
 [Token Logprobs](../../concepts/architecture/grpc-pipeline.md#token-logprobs)) and
-`refusal`, which is `null` like the message's. On HTTP workers the response body,
-buffered or streamed, is relayed as the engine wrote it.
+`refusal`, which is `null` like the message's.
+
+On HTTP workers the response body, buffered or streamed, is relayed as the engine
+wrote it.
 
 #### Prompt Text
 

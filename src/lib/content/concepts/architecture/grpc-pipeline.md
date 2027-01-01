@@ -221,7 +221,7 @@ The Mistral v15 renderer writes the request's settings into one `[MODEL_SETTINGS
 
 The Mistral v15 renderer has no thinking switch: a generation prompt never ends inside a think block, and an assistant history message's reasoning — its `reasoning_content` or `reasoning` field, or `thinking` content parts — renders between `[THINK]` and `[/THINK]`.
 
-A v15 checkpoint that renders natively fails to load unless its `tekken.json` carries a `model_settings_builder` block, and fails to render unless the file names every control token the renderer writes.
+A template-less v15 checkpoint fails to load unless its `tekken.json` carries a `model_settings_builder` block, and fails to render unless the file names every control token the renderer writes; a v15 checkpoint that renders through a template has neither requirement.
 
 ### Thinking and Reasoning Effort
 

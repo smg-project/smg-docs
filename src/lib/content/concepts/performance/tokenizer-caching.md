@@ -271,9 +271,23 @@ own copy of either — a training checkpoint folder, say — are skipped: no
 load would read them, so they are neither counted against the bounds nor
 fetched.
 
-The tokenizer bundle a registering gRPC worker serves is held to the same
-two limits: at most 50 files, and at most 500 MiB together, measured
-uncompressed.
+The tokenizer bundle a registering gRPC worker serves is a zip archive held
+to the same two limits: at most 50 entries (directories included), and at
+most 500 MiB together, measured uncompressed. The transferred archive itself
+may be at most 200 MiB; a stream that grows past that is refused
+mid-transfer.
+
+The bundle's 500 MiB bound counts the bytes that actually decompress, not
+only the sizes the archive's headers declare: a bundle whose headers already
+announce more than the bound is refused up front, and one whose headers
+understate its size is refused partway through reading, as soon as the
+decompressed bytes pass the bound, rather than expanding past it.
+
+A bundle containing a symlink entry is refused, as is one with an entry
+whose path does not stay inside the extraction directory — an absolute
+path, a `..` component, or any other name that cannot be a safe relative
+path. A refused bundle fails the tokenizer load, with an error naming the
+offending entry or the exceeded bound.
 
 A path to a single `.json` file loads as a tekken vocabulary when its file
 name contains `tekken`, and as a HuggingFace tokenizer otherwise.

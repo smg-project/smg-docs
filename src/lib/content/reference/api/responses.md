@@ -671,8 +671,9 @@ entry is accepted but has no effect, and the message items of the terminal event
 carry none.
 
 The logprobs cover a message's output text alone; reasoning items and tool calls never
-carry them. A stored response keeps the arrays, so [Get Response](#get-response) serves
-them back.
+carry them.
+
+A stored response keeps the arrays, so [Get Response](#get-response) serves them back.
 
 When the engine does not report scores that the gateway can align with the part's
 text — one entry per token, spelling the text exactly — the part is returned without

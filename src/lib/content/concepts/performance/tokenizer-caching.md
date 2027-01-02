@@ -278,10 +278,11 @@ may be at most 200 MiB; a stream that grows past that is refused
 mid-transfer.
 
 The bundle's 500 MiB bound counts the bytes that actually decompress, not
-only the sizes the archive's headers declare. A bundle whose headers declare
-more than the bound is refused before any entry is read; one whose headers
-understate its size is refused partway through reading, as soon as the
-decompressed bytes pass the bound, rather than expanding past it.
+only the sizes the archive's headers declare. A bundle whose headers
+declare more than the bound is refused before any entry is decompressed;
+one whose headers understate its size is refused partway through reading,
+as soon as the decompressed bytes pass the bound, rather than expanding
+past it.
 
 A bundle containing a symlink entry is refused, as is one with an entry
 whose path does not stay inside the extraction directory — an absolute

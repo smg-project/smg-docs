@@ -122,7 +122,11 @@ Optional explicit JWKS URI:
 --jwt-jwks-uri https://login.example.com/.well-known/jwks.json
 ```
 
-Without it, SMG reads `<issuer>/.well-known/openid-configuration` at startup to find the JWKS URI. The discovery URL and the JWKS URI must use `https://`; plain `http://` is accepted only for `localhost`, `127.0.0.1`, and `::1`. An `https://` URL is also rejected when its host is a private, loopback, or link-local IP address, or a name ending in `.internal` or `.local`, such as an in-cluster `*.svc.cluster.local` service.
+Without it, SMG reads `<issuer>/.well-known/openid-configuration` at startup to find the JWKS URI.
+
+The discovery URL and the JWKS URI must use `https://`; plain `http://` is accepted only for `localhost`, `127.0.0.1`, and `::1`. An `https://` URL is also rejected when its host is a private, loopback, link-local, or other internal IP address literal, or an internal name: `metadata`, `localhost`, any `*.localhost` name, or a name ending in `.internal` or `.local`, such as an in-cluster `*.svc.cluster.local` service. The plain-`http://` allowance is the only localhost exception — `https://localhost`, `https://127.0.0.1`, and `https://[::1]` are refused by these rules.
+
+Trailing dots and upper case do not get around the checks: `metadata.google.internal.` and `127.0.0.1.` are rejected the same as their plain spellings.
 
 When JWT validation cannot be set up at startup — the URL is rejected, or discovery fails — control-plane authentication stays required: SMG logs `Failed to initialize JWT authentication: <error>` and keeps running without JWT validation. Keys from `--control-plane-api-keys` keep working; JWTs and every other token get `401`. SMG does not retry JWT initialization while running, so restart the gateway after correcting the configuration or restoring the identity provider.
 

@@ -49,7 +49,7 @@ smg \
   --history-backend none
 ```
 
-`none` stores nothing: no responses or conversations, and no [message threads](../reference/api/messages.md#storage-and-lifetime). A thread's create turn is answered but not kept, and every continue is refused with `404` (`thread_not_found`).
+`none` stores nothing: no responses or conversations, and no [message threads](../reference/api/messages.md#storage-and-lifetime). A thread's create turn is answered normally but not kept, and every continue is refused with `404` (`thread_not_found`).
 
 ### PostgreSQL
 

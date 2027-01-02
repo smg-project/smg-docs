@@ -124,7 +124,7 @@ Optional explicit JWKS URI:
 
 Without it, SMG reads `<issuer>/.well-known/openid-configuration` at startup to find the JWKS URI.
 
-The discovery URL and the JWKS URI must use `https://`; plain `http://` is accepted only for `localhost`, `127.0.0.1`, and `::1`. An `https://` URL is also rejected when its host is a private, loopback, link-local, or other internal IP address, or an internal name: `metadata`, `localhost`, any `*.localhost` name, or a name ending in `.internal` or `.local`, such as an in-cluster `*.svc.cluster.local` service. The plain-`http://` allowance is the only localhost exception — `https://localhost`, `https://127.0.0.1`, and `https://[::1]` are refused by these rules.
+The discovery URL and the JWKS URI must use `https://`; plain `http://` is accepted only for `localhost`, `127.0.0.1`, and `::1`. An `https://` URL is also rejected when its host is a private, loopback, link-local, or other internal IP address literal, or an internal name: `metadata`, `localhost`, any `*.localhost` name, or a name ending in `.internal` or `.local`, such as an in-cluster `*.svc.cluster.local` service. The plain-`http://` allowance is the only localhost exception — `https://localhost`, `https://127.0.0.1`, and `https://[::1]` are refused by these rules.
 
 Trailing dots and upper case do not get around the checks: `metadata.google.internal.` and `127.0.0.1.` are rejected the same as their plain spellings.
 

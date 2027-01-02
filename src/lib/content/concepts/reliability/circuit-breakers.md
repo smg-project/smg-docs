@@ -152,8 +152,6 @@ A promotion back to `Ready` is a second trigger: when a demoted worker's [health
 
 A promotion also resets the consecutive-failure count of a circuit the outage left closed, so the first failure after the worker's return does not open the circuit on the outage's account. Each promotion starts at most one trial: passing probes on a worker that is already `Ready` are not a promotion, so a circuit that reopens during the trial waits for its open timeout, for the worker's next demotion and promotion, or for a contact that clears a new `unreachable` veto.
 
-Promotion readmission exists since v1.13.0. In v1.12.0 and earlier, a worker promoted by its health probes stayed unroutable until the open timeout passed.
-
 ### Open → Closed
 
 A worker whose connection failures open its circuit usually trips the [liveness veto](overload-protection.md#when-a-worker-dies-or-loses-its-link) in the same outage: its load poll, load-record stream, or KV-event stream fails, and after `--worker-stall-secs` of silence the gateway marks it **unreachable**. The first successful contact from such a worker — a load record or KV-event batch, the reconnect of either stream, an answered poll, a passing health probe, a token, or a response — clears the veto and closes its circuit in the same step: the breaker moves straight to closed from open or half-open, and both consecutive counters are zeroed.
@@ -338,11 +336,9 @@ Once every worker for the model has an open circuit, requests get 503 `no_availa
 | `smg_worker_cb_outcomes_total` | Counter | `worker`, `outcome` | Recorded outcomes, `success` or `failure`. Capacity pushback records nothing |
 | `smg_worker_cb_consecutive_failures` | Gauge | `worker` | Current consecutive-failure count |
 | `smg_worker_cb_consecutive_successes` | Gauge | `worker` | Current consecutive-success count |
-| `smg_worker_cb_health_readmissions_total` | Counter | `worker` | Open circuits moved to half-open by a promotion back to `Ready` instead of by the open timeout. Published at zero for each worker |
+| `smg_worker_cb_health_readmissions_total` | Counter | `worker` | Open circuits moved to half-open by a promotion back to `Ready` instead of by the open timeout (see [State Transitions](#state-transitions)). Published at zero for each worker |
 
 The `worker` label is the worker URL.
-
-`smg_worker_cb_health_readmissions_total` exists since v1.13.0; see [State Transitions](#state-transitions).
 
 ### Useful PromQL Queries
 
@@ -434,7 +430,7 @@ Circuit breakers and health checks are independent gates: health checks probe wo
 | Passing | Open | No — traffic returns at the open timeout, on a promotion back to `Ready`, or at a contact that clears the worker's `unreachable` liveness veto |
 | Failing | Any | No |
 
-The gates exclude a worker independently, but recovery is coupled in two ways: a promotion back to `Ready` puts the worker's open circuit on trial immediately, and a contact that clears the worker's `unreachable` [liveness veto](overload-protection.md#when-a-worker-dies-or-loses-its-link) closes its open circuit outright, with no trial. An open circuit on a `Ready` worker with no veto to clear waits out `--cb-timeout-duration-secs`. See [State Transitions](#state-transitions) for the trial rules and the v1.12.0 behavior.
+The gates exclude a worker independently, but recovery is coupled in two ways: a promotion back to `Ready` puts the worker's open circuit on trial immediately, and a contact that clears the worker's `unreachable` [liveness veto](overload-protection.md#when-a-worker-dies-or-loses-its-link) closes its open circuit outright, with no trial. An open circuit on a `Ready` worker with no veto to clear waits out `--cb-timeout-duration-secs`. See [State Transitions](#state-transitions) for the trial rules.
 
 ---
 

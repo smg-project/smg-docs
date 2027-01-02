@@ -10,7 +10,7 @@ The listener serves `GET /metrics` when the servicer is given a metrics address.
 
 In the Helm chart, a gRPC `workers[]` entry with `metrics.enabled: true` enables the listener through the launcher's variables: the engine pod gets `SMG_<ENGINE>_SERVICER_METRICS_PORT` set to `metrics.port` (default `29100`), and the port goes on the worker's Service, which the chart's worker ServiceMonitor scrapes under `router.metrics.serviceMonitor.enabled`; see [Monitoring](../getting-started/monitoring.md#kubernetes-servicemonitor). A gRPC worker's `servicerImpl` value names an implementation explicitly and is exported as `SMG_<ENGINE>_SERVICER_IMPL`; when `servicerImpl` is unset, `metrics.enabled` exports `SMG_<ENGINE>_SERVICER_IMPL=rust`, naming the servicer that serves the endpoint. `servicerImpl: "python"` together with `metrics.enabled` is refused by the launcher before the engine starts.
 
-Every family carries `model` (the served model) and `wire` (the engine family the servicer serves: `vllm`, `sglang`, `tokenspeed` or `trtllm`). The request families carry `rank`, the data-parallel rank the request ran on (`other` for a rank beyond the configured width, built on first use). Most series are registered when the servicer starts, per rank and per label value, so they are on the first scrape at zero; the exceptions are named in their entries: a gRPC code's error series at its first error, the cached-by-source family only on the vLLM wire with the engine's scheduler stats on, the string-stop family only on a servicer that matches stop strings itself, the media-processing families only on the vLLM wire, the media-identity family only on the SGLang wire, its outcome series at their first count, and the realtime families only on a servicer started with a native realtime session backend. The request path never builds a key, hashes a label or takes a lock: one clock read at arrival, one clock read plus one histogram push and two atomic adds at the first output, one atomic add (and, with the inter-token histogram on, one clock read and one push) per output chunk, and one clock read plus a handful of pushes when the stream ends.
+Every family carries `model` (the served model) and `wire` (the engine family the servicer serves: `vllm`, `sglang`, `tokenspeed` or `trtllm`). The request families carry `rank`, the data-parallel rank the request ran on (`other` for a rank beyond the configured width, built on first use). Most series are registered when the servicer starts, per rank and per label value, so they are on the first scrape at zero; the exceptions are named in their entries: a gRPC code's error series at its first error, the cached-by-source and step-telemetry families only on the vLLM wire with the engine's scheduler stats on (the eager-steps series at a rank's first CUDA-graph report), the string-stop family only on a servicer that matches stop strings itself, the media-processing families only on the vLLM wire, the media-identity family only on the SGLang wire, its outcome series at their first count, and the realtime families only on a servicer started with a native realtime session backend. The request path never builds a key, hashes a label or takes a lock: one clock read at arrival, one clock read plus one histogram push and two atomic adds at the first output, one atomic add (and, with the inter-token histogram on, one clock read and one push) per output chunk, and one clock read plus a handful of pushes when the stream ends.
 
 ---
 
@@ -77,7 +77,7 @@ Prompt tokens the engine served from its prefix cache, as it reported them at ea
 
 Prompt tokens found cached when the engine admitted a request, by the cache tier that supplied them, counted as vLLM's own `vllm:prompt_tokens_cached_by_source` does: the engine's local prefix-cache hits under `device`, and a KV connector's hits under the tier the connector names (`host`, `disk`, `p2p`). `external_unspecified` takes the rest — hits the engine reports without naming a tier, hits under a tier this servicer does not know, and all of a connector's hits from a vLLM before 0.32, which does not split them by tier. A preempted request's re-admission is not counted, matching the engine's own family. Counted at admission rather than at each request's first output, the family need not match `smg_servicer_prompt_tokens_cached_total`.
 
-Registered only on the vLLM wire, and not when the engine runs with `--disable-log-stats`: the engine then sends no scheduler stats, so a family that would only ever read zero is not exported. When the family is registered, each rank's five `source` series are on the first scrape at zero, and each scrape adds what the engine reported since the one before.
+Registered only on the vLLM wire, and only with the engine's scheduler stats on: under `--disable-log-stats` the engine sends none — unless vLLM's `--otlp-traces-endpoint` keeps them on for tracing — so a family that would only ever read zero is not exported. When the family is registered, each rank's five `source` series are on the first scrape at zero, and each scrape adds what the engine reported since the one before.
 
 | Type | Labels |
 |------|--------|
@@ -183,6 +183,70 @@ The `n` parameter of requests. Buckets 1, 2, 5, 10, 20.
 
 ---
 
+## vLLM Step Telemetry Families
+
+Engine-step telemetry the vLLM engine reports beside its scheduler stats: request preemptions, steps run without CUDA graphs, and the KV connector's transfers. Like `smg_servicer_prompt_tokens_cached_by_source_total`, the six families are registered only on the vLLM wire, and only with the engine's scheduler stats on: an engine run with `--disable-log-stats` sends none, unless vLLM's `--otlp-traces-endpoint` keeps them on for tracing. Each carries `rank` (`other` for a rank beyond the configured width). All but `smg_servicer_eager_steps_total` are registered per rank when the servicer starts, so they are on the first scrape at zero. The counting is off the request path, and a scrape's totals are current through the engine's latest report.
+
+### `smg_servicer_preemptions_total`
+
+Request preemptions the engine reported, one count per preemption: a request preempted and re-queued twice counts twice.
+
+| Type | Labels |
+|------|--------|
+| Counter | `rank` |
+
+```promql
+# Preemptions per second, by rank
+sum by (rank) (rate(smg_servicer_preemptions_total[5m]))
+```
+
+### `smg_servicer_eager_steps_total`
+
+Engine steps that ran eagerly, without a CUDA graph. A rank's series is not registered at start: it appears at the rank's first stats report that names the step's CUDA-graph runtime mode — vLLM reports the mode only with its CUDA-graph metrics enabled (`--cudagraph-metrics`) — so a first graphed report registers it at zero, and an engine that never reports a mode renders no series.
+
+| Type | Labels |
+|------|--------|
+| Counter | `rank` |
+
+### `smg_servicer_kv_transfer_duration_seconds`
+
+Seconds per completed KV-connector transfer, as the connector reported them. The buckets are the time-to-first-token edges (1 ms to 2560 s). The samples sit behind a per-rank bound of samples awaiting a scrape: above it the next one is dropped and counted in `smg_servicer_metrics_dropped_total`, so a servicer nobody scrapes cannot grow the process.
+
+| Type | Labels |
+|------|--------|
+| Histogram | `rank` |
+
+```promql
+# P99 KV transfer time
+histogram_quantile(0.99, sum by (le) (rate(smg_servicer_kv_transfer_duration_seconds_bucket[5m])))
+```
+
+### `smg_servicer_kv_transfer_bytes_total`
+
+Bytes the KV connector's transfers moved. The byte samples come paired with the duration samples: a transfer reported with an invalid duration or byte count adds neither, and one reported without a byte count adds its duration alone.
+
+| Type | Labels |
+|------|--------|
+| Counter | `rank` |
+
+### `smg_servicer_kv_transfer_failures_total`
+
+Failed KV transfers, counting every failure kind the connector reports (a failed handshake counts beside a failed transfer).
+
+| Type | Labels |
+|------|--------|
+| Counter | `rank` |
+
+### `smg_servicer_kv_transfer_expired_total`
+
+Requests the KV connector reported as expired: held KV a peer did not collect in time.
+
+| Type | Labels |
+|------|--------|
+| Counter | `rank` |
+
+---
+
 ## Lifecycle and Scrape Families
 
 ### `smg_servicer_state`
@@ -224,7 +288,7 @@ How long the last scrape took to render.
 
 ### `smg_servicer_metrics_dropped_total`
 
-Observations the pressure sampler dropped, by family (`inter_token_latency`).
+Observations dropped above a pending bound, by family: `inter_token_latency` (the inter-token pressure sampler) and `kv_transfer_duration` (KV-transfer duration samples; its series is registered only with the [step-telemetry families](#vllm-step-telemetry-families)).
 
 | Type | Labels |
 |------|--------|

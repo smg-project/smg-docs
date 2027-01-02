@@ -380,9 +380,11 @@ Always take `previous_message_id` from the `id` of the answer just received: whe
 
 ### Storage and Lifetime
 
-Turns live in the gateway process's own memory; threads do not use the [history backend](../../concepts/data/chat-history.md) (`--history-backend`) that stores Responses. A restart loses every thread, and in a deployment with several gateway instances, a continue finds its thread only on the instance that served the earlier turns.
+Turns live in the gateway process's own memory; threads are never written to the [history backend](../../concepts/data/chat-history.md) that stores Responses. A restart loses every thread, and in a deployment with several gateway instances, a continue finds its thread only on the instance that served the earlier turns.
 
-The store keeps at most `--history-memory-max-responses` turns (default 10,000) across all threads and tenants, each for `--history-memory-retention-secs` (default 86400, one day) after it was written. These are the [memory history backend's bounds](../../concepts/data/chat-history.md#memory-backend), and they govern the thread store under every `--history-backend`. Both bounds are checked on every write, the oldest turns evicted first; a retention of `0` keeps a turn until the count bound drops it. A thread whose create turn is gone can no longer be continued.
+`--history-backend none` turns the thread store off along with history storage: a create turn is answered normally but no turn is kept, and every continue is refused with `404` (`thread_not_found`).
+
+The store keeps at most `--history-memory-max-responses` turns (default 10,000) across all threads and tenants, each for `--history-memory-retention-secs` (default 86400, one day) after it was written. These are the [memory history backend's bounds](../../concepts/data/chat-history.md#memory-backend), and they govern the thread store under every `--history-backend` but `none`. Both bounds are checked on every write, the oldest turns evicted first; a retention of `0` keeps a turn until the count bound drops it. A thread whose create turn is gone can no longer be continued.
 
 The Anthropic API deletes a thread no more than an hour after its last use, the reference for choosing a deployment's bounds: a retention of `3600` keeps threads within that hour.
 
@@ -401,7 +403,7 @@ A thread turn that SMG cannot serve is refused before any backend runs:
 | Status | Code | Cause |
 |--------|------|-------|
 | `400` | `thread_beta_required` | The body has a `thread` field but the request does not name the message-threads beta in its `anthropic-beta` header; create and continue turns alike. See [the header requirement](#message-threads). |
-| `404` | `thread_not_found` | Nothing can be continued from `previous_message_id`: an unknown id, an evicted or expired turn, another tenant's thread, a turn that was never stored (an error response, a stream cut before its `message_stop`) or not stored yet (an answer still streaming), a stored answer with a content block a request has no form for, or new messages the rebuilt conversation does not accept, such as a `tool_result` that matches no stored `tool_use`. |
+| `404` | `thread_not_found` | Nothing can be continued from `previous_message_id`: an unknown id, an evicted or expired turn, another tenant's thread, a turn that was never stored (an error response, a stream cut before its `message_stop`) or not stored yet (an answer still streaming), a stored answer with a content block a request has no form for, or new messages the rebuilt conversation does not accept, such as a `tool_result` that matches no stored `tool_use`. Under `--history-backend none` no turn is ever kept, so every continue is refused this way (see [Storage and Lifetime](#storage-and-lifetime)). |
 | `400` | `thread_fingerprint_mismatch` | The continue request changed a fixed field; the error message names the fields. |
 
 All three carry their code in the `X-SMG-Error-Code` header; `thread_not_found` and `thread_fingerprint_mismatch` carry it in the body's `error.details.error_code` too:

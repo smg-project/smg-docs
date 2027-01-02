@@ -97,8 +97,8 @@ POST /v1/responses
 | `conversation` | string or object | No | Conversation ID (`conv_...`) or `{"id": "conv_..."}`; mutually exclusive with `previous_response_id`. The conversation's stored items replay ahead of the request's input, bounded at the newest 100 items (see [Conversation Management](#conversation-management)) |
 | `reasoning` | object | No | Reasoning configuration |
 | `text` | object | No | Text format for structured outputs |
-| `include` | array | No | Extra output, such as `reasoning.encrypted_content` or `message.output_text.logprobs` |
-| `top_logprobs` | integer | No | Most likely tokens per position (0-20) |
+| `include` | array | No | Extra output, such as `reasoning.encrypted_content` or `message.output_text.logprobs`; see [Reasoning Configuration](#reasoning-configuration) and [Output Text Logprobs](#output-text-logprobs) |
+| `top_logprobs` | integer | No | Most likely tokens per position (0-20); takes effect only when `include` asks for logprobs (see [Output Text Logprobs](#output-text-logprobs)) |
 | `metadata` | object | No | Custom metadata, echoed in the response; at most 16 pairs, keys up to 64 characters, string values up to 512 characters |
 | `user` | string | No | End-user identifier |
 
@@ -622,6 +622,63 @@ somewhere in `instructions` or the input text. Self-hosted models are not held t
 rules: the example above, whose strict schema does not pin `additionalProperties`, is
 accepted for them and passed through to the engine, whose grammar compiler decides what
 it can constrain.
+
+### Output Text Logprobs
+
+On gRPC workers, a non-streamed request whose `include` carries
+`message.output_text.logprobs` returns token logprobs with the answer:
+
+```json
+{
+  "model": "meta-llama/Llama-3.1-8B-Instruct",
+  "input": "What is the capital of France?",
+  "include": ["message.output_text.logprobs"],
+  "top_logprobs": 2
+}
+```
+
+Each `output_text` part of the response's message items then carries a `logprobs`
+array with one entry per generated token of the part's text, in order. An entry holds
+`token`, `logprob`, and `bytes` (the token's UTF-8 bytes), plus `top_logprobs`:
+the most likely tokens at that position, highest logprob first, each with the same
+three fields. The request's `top_logprobs` (0-20) caps how many candidates each
+position lists; when it is omitted or `0`, the entries carry empty `top_logprobs` lists.
+
+```json
+{
+  "type": "output_text",
+  "text": "Paris",
+  "annotations": [],
+  "logprobs": [
+    {
+      "token": "Paris",
+      "logprob": -0.01,
+      "bytes": [80, 97, 114, 105, 115],
+      "top_logprobs": [
+        {"token": "Paris", "logprob": -0.01, "bytes": [80, 97, 114, 105, 115]},
+        {"token": "The", "logprob": -4.6, "bytes": [84, 104, 101]}
+      ]
+    }
+  ]
+}
+```
+
+Only `include` asks for the scores: as in the public API, `top_logprobs` without the
+`include` entry is accepted but attaches no logprobs.
+
+Streamed events do not carry logprobs — on a `stream: true` request the `include`
+entry is accepted but has no effect, and the message items of the terminal event
+carry none.
+
+The logprobs cover a message's output text alone; reasoning items and tool calls never
+carry them.
+
+A stored response keeps its `logprobs` arrays, so [Get Response](#get-response) serves
+them back.
+
+When the engine does not report scores that the gateway can align with the part's
+text — one entry per token, spelling the text exactly — the part is returned without
+a `logprobs` field instead of the request failing.
 
 ### Tool Call Limits
 

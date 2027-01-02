@@ -77,7 +77,7 @@ Prompt tokens the engine served from its prefix cache, as it reported them at ea
 
 Prompt tokens found cached when the engine admitted a request, by the cache tier that supplied them, counted as vLLM's own `vllm:prompt_tokens_cached_by_source` does: the engine's local prefix-cache hits under `device`, and a KV connector's hits under the tier the connector names (`host`, `disk`, `p2p`). `external_unspecified` takes the rest — hits the engine reports without naming a tier, hits under a tier this servicer does not know, and all of a connector's hits from a vLLM before 0.32, which does not split them by tier. A preempted request's re-admission is not counted, matching the engine's own family. Counted at admission rather than at each request's first output, the family need not match `smg_servicer_prompt_tokens_cached_total`.
 
-Registered only on the vLLM wire, and not when the engine runs with `--disable-log-stats`: the engine then sends no scheduler stats, so a family that would only ever read zero is not exported. When the family is registered, each rank's five `source` series are on the first scrape at zero, and each scrape adds what the engine reported since the one before.
+Registered only on the vLLM wire, and only with the engine's scheduler stats on: under `--disable-log-stats` the engine sends none — unless vLLM's `--otlp-traces-endpoint` keeps them on for tracing — so a family that would only ever read zero is not exported. When the family is registered, each rank's five `source` series are on the first scrape at zero, and each scrape adds what the engine reported since the one before.
 
 | Type | Labels |
 |------|--------|
@@ -185,7 +185,7 @@ The `n` parameter of requests. Buckets 1, 2, 5, 10, 20.
 
 ## vLLM Step Telemetry Families
 
-Engine-step telemetry the vLLM engine reports beside its scheduler stats: request preemptions, steps run without CUDA graphs, and the KV connector's transfers. Like `smg_servicer_prompt_tokens_cached_by_source_total`, the six families are registered only on the vLLM wire, and not when the engine runs with `--disable-log-stats` (the engine then sends no scheduler stats). Each carries `rank` (`other` for a rank beyond the configured width). All but `smg_servicer_eager_steps_total` are registered per rank when the servicer starts, so they are on the first scrape at zero. The counting is off the request path, and a scrape's totals are current through the engine's latest report.
+Engine-step telemetry the vLLM engine reports beside its scheduler stats: request preemptions, steps run without CUDA graphs, and the KV connector's transfers. Like `smg_servicer_prompt_tokens_cached_by_source_total`, the six families are registered only on the vLLM wire, and only with the engine's scheduler stats on: an engine run with `--disable-log-stats` sends none, unless vLLM's `--otlp-traces-endpoint` keeps them on for tracing. Each carries `rank` (`other` for a rank beyond the configured width). All but `smg_servicer_eager_steps_total` are registered per rank when the servicer starts, so they are on the first scrape at zero. The counting is off the request path, and a scrape's totals are current through the engine's latest report.
 
 ### `smg_servicer_preemptions_total`
 

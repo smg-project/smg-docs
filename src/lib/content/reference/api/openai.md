@@ -315,8 +315,11 @@ curl http://localhost:30000/v1/chat/completions \
       "index": 0,
       "message": {
         "role": "assistant",
-        "content": "The capital of France is Paris."
+        "content": "The capital of France is Paris.",
+        "refusal": null,
+        "annotations": []
       },
+      "logprobs": null,
       "finish_reason": "stop"
     }
   ],
@@ -327,6 +330,25 @@ curl http://localhost:30000/v1/chat/completions \
   }
 }
 ```
+
+On gRPC and ZMQ workers SMG builds the response itself, and the assistant `message`
+always carries `refusal` and `annotations`, as the public API sends them. SMG produces
+no refusals and attaches no annotations, so `refusal` is `null` and `annotations` is
+the empty list.
+
+Every choice SMG builds — in a buffered response and in each chunk of a stream — also
+carries a `logprobs` key. When log probabilities were not requested the key is `null`
+on every choice. When they were, a stream chunk with none to carry, such as the
+chunk bearing the `finish_reason`, still shows `null`.
+
+When the `logprobs` key does carry an object, that object always holds both `content`
+and `refusal`. `content` carries the per-token entries (see
+[Token Logprobs](../../concepts/architecture/grpc-pipeline.md#token-logprobs)) and is
+`null` when there are none; `refusal`, like the message's own `refusal`, is always
+`null`.
+
+On HTTP workers the response body, buffered or streamed, is relayed as the engine
+wrote it.
 
 #### Prompt Text
 
@@ -404,11 +426,11 @@ curl http://localhost:30000/v1/chat/completions \
 Response (abbreviated):
 
 ```
-data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1705312345,"model":"meta-llama/Llama-3.1-8B-Instruct","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1705312345,"model":"meta-llama/Llama-3.1-8B-Instruct","choices":[{"index":0,"delta":{"role":"assistant","content":"","refusal":null},"logprobs":null,"finish_reason":null}]}
 
-data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1705312345,"model":"meta-llama/Llama-3.1-8B-Instruct","choices":[{"index":0,"delta":{"content":"Hello!"},"finish_reason":null}]}
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1705312345,"model":"meta-llama/Llama-3.1-8B-Instruct","choices":[{"index":0,"delta":{"content":"Hello!"},"logprobs":null,"finish_reason":null}]}
 
-data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1705312345,"model":"meta-llama/Llama-3.1-8B-Instruct","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1705312345,"model":"meta-llama/Llama-3.1-8B-Instruct","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"stop"}]}
 
 data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1705312345,"model":"meta-llama/Llama-3.1-8B-Instruct","choices":[],"usage":{"prompt_tokens":9,"completion_tokens":2,"total_tokens":11}}
 
